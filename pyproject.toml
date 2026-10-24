@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quant-core"
+version = "0.1.0"
+description = "A-share research utilities with read-only storage defaults"
+requires-python = ">=3.12"
+dependencies = ["pandas>=2.2,<4", "numpy>=1.26,<3", "duckdb>=1.4,<3"]
+
+[project.optional-dependencies]
+research = ["xgboost>=2,<4", "scikit-learn>=1.4,<2", "ipykernel>=6,<8"]
+dev = ["pytest>=8,<10"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
