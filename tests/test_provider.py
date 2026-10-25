@@ -238,6 +238,29 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(fake.cache.read_text(encoding="utf-8"), "synthetic-existing-cache")
             self.assertEqual(fake.login_configs, [])
 
+    def test_probe_reuses_secure_auth_and_only_admits_fixed_requests(self):
+        from quant_core.interface_probe import PandaDataProbeProvider, probe_plan
+        with _temporary_directory() as folder:
+            fake = _FakeSDK(folder)
+            for name in ('readers/financial_and_factors_reader.py', 'utils/param_check_utils.py'):
+                path = fake.root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('# synthetic probe source\n', encoding='utf-8')
+            fake.sdk.get_suspended_list = fake._fetch
+            with fake.installed():
+                probe = PandaDataProbeProvider(self.settings)
+                with probe:
+                    item = probe_plan()[0]
+                    probe.fetch(item['method'], item['params'])
+                    self.assertEqual(len(probe.meta['source_hashes']), 10)
+                    self.assertFalse(probe.meta['credentials_persisted'])
+                    self.assertTrue(fake.clients[0].settings['verify_ssl'])
+                    self.assertCategory('request_outside_probe_plan', lambda: probe.fetch(
+                        'get_suspended_list', {'start_date': '20200101', 'end_date': '20231231'}))
+            self.assertEqual(probe.sensitive_values, ())
+            self.assertFalse(fake.cache.exists())
+            self.assertFalse(fake.auth.is_authenticated())
+
     def test_sdk_exception_is_sanitized_and_context_is_closed(self):
         with _temporary_directory() as folder:
             fake = _FakeSDK(folder)

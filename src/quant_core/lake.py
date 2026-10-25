@@ -19,6 +19,12 @@ PARAMS = {
     "get_stock_detail": {"symbol","date","fields","status"},
     "get_stock_status_change": {"symbol","start_date","end_date","fields"},
     "get_trade_cal": {"exchange","start_date","end_date","fields","is_trading_day"},
+    # 仅接口审计使用；可保存 Raw 不代表可由主 Core 标准化器处理。
+    "get_trade_list": {"date","exchange"},
+    "get_suspended_list": {"symbol","start_date","end_date","is_suspended"},
+    "get_st_list": {"symbol","start_date","end_date","is_st"},
+    "get_stock_daily_post": {"symbol","start_date","end_date","fields","indicator","st"},
+    "get_adj_factor": {"symbol","start_date","end_date","fields"},
 }
 
 

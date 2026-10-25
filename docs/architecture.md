@@ -2,7 +2,7 @@
 
 本阶段重新建立 PandaData → Raw Parquet → Core Parquet → DuckDB 查询与质量报告的最小链路。旧 QMT/PTrade 代码不作为运行依赖；旧测试库和指定旧 QMT Parquet 已在备份、恢复验证及依赖核查后按授权清理，其他原始记录及历史审计保留在本地，见[清理报告](cleanup_report.md)。新系统只使用独立 `warehouse_v1/catalog.duckdb`，不读取兼容位置的空 `db/quant.duckdb`，也不递归扫描旧 Parquet 目录。本阶段不进行全市场下载。
 
-本设计描述第一版的契约及扩展边界。实际在线成功、样本范围和失败原因以此次运行报告为准，不能从设计文档推断已经完成真实采集。财务、估值、公司行为、复权因子、模型训练和成交回测尚未实现。
+本设计描述第一版的契约及扩展边界。实际在线成功、样本范围和失败原因以此次运行报告为准，不能从设计文档推断已经完成真实采集。财务、估值、公司行为、复权因子的正式 Core、模型训练和成交回测尚未实现；复权因子及新增状态接口现仅有隔离审计 Raw。
 
 ## 目录与职责
 
@@ -13,6 +13,7 @@
   src/quant_core/
     config.py       配置、根目录与路径边界
     provider.py     PandaData认证与有限接口调用
+    interface_probe.py 固定接口审计计划、候选集合及口径比较
     codec.py        原始DataFrame保存、读取、稳定值哈希
     normalize.py    字段映射与未知口径表达
     lake.py         Parquet快照和DuckDB catalog
@@ -33,6 +34,8 @@ data_root/
     reports/        本地运行记录及质量统计
     catalog.duckdb  请求、快照及当前指针；不重复存储行情
 ```
+
+接口复核复用现有 Raw 编码和存储，只新增独立 `warehouse_v1/state/interface_audit.duckdb` 登记审计批次，共用写入锁；不建第二套行情仓库，不改主 catalog、候选快照或 `research.*`。主采样只处理既有四接口，拒绝新增 Raw 方法误入 Core。详情及未来状态/因子候选见[复核记录](pandadata_interface_review.md)及[字典](data_dictionary.md)。
 
 旧数据保持原位，通过**新系统只读取新 manifest 显式列出的文件**实现隔离。备份是否可恢复、可删除对象清单和旧文件去向须以本地安全整理报告为准；代码归档不等于数据库备份。运行输出和备份均不进入 Git。
 

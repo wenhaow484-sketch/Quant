@@ -122,7 +122,40 @@ SH、SZ、BJ覆盖和SDK参数支持情况须分别报告。供应商返回SH日
 | `keep_existing_position` | BOOLEAN | 本阶段始终true，防止因不在新开仓股票池而静默丢失已有持仓 |
 | 缺失原因（业务语义） | 当前未建物理列 | `bar_present=false`业务上为missing_unexplained，不能读成停牌；报告统一列金融未知项 |
 
-`get_trade_list`的限制是已保留的历史审计结论，新适配器本轮不调用该接口、不自动完成名单交叉检查。名单缺席不能直接填 `listed_asof=false` 或 `is_suspended=true`。可交易不等于某策略允许买入。ST筛选、上市时长等属于明确版本的策略规则，不能把所有ST股票直接解释成市场停牌。持仓账本独立于当日新开仓股票池；证券被排除不允许持仓自动消失。`keep_existing_position=true`不是永不卖出指令，而是本阶段不实现持仓删除、退市结算或退出交易。缺bar行的 `raw_batch_id=derived_candidate_grid`、`observed_at`取输入日线获取时间最大值，由快照输入Raw清单追溯，不能视作直接接口状态。
+`get_trade_list`单独不能覆盖样本停牌；本次接口复核复用名单缓存、连接新增停牌 Raw，详见[接口审计](pandadata_interface_review.md)。该审计不改变此表的观察网格构造器，也不自动补全正式股票池。名单缺席不能直接填 `listed_asof=false` 或 `is_suspended=true`。可交易不等于某策略允许买入。ST筛选、上市时长等属于明确版本的策略规则，不能把所有ST股票直接解释成市场停牌。持仓账本独立于当日新开仓股票池；证券被排除不允许持仓自动消失。`keep_existing_position=true`不是永不卖出指令，而是本阶段不实现持仓删除、退市结算或退出交易。缺bar行的 `raw_batch_id=derived_candidate_grid`、`observed_at`取输入日线获取时间最大值，由快照输入Raw清单追溯，不能视作直接接口状态。
+
+## 接口审计新增字段：Raw 已保存，Core 尚未发布
+
+以下为 2026-10-25 本机 SDK 1.0.4 实测增补。**当前物理 Core 表和主契约仍是 core-v1；以下候选字段不是已部署的新表**。审计登记使用 `state/interface_audit.duckdb`，不混入主 catalog。
+
+| Raw 接口/字段 | 候选统一语义 | 单位/转换与验证状态 |
+| --- | --- | --- |
+| trade_list `symbol,date` | `stock_code,trade_date,in_trade_list` | 带后缀代码、严格日期；出现记 true，缺席仅为未观察到，不解释未上市；范围是请求的市场组 |
+| suspended_list `symbol,date,is_suspended` | `stock_code,trade_date,is_suspended` | 实测 bool，原 true/false 直接保留；缺行 NULL；只表明供应商该日状态，未证明全部市场覆盖 |
+| st_list `symbol,date,is_st` | `stock_code,trade_date,is_st` | 实测 bool，与停牌独立；摘牌日也可能 false，不能证明正常在市；不从中文名映射 |
+| daily_post `open/high/low/close` | `post_open/post_high/post_low/post_close`（审计候选） | `price_variant=pandadata_post`；与普通 OHLC 分离，本事件乘因子关系局部验证，不认定通用公式 |
+| daily_post `pre_close` | `pre_close_native` | 样本与普通接口相同，未随 OHLC 复权，不能作后复权收益分母 |
+| daily_post `limit_up,limit_down` | `post_limit_up_native,post_limit_down_native` | 样本随比例调整，不作真实委托限价；单位不混普通价格 |
+| daily_post `volume` | `post_volume_native` | 实测与普通量不同；调整机制和单位 unknown，不并入现有 `volume_native` |
+| daily_post `amount` | `post_amount_native`（审计） | 样本相同但绝对单位 unknown；未来验收后可只保留普通量额，不永久复制 |
+| daily_post `num_trades` | `num_trades_native` | 非空数值，定义/单位 unknown；保留 Raw，不臆造交易笔数换算 |
+| daily_post `trade_status,name` | 原生状态/展示名称 | 全部枚举、历史名称版本未验证，不从它们推导正式可交易状态 |
+| adj_factor `symbol,ex_date` | `stock_code,effective_date` | 事件粒度；样本 ex_date 与公司除权除息日相符，其余事件待核验 |
+| adj_factor `ex_cum_factor` | `ex_cum_factor_native` | 无量纲数值；旧文档称前复权，样本实际匹配后复权价格比例；不依标签直接转换 |
+| adj_factor `ex_factor` | `ex_factor_native` | 样本匹配本次比例步进，不是当日普通价直接乘数；通用定义待核验 |
+| adj_factor `announcement_date` | `announcement_date_native` | 样本等于登记日，晚于真实实施公告日；不能直接作为实际披露/可用时间 |
+| adj_factor `ex_end_date` | `ex_end_date_native` | 历史请求返回未来结束日期；仅审计/事后版本观察，不作为当时已知结束边界 |
+
+后续若验收通过，可增加如下最小候选数据集；本轮不创建其物理表：
+
+| 候选数据集 | 粒度与快照内业务键 | 用途和约束 |
+| --- | --- | --- |
+| `universe_observations` | 来源、市场组、股票、日期，`(source,market_group,stock_code,trade_date)` | 保留 T/S 双侧来源标志；只 union 不推断完整性，重叠报告，listed_asof 仍需独立主表证明 |
+| `daily_status_observations` | 来源、股票、日期，`(source,stock_code,trade_date)` | ST/停牌分别连接、可空；每项来源批次分别追溯；缺行不填 false，不取未来最近行补过去 |
+| `adjustment_observations` | 来源、股票、事件生效日及必要的事件标识 | 第一样本候选键 `(source,stock_code,effective_date)`，若同日多事件须扩事件键，不能覆盖；记录原生因子与可用时间未知 |
+| `adjusted_prices`（仅必要时） | 来源、代码、日期、复权变体 | 业务键必须含 `price_variant`；优先由可信普通价格与因子按版本派生，不永久复制 OHLCV 全表 |
+
+上述所有数据集必须记录 `raw_batch_id/observed_at` 和规则版本；修订跨批次保留、同批次键冲突拒绝。日状态/名单仍按业务年月分区，跨股票批量文件；事件较小按年份组织即可，不改造成每股每年文件。研究交易日骨架须来自已验收市场日历，不能仅用返回日期判断是否漏行。
 
 ## catalog与正式研究准入
 

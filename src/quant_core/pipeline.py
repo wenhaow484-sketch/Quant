@@ -25,6 +25,8 @@ def validate_plan(plan):
         raise ValueError("本阶段只允许 1—16 个有界请求")
     symbols=set()
     for item in plan:
+        if item['method'] not in {'get_stock_daily', 'get_stock_detail', 'get_stock_status_change', 'get_trade_cal'}:
+            raise ValueError('新接口仅限独立审计，尚不支持发布 Core')
         request_key(item["method"],item["params"])
         if item["method"]!="get_trade_cal":
             symbol=item["params"].get("symbol")

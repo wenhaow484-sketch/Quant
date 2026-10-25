@@ -74,5 +74,8 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 - [待确认删除清单](docs/deletion_review.md)
 - [真实采样与测试报告](docs/validation_report.md)
 - [PandaData 已知研究约束](docs/pandadata_audit.md)
+- [历史股票池、逐日状态与后复权接口复核](docs/pandadata_interface_review.md)
 - [下一阶段全市场获取方案](docs/bulk_download_plan.md)
 - [尚未解决的问题](docs/open_issues.md)
+
+新增接口调查入口 `python scripts/probe_interfaces.py` 默认只展示固定的 13 项计划；`--write` 才可采集或复用审计 Raw，默认 HTTPS，不提供全市场下载。审计使用独立 catalog，不改变现有样本 Core。2026-10-25 实测表明停牌并集能补回样本遗漏，但北交所和全历史完整性未通过；后复权量、昨收与 OHLC 存在口径差异，因子含未来区间信息，仍不能直接投入正式模型训练。临时 HTTP 每轮须另获明确授权，不能沿用本次许可。
