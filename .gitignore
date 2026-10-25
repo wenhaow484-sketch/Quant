@@ -34,7 +34,7 @@ logs/
 *.log
 *.har
 # 本机迁移清单/运行原始输出和参考附件只在本地保留。
-# 已跟踪版本及旧提交不受忽略规则影响，首次上传前仍须单独处理历史。
+# 忽略规则不会取消已跟踪内容；提交前仍须审查当前 diff 和暂存区。
 /docs/audit/*.json
 /docs/references/
 
@@ -50,6 +50,8 @@ archive/
 /reports/
 /results/
 /audit/
+/warehouse_v1/
+backups/
 *.jsonl
 *.ndjson
 *.duckdb
@@ -79,7 +81,7 @@ archive/
 *.model
 xgb_regressor*.json
 
-# 原机迁移与上传准备记录，仅本地保留
+# 历史本机迁移及上传准备记录；规则随仓库分发，不依赖本机 info/exclude。
 /docs/audit/2026-10-24-inventory.md
 /docs/audit/2026-10-24-validation.md
 /docs/github_preupload_check.md

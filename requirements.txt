@@ -3,4 +3,4 @@ pandas>=2.2,<4
 numpy>=1.26,<3
 duckdb>=1.4,<3
 # PandaData SDK 保留现有 panda_data==1.0.4；未将供应商 SDK 设为核心必需依赖。
-# PyArrow 暂非必需：Parquet 由 DuckDB 读写。可选研究依赖见 pyproject.toml。
+# PyArrow 非必需：Parquet 由 DuckDB 读写；本阶段不需要机器学习依赖。

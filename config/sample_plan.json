@@ -1,0 +1,14 @@
+[
+  {"method":"get_stock_daily","params":{"symbol":"000001.SZ","start_date":"2022-06-29","end_date":"2022-07-05","fields":[],"st":true,"indicator":""},"expected_nonempty":true},
+  {"method":"get_stock_daily","params":{"symbol":"002411.SZ","start_date":"2022-06-29","end_date":"2022-07-05","fields":[],"st":true,"indicator":""},"expected_nonempty":true},
+  {"method":"get_stock_daily","params":{"symbol":"000001.SZ","start_date":"2023-05-04","end_date":"2023-05-10","fields":[],"st":true,"indicator":""},"expected_nonempty":true},
+  {"method":"get_stock_daily","params":{"symbol":"002411.SZ","start_date":"2023-05-04","end_date":"2023-05-10","fields":[],"st":true,"indicator":""},"expected_nonempty":true},
+  {"method":"get_stock_daily","params":{"symbol":"000001.SZ","start_date":"2023-07-10","end_date":"2023-07-14","fields":[],"st":true,"indicator":""},"expected_nonempty":true},
+  {"method":"get_stock_daily","params":{"symbol":"002411.SZ","start_date":"2023-07-10","end_date":"2023-07-14","fields":[],"st":true,"indicator":""},"expected_nonempty":true},
+  {"method":"get_stock_detail","params":{"symbol":"000001.SZ","date":"2022-07-01","fields":[]},"expected_nonempty":true},
+  {"method":"get_stock_detail","params":{"symbol":"002411.SZ","date":"2022-07-01","fields":[]},"expected_nonempty":true},
+  {"method":"get_stock_status_change","params":{"symbol":"002411.SZ","start_date":"2022-06-01","end_date":"2023-07-14","fields":[]},"expected_nonempty":true},
+  {"method":"get_trade_cal","params":{"exchange":"SH","start_date":"2022-06-29","end_date":"2022-07-05","fields":[]},"expected_nonempty":true},
+  {"method":"get_trade_cal","params":{"exchange":"SH","start_date":"2023-05-04","end_date":"2023-05-10","fields":[]},"expected_nonempty":true},
+  {"method":"get_trade_cal","params":{"exchange":"SH","start_date":"2023-07-10","end_date":"2023-07-14","fields":[]},"expected_nonempty":true}
+]

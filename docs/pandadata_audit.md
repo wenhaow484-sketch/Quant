@@ -1,46 +1,82 @@
-# PandaData 小样本审计
+# PandaData 小样本验证与历史已知约束
 
-审计代码用于有限样本接口验证、字段解释、历史时点检查和原始响应的离线重放。供应商原始数据、真实账号、认证结果和本机运行目录不随代码提供。现有检查不证明全市场覆盖、价格准确性或策略有效。
+当前数据库从零实现 PandaData → Raw Parquet → Core Parquet → DuckDB 查询 → 质量检查。旧 QMT、PTrade 和原 PandaData 审计程序已退出活动代码；本页保留重要历史研究结论，并说明新的运行边界。历史结果不等于本轮新 API 已成功，本轮结果须由实际运行报告确认。
 
-## 文件职责
+## 当前有限范围
 
-- `scripts/data_audit/audit_pandadata.py`：默认只显示计划；显式 `--write` 创建新报告。
-- `src/quant_core/data_sources/pandadata.py`：延迟导入 SDK、读取凭据、限制调用、归类错误和保护凭据。
-- `src/quant_core/data_quality/checks.py`：结构、主键、日期代码、数值、上市摘牌、ST、停复牌和股票池交叉检查。
-- `src/quant_core/data_quality/pandadata_audit.py`：有限计划、逐调用保存、重试、重放和报告。
-- `config/pandadata_schema.example.json`：审阅过的字段和值映射；未知语义不猜测。
-- `config/pandadata_reference.json`：公开公告事实、来源链接与定位，独立于供应商响应。
-- `tests/data_audit/test_pandadata_audit.py`：合成数据和假客户端测试。
+`config/sample_plan.json` 固定为平安银行 `000001.SZ` 与必康退 `002411.SZ` 两只股票，共 12 个业务请求：日线 6 个、基础信息 2 个、特殊处理事件 1 个、SH 日历 3 个。日线短窗口覆盖 2022 年风险警示实施前后、2023 年停牌区间及最后交易日前后。历史 ST 和已退市情形由必康样本覆盖。
 
-## 使用
+本阶段不请求全市场行情，不下载历史全名单，不训练模型，不形成可信的全 A 股回测数据集。SDK 的日历参数仅支持 SH/HK/US，不能把 SH 日历的有限验证扩大解释为沪深北完整历史分母。
 
-在已验证的 Python 环境、仓库根目录运行：
+## 新运行方式
+
+在项目根目录使用现有 `pandadata` 环境：
 
 ```powershell
-python scripts/data_audit/audit_pandadata.py
 python scripts/run_tests.py
+python scripts/warehouse.py sample
+python scripts/warehouse.py sample --write
+python scripts/warehouse.py query --sql "SELECT stock_code, trade_date, close FROM candidate.daily_prices ORDER BY trade_date, stock_code LIMIT 10"
 ```
 
-默认不查询网络、不创建报告目录。`--write` 单独保存未验证的检查计划；真实有界采样须显式使用 `--live --write`，并先确认账号、配额、网关与研究范围。交互终端可用 `--prompt-credentials --live --write` 不回显输入凭据，不将密码作为命令参数。
+默认 `sample` 仅显示计划，不联网、不落盘。`--write` 才允许认证和保存新数据；已完成请求默认复用，Raw 和 manifest 的哈希必须通过。重跑不重复登记同一已缓存请求；显式 `--refresh` 生成新的修订批次，旧批次不覆盖。每次运行产生独立本地报告；失败保留已完成 Raw，下一次可从缺失请求继续。
 
-凭据来自环境变量 `PANDA_DATA_USERNAME/PANDA_DATA_PASSWORD`、SDK 兼容的 `DEFAULT_USERNAME/DEFAULT_PASSWORD`，或被忽略的 `config/local.toml` 的 `[pandadata]` 节。`PANDA_DATA_BASE_URL` 可覆盖网关，应使用供应商确认且证书有效的 HTTPS 地址。适配器不会修改本地配置。
+2026-10-25 用户仅授权本次有限验证可使用 `sample --write --allow-http-once`。该开关只允许官方固定 HTTP origin，不改持久配置；以后运行不能自动继承此许可。默认仍为 HTTPS。证书检查、环境和配置方式见 [运行环境](environment.md)。
 
-SDK 1.0.4 的默认认证会持久化 `user.json`；适配器在调用期间禁用该隐式写入并捕获日志。如已有 SDK 凭据缓存则停止认证，不覆盖缓存。此防护依赖已审阅版本，其他版本停止真实认证，须重新核验内部实现。
+## 新文件职责
 
-## 报告与重放
+| 文件 | 职责 |
+| --- | --- |
+| `src/quant_core/config.py` | 配置优先级、数据根及独立 warehouse 路径 |
+| `src/quant_core/provider.py` | 有界 SDK 适配、内存认证、网关限制和安全错误类别 |
+| `src/quant_core/codec.py` | 原字段、原值、索引与 dtype 的可还原封装及必要脱敏 |
+| `src/quant_core/lake.py` | 不可变 Raw、Core 月度分区、哈希、修订、快照及 DuckDB catalog |
+| `src/quant_core/normalize.py` | 自主字段映射及明确未知状态 |
+| `src/quant_core/quality.py` | 主键、日期、OHLC、数值、响应范围及语义质量门 |
+| `src/quant_core/pipeline.py` | 固定计划、请求恢复、候选快照与运行报告 |
+| `scripts/warehouse.py` | 默认 dry-run 的 CLI 薄入口及只读查询 |
 
-输出目录由 `load_settings().pandadata_reports` 决定。每次写入创建独立目录并拒绝覆盖，包含必要脱敏后的 DataFrame 原始响应、汇总报告、字段映射、引用和哈希清单。异常原文和认证响应不写入报告。所有报告原始数据仅本地保存，不纳入 Git。
+Parquet 读写通过 DuckDB，不需要 PyArrow。本轮不安装、升级依赖，不改 SDK 源码，也不通过兼容旧接口继续读取旧行情。
 
-```powershell
-python scripts/data_audit/audit_pandadata.py --write --replay '<原报告绝对目录>'
-```
+## Raw、认证和数据可信边界
 
-重放必须与原运行日期范围一致，并先验证 raw 文件 SHA-256。经审阅的 `--schema` 可改变解释规则，不修改原响应。`--retry-errors` 需与 `--replay --write` 同用，会重新认证并仅重试失败调用；成功响应不重复下载。退出码 0 只表示流程完成，还须看检查状态；退出码 2 表示配置、输出、未恢复的 API 或分析错误。
+Raw 保存的是 **SDK 返回的 DataFrame**，不是 HTTP 原始字节。SDK 可能过滤 `symbol=UNKNOWN` 的基础信息行、调整列序或行序，部分解析异常还可能被 SDK 表示为空 DataFrame。因此空响应不自动证明股票不存在、已退市或已停牌；计划中预期有数据的窗口为空时必须失败。
 
-## 解释边界
+Raw Parquet 尽量保留供应商原字段；附带逐行有类型载荷、索引及 dtype 信息，使混合对象也可恢复。仅对凭据字段或已知秘密回显作脱敏。Manifest 记录来源、方法、业务参数、批次、下载时间、SDK 版本、源码哈希及文件哈希；不保存认证响应、密码、Token 或 SDK 异常原文。已知秘密只在活动 Provider 内存中交给编码器脱敏，不进入元信息、repr 或日志，退出即清空。
 
-PASS 仅表示特定范围有证据支持，FAIL 表示与要求或公开公告基准不符，UNVERIFIED 表示证据不足，ERROR 表示执行失败。
+SDK 1.0.4 默认会持久化加密凭据到 `user.json`，且自身退出清理可能删除该文件。新适配器在首次创建 SDK 客户端前检查已有缓存，发现后停止，不读取或覆盖缓存；调用期禁用凭据落盘，保持正常退出钩子，不修改安装文件。拒绝已有活动 SDK 会话和本进程并发会话；其他 SDK 版本先停止认证再重新审阅。
 
-历史股票池须区分全部在市与当日可交易，不用当前名称和状态回填历史。ST 同时受实施日和公开可见日约束，撤销某一风险维度不等于整体恢复正常。停牌不能只由缺行、零成交或固定价格定义。上市日、最后交易日和摘牌日不得混淆。历史基本信息字段、未知状态枚举、复权和量额单位需要独立验证。
+适配器强制 TLS 校验，拒绝所有重定向，禁用后台连接监控与隐式磁盘登录/重登录；业务请求和实际 HTTP 请求均有上限。SDK 登录的冗余 Basic Authorization 被去掉，认证失败不回退。HTTP 下用户名、密码 MD5 与 Token 仍可能被截获和重放；这一风险只能由有效 HTTPS 传输解决。
 
-研究尚需独立历史证券主表、退市清单、交易日历和价格对账；全市场历史分母、ST 撤销与叠加风险、历史可得性及成交限制不能由单一小样本外推。
+Core 的 `volume`、`amount` 单位和默认价格复权口径尚未独立验证，保持 `unknown`，不强行改成股、手、元或万元。基础信息保留为下载快照，不宣称全部字段都可按历史日期回溯。结构门通过只允许进入 `candidate.*`；`research.*` 始终为空，不能将候选结构检查通过说成可回测。
+
+## 2026-10-24 历史已知结论
+
+下列内容来自旧的小样本审计，证据及原始响应保留在本地备份中；这里不重新执行旧程序，也不把历史响应导入新的正式数据集。
+
+| 事项 | 已知边界 |
+| --- | --- |
+| 证券内部标识 | 使用带交易所后缀的代码，中文名称只作展示，不能用于选股或证券身份匹配 |
+| 退市历史 | 旧样本取得必康退在退市前的历史行情；单只股票不能证明供应商完整保留所有退市股票 |
+| 风险警示事件 | 必康信息发布日期 2022-06-30、实施日期 2022-07-01 与公司公告相符；两种日期必须分开 |
+| 停复牌 | 必康 2023-05-04 至复牌前的公告停牌区间，旧样本出现零量且 `trade_status=1` 的填充记录；这不是所有枚举、所有股票的全面核验 |
+| 最后交易与摘牌 | 必康最后交易日 2023-07-11，摘牌日 2023-07-12；不能把两个概念合并 |
+| 基础信息的时点污染 | `get_stock_detail(date="20220701")` 曾返回后来名称“必康退”和后来的退市日期，整行不是可靠历史版本 |
+| 历史名单 | `get_trade_list` 曾排除仍在市的停牌股票，不能直接作为包含停牌持仓的历史在市主表 |
+| 覆盖率 | 旧名单观察到 SH/SZ 后缀但未证明北交所覆盖，不能声明全 A 股历史数据可信 |
+
+由此保留的研究约束：
+
+- 历史股票池不能用当前名单倒推；在市股票池与当日可新开仓股票池必须分开。
+- 停牌股票不能新开仓，原有持仓不能因为停牌或名单缺失自动消失。
+- 缺行只能先标记缺失，不能直接推定停牌；零成交和价格不变也不是独立的停牌定义。
+- ST、退市及其他事件按实施日与公开可见时间共同约束；初始状态缺少完整前史时保持未知。
+- “撤销叠加 *ST”等动作不能直接映射正常，必须逐项审阅风险原因及其他仍有效事件。
+- 当前名称、下载日状态或后来才知道的退市日期不能回填成当时可得的研究特征。
+- 历史回测另须验证涨跌停、成交约束、费用和公司行为；模型标签不能泄漏进特征或验证候选筛选。
+
+## 来源与下一阶段
+
+[PandaAI 数据服务说明](https://www.pandaaiquant.com/docs/data) 是官方 SDK、数据权限及 Agent 接入入口；[官网所指接口参考](https://github.com/quantskills/skill-pandadata-api/blob/main/references/api-docs.md) 提供字段契约，但参考索引针对 SDK 0.0.12，必须与本机 1.0.4 源码及实际响应交叉核对，不能直接视为版本完全一致。
+
+下一阶段先完成量额单位、价格复权、停牌枚举、ST 撤销和研究起点前状态种子的独立验证；取得包含退市证券的历史证券主表及沪深北交易日历，再提出分层扩样和全市场下载预算。财务、估值、因子和训练标签本阶段只保留扩展空间，不自动开发或批量下载。

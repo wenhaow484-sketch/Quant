@@ -1,3 +1,2 @@
-"""公共研究工具；导入不连接数据库、不下载数据、不创建目录。"""
-
-__version__ = "0.1.0"
+"""PandaData → immutable Raw/Core Parquet → DuckDB 候选研究库。"""
+__version__ = "0.2.0"

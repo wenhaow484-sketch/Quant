@@ -1,58 +1,63 @@
-"""集中解析配置，所有相对数据路径必须位于数据根目录内。"""
-
+"""全新配置：只读取独立 warehouse 路径，不发现旧行情目录。"""
 from dataclasses import dataclass
 import os
 from pathlib import Path
 import tomllib
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def resolve_config_path(config_path=None):
+    selected = config_path or os.getenv("QUANT_CONFIG")
+    if selected:
+        return Path(selected).expanduser().resolve()
+    local = PROJECT_ROOT / "config/local.toml"
+    return local if local.is_file() else PROJECT_ROOT / "config/settings.example.toml"
+
+
+def within_root(root, relative):
+    root = Path(root).resolve()
+    part = Path(relative)
+    if part.is_absolute() or part.drive or ".." in part.parts:
+        raise ValueError("子路径必须是根目录内的相对路径")
+    target = (root / part).resolve()
+    if not target.is_relative_to(root):
+        raise ValueError("子路径越界")
+    return target
 
 
 @dataclass(frozen=True)
 class Settings:
+    config_path: Path
     data_root: Path
-    database: Path
-    legacy_daily: Path
-    qmt_sample: Path
-    quarantine_daily: Path
-    audit: Path
-    research: Path
-    pandadata_reports: Path
+    warehouse: Path
+    raw: Path
+    core: Path
+    mart: Path
+    state: Path
+    reports: Path
+    catalog: Path
+    base_url: str
 
 
-def within_root(root: Path, relative: str) -> Path:
-    part = Path(relative)
-    if part.is_absolute() or part.drive:
-        raise ValueError(f"配置子路径必须是相对路径: {relative}")
-    target = (root / part).resolve()
-    if not target.is_relative_to(root.resolve()):
-        raise ValueError(f"路径越过数据根目录: {relative}")
-    return target
-
-
-def resolve_config_path(config_path: str | Path | None = None) -> Path:
-    # 不依赖进程工作目录；只有显式指定配置文件时才允许用户选择其它位置。
-    selected = config_path or os.environ.get("QUANT_CONFIG")
-    if selected:
-        path = Path(selected).expanduser().resolve()
-    else:
-        local = PROJECT_ROOT / "config/local.toml"
-        path = local if local.is_file() else PROJECT_ROOT / "config/settings.example.toml"
-    return path
-
-
-def load_settings(config_path: str | Path | None = None) -> Settings:
-    path = resolve_config_path(config_path)
-    with path.open("rb") as handle:
-        paths = tomllib.load(handle).get("paths", {})
-    # 新增输出项兼容已有 local.toml；默认路径仍只在模板中声明。
-    with (PROJECT_ROOT / "config/settings.example.toml").open("rb") as handle:
-        defaults = tomllib.load(handle)["paths"]
-    paths = defaults | paths
-    root = Path(os.environ.get("QUANT_DATA_ROOT", paths["data_root"])).expanduser()
+def load_settings(config_path=None):
+    with (PROJECT_ROOT / "config/settings.example.toml").open("rb") as f:
+        defaults = tomllib.load(f)
+    selected = resolve_config_path(config_path)
+    with selected.open("rb") as f:
+        local = tomllib.load(f)
+    paths = defaults["paths"] | local.get("paths", {})
+    root = Path(os.getenv("QUANT_DATA_ROOT", paths["data_root"])).expanduser()
     if not root.is_absolute():
-        raise ValueError("data_root / QUANT_DATA_ROOT 必须是绝对路径")
+        raise ValueError("数据根目录必须为绝对路径")
     root = root.resolve()
-    fields = ("database", "legacy_daily", "qmt_sample", "quarantine_daily", "audit", "research", "pandadata_reports")
-    return Settings(root, **{key: within_root(root, paths[key]) for key in fields})
+    warehouse = within_root(root, paths["warehouse"])
+    if warehouse == root:
+        raise ValueError("新 warehouse 必须为独立子目录")
+    # resolve 会识别已有 junction/symlink；不能让子层或 catalog 写到旧数据目录。
+    children = [within_root(warehouse, name) for name in ("raw", "core", "mart", "state", "reports", "catalog.duckdb")]
+    if any(child == warehouse for child in children):
+        raise ValueError("warehouse 子路径不能指向仓库根目录")
+    provider = defaults.get("pandadata", {}) | local.get("pandadata", {})
+    return Settings(selected, root, warehouse, *children,
+                    os.getenv("PANDA_DATA_BASE_URL") or provider["base_url"])

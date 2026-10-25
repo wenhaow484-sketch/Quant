@@ -1,14 +1,9 @@
 [paths]
-# 可移植默认值；已有数据请用本地配置或 QUANT_DATA_ROOT 指向原目录。
+# 本机路径写入被忽略的 local.toml，或用 QUANT_DATA_ROOT 覆盖。
+# 新机器首次复制为 local.toml；已有本地配置和凭据不得被模板覆盖。
 data_root = '~/quant_database'
-database = 'db/quant.duckdb'
-legacy_daily = 'parquet/market/daily'
-qmt_sample = 'raw/qmt/600000_SH_2025.csv'
-quarantine_daily = 'parquet/qmt/unverified/daily'
-audit = 'audit'
-research = 'research'
-pandadata_reports = 'reports/pandadata'
+warehouse = 'warehouse_v1'
 
 [pandadata]
-# 账号只填入被忽略的 local.toml，或使用 PANDA_DATA_USERNAME/PANDA_DATA_PASSWORD。
+# 账号密码只从环境变量或被忽略的本地配置读取。
 base_url = 'https://pandadata.pandaaiquant.com'

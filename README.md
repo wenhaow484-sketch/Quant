@@ -1,63 +1,78 @@
-# A 股量化研究项目
+# A 股量化研究数据库
 
-本仓库管理量化研究代码、配置模板、离线测试和必要说明。行情、数据库、模型、凭据及审计原始响应保存在独立的数据目录，不随代码提交。当前完整模型训练和历史成交回测尚未验证，工程测试通过不代表数据可信或策略有效。
+以 PandaData 为数据源、Parquet 为长期数据文件、DuckDB 为查询引擎。当前完成两只股票的有限链路验证；金融口径尚未全部验证，不能据此开展可信全市场回测。本阶段不包含机器学习模型、全市场下载或旧 QMT/PTrade 接口。
+
+长期研究方向包括 A 股历史数据工程、因子研究、XGBoost 选股和策略回测；当前实现范围仍以本文及验收报告为准。
+
+## 开发与接续
+
+长期开发规则见根目录 [AGENTS.md](AGENTS.md)。在此项目中新建聊天时先核对工作目录、Git 状态及 Python，再读相关实现和文档；独立工作树须核对分支和所需本地配置，不假定继承其他聊天的临时环境。
+
+文档分工：README 维护项目介绍和运行方式，[架构文档](docs/architecture.md) 维护系统设计，[数据契约](docs/data_contract.md) 维护字段与金融口径，[问题清单](docs/open_issues.md) 维护未解决事项。逐列映射保留在配套[数据字典](docs/data_dictionary.md)，不复制到 AGENTS.md。当前不需要子目录 AGENTS.md；将来某目录出现独有的命令或约束时，仅增加差异规则。
 
 ## 目录
 
 ```text
-src/quant_core/              配置、只读存储、行情标准化、因子和数据质量
-scripts/                     CLI 薄入口、只读审计和测试入口
-research/xgb_stock_selection/ PTrade notebook 和研究约束
-research/                    其它独立研究位置
-config/                      可提交模板；local.toml 仅本地
-tests/                       unittest 合成数据与假客户端测试
-docs/                        数据口径、环境、审计用法和待办
+src/quant_core/        配置、数据源、Raw 编码、标准化、质量检查、存储及流程
+scripts/              采样、查询、测试、旧备份恢复核验的薄入口
+config/               可移植配置模板及两只股票的有限采样计划
+tests/                合成数据和临时 DuckDB/Parquet 的离线测试
+research/             后续研究说明，尚无模型实现
+docs/                 架构、字段字典、安全清理、运行和验收文档
+archive/              旧代码、数据和 Git 本地备份，不进入 Git
 ```
 
-## 环境与运行
+数据根目录由 `load_settings()` 读取。模板默认 `~/quant_database`，本机实际路径只写在被忽略的 `config/local.toml` 或 `QUANT_DATA_ROOT`。所有被 Git 跟踪的代码、配置模板及文档共用同一份通用版本，不另行维护本机版 README 或 AGENTS.md。
 
-使用 Python 3.12，优先复用已有 pandadata 环境，先核对 `sys.executable`。运行脚本不要求安装本项目；不自动修改 Anaconda base 或升级依赖。已检查的环境和限制见 [环境说明](docs/environment.md)。
+```text
+<data_root>/
+  db/quant.duckdb          旧测试库经备份后重建为空库，不是新系统 catalog
+  raw/、reports/、scripts/…  未纳入清理的历史原件保留，新系统不扫描
+  parquet/market/daily/    指定旧 QMT Parquet 已清理，不作为正式来源
+  warehouse_v1/
+    raw/pandadata/         按接口、采集年月、批次保存不可变原始返回
+    core/candidate/       按快照、表、业务年月保存跨股票 Parquet
+    mart/                 未来因子层，当前预留空目录
+    catalog.duckdb        批次、快照管理和显式文件查询视图
+    state/                写入锁等运行状态
+    reports/              本地质量及运行报告
+```
 
-从仓库根目录运行：
+## 运行
+
+复用 Conda `pandadata` 环境，先核对解释器。无需安装项目，可从项目目录执行：
 
 ```powershell
+conda activate pandadata
 python -c "import sys; print(sys.executable)"
 python scripts/run_tests.py
-python scripts/lesson01.py
-python scripts/lesson02.py
-python scripts/create_view.py --limit 5
-python scripts/csv_to_parquet.py
-python scripts/qmt_data.py
-python scripts/data_audit/audit_pandadata.py
+python scripts/warehouse.py sample
+python scripts/warehouse.py sample --write
+python scripts/warehouse.py query --sql "SELECT stock_code, trade_date, close FROM candidate.daily_prices ORDER BY trade_date, stock_code LIMIT 10"
+python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.daily_prices"
 ```
 
-`lesson01` 仅连接已有库并列出对象；`lesson02` 只使用内存合成数据；`create_view` 只在内存预览；转换默认 dry-run；QMT 默认不调用 API；PandaData 审计默认只显示计划。首次运行真实数据入口之前，应先准备本地数据和配置。
+`sample` 默认只展示计划，不联网、不创建数据目录。`--write` 才允许认证和写入新 warehouse；已完成请求校验哈希后复用。`--refresh` 明确创建新的 Raw 修订和候选快照，旧文件保留，失败可从已完成请求恢复。同一输入重复运行不会新增 Raw/Core 记录，但每次保留独立运行报告。
 
-## 数据位置与凭据
+当前计划为普通上市股票 `000001.SZ` 与历史 ST、已退市股票 `002411.SZ`，共 12 个短窗口请求。具体日期仅是测试窗口，不是数据库历史起点。Raw 保留 SDK 返回的原字段与原值，并附加类型载荷和来源；它不等同于 HTTP 原始字节。
 
-配置优先级：显式配置文件 → `QUANT_CONFIG` → 被忽略的 `config/local.toml` → `config/settings.example.toml`；`QUANT_DATA_ROOT` 最后覆盖数据根目录。
+配置按显式 `--config`、`QUANT_CONFIG`、`config/local.toml`、模板顺序选择；`QUANT_DATA_ROOT` 覆盖数据根。凭据仅从 `PANDA_DATA_USERNAME`、`PANDA_DATA_PASSWORD` 或被忽略的本地 `[pandadata]` 配置读取。项目不自动加载 `.env`，不要把账号、密码、Token 写进模板或命令行。
 
-上传模板采用可移植默认值 `~/quant_database`，由 `load_settings()` 展开为当前用户的数据根目录。本机既有数据应通过本地配置或 `QUANT_DATA_ROOT` 指向原位置；不要移动原数据来适配模板。
+新机器首次使用时，从 `config/settings.example.toml` 建立被忽略的 `config/local.toml`，仅在本地设置真实 `paths.data_root` 和必要凭据；已有本地配置应保留，不能用模板覆盖。配置不随 Git 分发，新聊天或独立工作树均须核验实际读取结果。不要使用 assume-unchanged 或 skip-worktree 隐藏文档差异。
 
-```powershell
-Copy-Item config/settings.example.toml config/local.toml
-# 编辑被忽略的 local.toml，将 paths.data_root 设置为已有数据根目录的绝对路径。
-```
+2026-10-25 实测默认 REST HTTPS 网关证书主机名不匹配。本次在用户明确授权下有限使用 HTTP，授权不延续至以后；默认配置仍为 HTTPS，不能通过关闭证书校验或永久改成 HTTP 解决。完全命中缓存时不再登录或联网。传输细节见 [环境说明](docs/environment.md)。
 
-数据根目录下的相对约定：`db/quant.duckdb`、`raw/`、`parquet/market/daily/`、`parquet/qmt/unverified/daily/`、`research/`、`audit/` 和 `reports/pandadata/`。子路径禁止越界。现有数据库默认只读；派生结果仅在显式 `--write` 后写新文件，拒绝覆盖。
+## 验收与研究边界
 
-PandaData 凭据从 `PANDA_DATA_USERNAME`、`PANDA_DATA_PASSWORD` 或被忽略的本地配置读取。`.env.example` 只解释变量，不会自动加载。不要把密码或 Token 写入代码、命令参数、notebook 输出、日志或 Git。供应商接入和报告约束见 [PandaData 审计说明](docs/pandadata_audit.md)。
+真实样本完成 Raw → Core → DuckDB；日线 27 行、证券观察 2 行、事件 2 行、日历 19 行、观察网格 30 行。结构检查通过，整体仍为 `UNVERIFIED`。量额单位、复权、停牌枚举、ST 完整前史和历史证券名单尚未通过验收，`research.*` 视图保持为空。`candidate.universe` 只是观察样本网格，不能充当历史全市场股票池。
 
-## 研究边界
+旧代码在可靠备份后移至本地归档。2026-10-25 后续清理仅重建旧测试库并删除指定旧 QMT Parquet，PandaData 仓库及其他数据保留；恢复方法、通用文件核验及待提交清单见[本次清理报告](docs/cleanup_report.md)。现有 Git 发布历史保留，提交和推送需当前任务授权。详细交付：
 
-- [数据口径](docs/data_contract.md)：代码、日期、复权、量额单位、停牌及来源未经核实的字段保持 unknown。
-- [XGBoost 研究](research/xgb_stock_selection/README.md)：采集依赖 PTrade 平台函数，真实年度快照及训练依赖尚未齐备。notebook 默认阻止 API 和写出；04/05 仍为占位。
-- [待办与风险](docs/open_issues.md)：历史股票池、ST/退市、未来可得信息、标签边界、交易执行和公司行为需要继续验证。
-
-`scripts/audit_sources.py` 保留用于本机迁移原件完整性核验，其默认迁移 JSON 清单和 archive 原件仅在原机保留，不随远程克隆提供。远程克隆可运行合成数据测试；需要核验真实原件时，必须另行取得本地证据并显式配置。
-
-## 协作与 Git
-
-遵循 [AGENTS.md](AGENTS.md)。新会话先核对 Git 根目录、分支、工作区和解释器，不假定其它会话状态。原始数据不可随意修改，供应商原始记录与口径必须保留；完整回测需处理历史成分、停复牌、退市、标签隔离和成交费用。
-
-Git 仅管理代码、模板、测试和必要文档。本机迁移记录、审计原始输出、参考附件、归档、凭据、数据库及模型均不上传。任何远程推送须由用户明确授权；不得上传全部本地引用或覆盖远程已有内容。
+- [架构、分区及修订设计](docs/architecture.md)
+- [字段数据字典与映射](docs/data_dictionary.md)
+- [安全处理及恢复说明](docs/rebuild_safety.md)
+- [待确认删除清单](docs/deletion_review.md)
+- [真实采样与测试报告](docs/validation_report.md)
+- [PandaData 已知研究约束](docs/pandadata_audit.md)
+- [下一阶段全市场获取方案](docs/bulk_download_plan.md)
+- [尚未解决的问题](docs/open_issues.md)

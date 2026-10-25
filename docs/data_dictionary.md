@@ -1,0 +1,148 @@
+# 第一版数据字典与字段映射
+
+本字典是新系统的最小数据契约，配合[架构说明](architecture.md)阅读。来源为 PandaData，长期数据以 Parquet 保存，DuckDB 负责查询和小型 catalog。具体物理列以新代码和运行产生的 schema 为准；下文中的业务主键和未知语义不得因物理表示不同而改变。
+
+所有表本阶段均为候选数据。`research_ready=false`；量额单位、复权、历史在市分母和状态前史尚未全面核实，不具备全A股可信研究准入资格。本阶段不含财务、估值、因子、训练标签或持仓表。
+
+## 通用类型与来源字段
+
+| 字段/概念 | 类型与含义 | 规则 |
+| --- | --- | --- |
+| `stock_code` | STRING，六位代码加 `.SH`/`.SZ`/`.BJ` | 不使用中文名连接或筛选；后缀识别不代表已验证该交易所覆盖率 |
+| 日期 | DATE，逻辑格式 `YYYY-MM-DD` | 供应商 `YYYYMMDD` 显式解析；无效值报错，不猜测 |
+| `observed_at` | 带明确时区的时间戳或ISO字符串，获取时间 | 区别于业务日期；展示采用 Asia/Shanghai，不代表当时已知 |
+| `source` | STRING，当前为 `pandadata` | 将来不同来源先分别保存，不静默拼接 |
+| `raw_batch_id` | STRING，原始下载批次或明确派生标记 | 直接观察行指向Raw批次；候选网格缺bar行使用 `derived_candidate_grid`，经快照输入清单追溯 |
+| `request_key` | STRING，稳定业务请求哈希 | 不含账号、密码、Token或认证响应 |
+| 原始值哈希 | STRING，带类型的稳定内容哈希 | 与Parquet文件字节哈希分开，避免用下载时间冒充内容变化 |
+| `research_ready` | 质量报告及快照元数据BOOLEAN，初版固定为false | 不是每张Core表的物理列；不因结构测试成功自动变true |
+| 未知状态 | STRING `unknown` 或可空BOOLEAN的NULL | 不等于false；不强制填正常、停牌或退市 |
+
+主键在**选定快照内**约束；不同历史快照允许保存同一业务键的修订版本，不能将所有快照一起当作当前表读取。证券代码和日期不是Raw层的去重键，Raw保留完整响应。
+
+下表中可空类型表示可以保存未知，不表示当前质量门允许缺失所有字段。日线代码、日期、OHLC、量额和原始交易状态均要求非空；事件代码、公告日、生效日、类别及规则可用日要求非空；日历的交易所、日期和交易日标记要求非空。所有Core表的来源、批次、获取时间和实际唯一键都要求非空，分区日期也不得为空。证券上市/摘牌日期与各历史真假状态可继续保持未知。
+
+## Raw 响应与元数据
+
+| 内容 | 保存要求 |
+| --- | --- |
+| 原字段 | 保留SDK返回的字段名、原顺序；普通列作为便于查询的投影，不先挑选Core字段 |
+| `__raw_payload` | 每行都保存带类型JSON，作为原始值回放依据，不仅混合类型时保存 |
+| `__raw_index` | 原DataFrame索引及其类型信息；多级/复杂索引以带类型的可逆表示编码 |
+| `__raw_ordinal` | 从0开始的原始行序，保存读取后可恢复的顺序 |
+| `storage_layout` | `native_columns_plus_lossless_payload`保留原列投影及三个辅助字段；`lossless_json_envelope`仅保留三个辅助字段，原字段通过manifest和payload回放 |
+| 业务请求 | 接口和经过白名单筛选的代码、起止日期、字段选择等；不记录认证参数 |
+| 来源链 | 来源、批次、SDK版本、下载时间、行数、原始值哈希和文件SHA256 |
+| 空响应 | 成功请求的零行结果，不代表不存在历史、停牌、摘牌或接口失败 |
+
+`Raw`是SDK DataFrame层的原始响应。SDK内部过滤、缺列、dtype转换等不在本层恢复能力范围内。`payload_sha256`覆盖原行序的payload文本，不覆盖索引与列/dtype元数据；读回验收须同时核验文件及元数据。第一版支持常见接口标量与容器，不保证分类dtype的未使用类别、排序属性或RangeIndex对象类别均完全恢复。遇到无法编码的类型、非唯一/非字符串列名及 `__raw_` 保留名冲突时显式失败，不能任意 `str()` 或丢列假装成功。敏感字段名和值按照脱敏规则处理，其值不会原样保留。
+
+## `daily_prices`：历史日线
+
+粒度：一个来源、一个代码、一个交易日、一种价格复权口径。第一版单来源、单口径候选快照的实际唯一键为 `(stock_code, trade_date)`；未来多来源、多复权口径同表时，业务键扩为 `(source, stock_code, trade_date, price_adjustment)`，不允许用当前简化键覆盖另一口径。
+
+| Core字段 | 类型 | PandaData字段 | 金融含义与约束 |
+| --- | --- | --- | --- |
+| `stock_code` | STRING | `symbol` | 带交易所后缀的证券代码 |
+| `trade_date` | DATE | `date` | 行情归属交易日，不是下载日 |
+| `open` | DOUBLE/NULL | `open` | 当日开盘价；不自动复权或填前值 |
+| `high` | DOUBLE/NULL | `high` | 当日最高价 |
+| `low` | DOUBLE/NULL | `low` | 当日最低价 |
+| `close` | DOUBLE/NULL | `close` | 当日收盘价 |
+| `volume_native` | DOUBLE/NULL | `volume` | 供应商原成交量数值；单位未验证时不能称为股数 |
+| `amount_native` | DOUBLE/NULL | `amount` | 供应商原成交额数值；单位未验证时不能称为人民币元 |
+| `volume_unit` | STRING | 独立口径证据 | 初版 `unknown`，不得凭数值大小推断手/股 |
+| `amount_unit` | STRING | 独立口径证据 | 初版 `unknown`，不得直接乘100或1000 |
+| `price_adjustment` | STRING | 独立口径证据 | 初版 `unknown`，不能臆定不复权/前复权/后复权 |
+| `trade_status_native` | 原枚举或STRING | `trade_status` | 完整原值至少保留于Raw；未知非零枚举不能通配停牌 |
+| `is_suspended` | nullable BOOLEAN | 本阶段不建立通用枚举映射 | 当前所有行保持NULL；0/1等原值仅进入分布统计，缺行不能替代此字段 |
+
+Raw中的 `name`、`pre_close`、`limit_up`、`limit_down` 等额外字段仍然保留。文档定义 `trade_status=0` 为不停牌，已有有限样本支持1表示停牌，但新Core仍不将其升级为跨范围停牌事实。未进入本版Core契约的字段不自动用于研究；涨跌停价格存在也不等于有成交可执行性。[供应商日线及状态字段参考](https://github.com/quantskills/skill-pandadata-api/blob/main/references/api-docs.md)
+
+同批次同键同值可以去重；同键不同值必须报冲突。负量额、非有限数、非法日期与代码、OHLC矛盾需要报错。零量及固定价可以是停牌填充线索，但不能独立证明停牌。缺失价量不填0，价格不自动前向填充。
+
+## `security_observations`：证券基础信息观察
+
+粒度：来源、代码、请求的历史日期、Raw批次。第一版实际唯一键为 `(stock_code, raw_batch_id)`，批次元数据限定来源及请求日期。请求历史日仅描述接口参数，**不保证返回每个字段均属于当时**。
+
+| 语义字段 | 类型 | PandaData字段 | 使用限制 |
+| --- | --- | --- | --- |
+| `stock_code` | STRING | `symbol` | 连接标识 |
+| `requested_asof_date` | DATE | 请求参数 `date` | 与实际获取时间分开 |
+| `provider_name` | STRING/NULL | `name` | 展示用，不参与选股，也不能自动当作历史简称 |
+| `listed_date` | DATE/NULL | `listed_date` | 保留来源观察；用于历史分母前需证据核实 |
+| `delisted_date` | DATE/NULL | `de_listed_date` | 与最后交易日不同；未来摘牌信息不能泄漏到早期决策 |
+| `provider_status` | 原枚举/NULL | `status` | 仅原始观察，不根据名称推断 |
+| `historical_fields_verified` | BOOLEAN | 独立质量结论 | 本阶段为false，不能按完整历史主表使用 |
+
+`special_type`等额外字段仍保留于Raw，不回填历史ST。已有小样本表明，历史请求可以返回后来的名称及摘牌日期。因此该数据集不能直接替代经过验证的历史证券主表；不能按当前上市名单排除已退市股票。
+
+## `status_events`：ST及其他状态事件
+
+粒度：一个来源、一个证券、一条可追溯事件。第一版实际唯一键为 `event_id`，当前固定来源为pandadata，哈希由代码、公告日、生效日、原始类别、名称及描述生成。来源未纳入当前哈希，未来接入其他供应商时必须扩展。不同公告、生效日或原始动作不能合并为同一事件。
+
+| 语义字段 | 类型 | PandaData字段/证据 | 规则 |
+| --- | --- | --- | --- |
+| `stock_code` | STRING | `symbol` | 证券代码 |
+| `event_id` | STRING | 供应商ID或稳定内容哈希 | 不用中文名称作为ID |
+| `announcement_date` | DATE/NULL | `date` | 信息发布日期，不假定盘前公开 |
+| `effective_date` | DATE/NULL | `change_date` | 状态变更实施日 |
+| `event_type_native` | STRING/NULL | `type` | 保留原文，不按模糊包含关系清洗成正常 |
+| `event_name_native` | STRING/NULL | `name` | 供应商事件证券名称，仅作观察 |
+| `event_description_native` | STRING/NULL | `description` | 保留事项描述，不以字符串包含推断完整状态 |
+| `available_at` | DATE/NULL | 公告日加一个自然日的规则值 | 不是核实的实际发布时间或下一交易日；公告日缺失时NULL并触发必需值检查 |
+
+第一版不生成事件结束日或完整ST状态时间线；原接口没有明确结束证据时，不能用下次缺失推导结束。`撤销叠加*ST`等动作只涉及部分风险原因，不能直接推导全部风险解除。开始日期之前无可靠种子时，初始状态保持unknown；事件结束、停止返回或证券退市不自动补成正常。事件发布日期和实施日期的定义来自[供应商事件参考](https://github.com/quantskills/skill-pandadata-api/blob/main/references/api-docs.md)，具体PIT解释仍需公告证据。
+
+## `calendar`：交易日历
+
+粒度：一个来源、一个交易所、一个自然日。第一版单来源快照内实际唯一键为 `(exchange, calendar_date)`，多来源同表时必须补 `source`。
+
+| Core字段/语义 | 类型 | PandaData字段 | 规则 |
+| --- | --- | --- | --- |
+| `exchange` | STRING | 仅取明确请求参数 `exchange` | 原响应同名字段仍在Raw；如其非空值与请求矛盾则拒绝标准化，不以它扩展请求范围 |
+| `calendar_date` | DATE | `nature_date` | 被观察的自然日期，可包含非交易日 |
+| `is_trading_day` | nullable BOOLEAN | `is_trade` | 当前按字符串0/1映射，其他值NULL并触发必需值检查 |
+| 前/后交易日 | DATE/NULL | `pretrade_date`、`next_trade_date` | 原值保留于Raw；本版可不进入Core |
+
+SH、SZ、BJ覆盖和SDK参数支持情况须分别报告。供应商返回SH日历不能自动视作已验证的沪深北全历史日历。
+
+## `universe`：样本历史股票池状态
+
+粒度：来源、代码、日期、规则版本。第一版单来源、同一快照规则下实际唯一键为 `(stock_code, trade_date)`；规则版本保存在快照元数据中，暂不增加物理 `policy_version` 列。物理表名为 `universe`。输入分母仅为实际行情中出现的代码集合与日期集合的笛卡尔积；完全无行情的请求证券或所有样本都无行情的日期不会自动出现，不具备全市场或完整请求分母。
+
+| 语义字段 | 类型 | 含义与约束 |
+| --- | --- | --- |
+| `stock_code`、`trade_date` | STRING、DATE | 每日样本观察键 |
+| `bar_present` | BOOLEAN | 该样本日期是否存在行情；false只表示未返回bar，不解释停牌 |
+| `listed_asof` | nullable BOOLEAN | 第一版全部NULL，不从证券观察或当前名单倒推 |
+| `is_st` | nullable BOOLEAN | 第一版全部NULL，不从简称或未完成状态机的事件推断 |
+| `is_suspended` | nullable BOOLEAN | 从候选日线带入，目前全部NULL；缺bar、零量或名单缺席均不足 |
+| `tradable_for_new_entry` | nullable BOOLEAN | 当前NULL；构造器将明确注入的停牌true映射为false，但不自行证明停牌 |
+| `keep_existing_position` | BOOLEAN | 本阶段始终true，防止因不在新开仓股票池而静默丢失已有持仓 |
+| 缺失原因（业务语义） | 当前未建物理列 | `bar_present=false`业务上为missing_unexplained，不能读成停牌；报告统一列金融未知项 |
+
+`get_trade_list`的限制是已保留的历史审计结论，新适配器本轮不调用该接口、不自动完成名单交叉检查。名单缺席不能直接填 `listed_asof=false` 或 `is_suspended=true`。可交易不等于某策略允许买入。ST筛选、上市时长等属于明确版本的策略规则，不能把所有ST股票直接解释成市场停牌。持仓账本独立于当日新开仓股票池；证券被排除不允许持仓自动消失。`keep_existing_position=true`不是永不卖出指令，而是本阶段不实现持仓删除、退市结算或退出交易。缺bar行的 `raw_batch_id=derived_candidate_grid`、`observed_at`取输入日线获取时间最大值，由快照输入Raw清单追溯，不能视作直接接口状态。
+
+## catalog与正式研究准入
+
+| 管理对象 | 保存内容 | 不保存内容 |
+| --- | --- | --- |
+| `raw_batches` | `batch_id`主键、`request_key`、`method`、`fetched_at`、`manifest_path`、`manifest_sha256` | 凭据、失败请求状态机和完整SDK异常日志 |
+| `snapshots` | `snapshot_id`主键、`fingerprint`、`created_at`、`manifest_path`、`manifest_sha256`、`quality_json` | 第二份全市场行情 |
+| `current_snapshot` | `tag`主键、`snapshot_id`；目前使用 `tag=candidate` | 全部快照混合查询规则 |
+
+业务参数、原始schema及Parquet路径/哈希位于Raw manifest。Core manifest保存 `contract_version`、`files`、`quality`、`universe_policy`、`research_ready=false`及 `inputs`；`inputs`是用于本快照的Raw批次记录清单，用于追溯派生网格。快照fingerprint根据契约版本和输入批次ID列表生成；显式刷新即使值未变也生成新批次和新快照，不承诺跨批次内容去重或分区复用。
+
+Raw路径为 `raw/pandadata/<接口>/year=YYYY/month=MM/<batch_id>/`，其中年月来自获取UTC时间。Core路径为 `core/candidate/<snapshot_id>/<表>/year=YYYY/month=MM/part.parquet`；日线/网格按 `trade_date`、证券观察按 `requested_asof_date`、事件按 `effective_date`、日历按 `calendar_date` 分区，日期为空不能发布该分区。旧快照保留供显式查询，不自动物理删除。
+
+catalog路径和manifest文件路径必须位于配置的数据根目录内；内置候选视图引用新仓库明确清单，不扫描旧Parquet、备份、半成品或其他快照。查询入口限制单条SELECT，以只读catalog和内存视图执行，并非任意不可信SQL的文件访问沙箱。`candidate`与`research`分开；本阶段无正式发布功能，研究入口为空。结构成功但金融证据未通过时输出 `UNVERIFIED`，不能把合成测试通过或API成功表示为全市场可信。
+
+## 将来扩展前必须另行定义
+
+- 财务与估值：报告期、首次公告日、实际可用时间、修订版本及原始单位，避免当前值回填历史。
+- 复权与公司行为：原始价格、复权因子、因子可用时间、现金和股份权益处理。
+- 全市场历史池：沪深北上市/摘牌历史、停复牌、ST及退市整理事件、覆盖分母及来源许可。
+- Mart特征和标签：计算窗口、数据截止时间、训练边界、标签实现日期和交易约束。
+
+以上均未在本轮实现。供应商文档和已保存样本只用于明确字段及有限证据，不能替代全市场覆盖和口径核验。
