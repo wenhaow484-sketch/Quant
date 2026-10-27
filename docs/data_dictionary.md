@@ -1,5 +1,7 @@
 # 第一版数据字典与字段映射
 
+现有 Core 表保持 `core-v1`；2026-10-27 增补的沪深研究候选使用 `shsz-research-v1`，实际落在 Mart candidate，不将下面第一版的 unknown 自动升级为正式金融验收。最新研究范围和结果见[沪深专题](shsz_research_dataset.md)。
+
 本字典是新系统的最小数据契约，配合[架构说明](architecture.md)阅读。来源为 PandaData，长期数据以 Parquet 保存，DuckDB 负责查询和小型 catalog。具体物理列以新代码和运行产生的 schema 为准；下文中的业务主键和未知语义不得因物理表示不同而改变。
 
 所有表本阶段均为候选数据。`research_ready=false`；量额单位、复权、历史在市分母和状态前史尚未全面核实，不具备全A股可信研究准入资格。本阶段不含财务、估值、因子、训练标签或持仓表。
@@ -157,7 +159,38 @@ SH、SZ、BJ覆盖和SDK参数支持情况须分别报告。供应商返回SH日
 
 上述所有数据集必须记录 `raw_batch_id/observed_at` 和规则版本；修订跨批次保留、同批次键冲突拒绝。日状态/名单仍按业务年月分区，跨股票批量文件；事件较小按年份组织即可，不改造成每股每年文件。研究交易日骨架须来自已验收市场日历，不能仅用返回日期判断是否漏行。
 
-## catalog与正式研究准入
+## `shsz-research-v1`：已实现的研究候选字段
+
+来源为显式 Raw/旧 PandaData 缓存；每行保留所用接口的 evidence_id、获取时间，完整哈希与修订版本在快照输入中。以下不是财务/估值或公司行为 PIT 主表，所有输出 `research_ready=false`。universe、dataset 的快照内键均为 `(stock_code,trade_date)`，coverage 键为 `trade_date`；来源、市场组和规则在固定快照内单一。
+
+| 表/字段 | 类型 | 含义、口径与未知处理 |
+| --- | --- | --- |
+| universe `in_trade_list,in_suspended_list` | BOOLEAN | T 与 S(true) 双侧观察标志，不由 ST 构造分母 |
+| universe `listed_candidate` | BOOLEAN | 候选集合成员；不等于金融验收的在市事实 |
+| universe `is_suspended,is_st` | nullable BOOLEAN | 左连接明确真假，缺席 NULL；ST 不等于停牌 |
+| universe `membership_overlap` | BOOLEAN | 同日在 T 与 S(true)，保留冲突并保守阻止入场 |
+| universe `entry_candidate,keep_existing_position` | BOOLEAN | 状态候选；不保证交易可成交，已有持仓不能因名单缺席消失 |
+| universe `identity_warning` | BOOLEAN | 已知代码回填警报，受影响行仍保存但暂停已核验入场资格；false 不证明所有身份已完整核验 |
+| universe/coverage `trade_market_response,suspended_market_response` | BOOLEAN | 当日有相应市场范围响应；只有个股事实不等于全市场响应，未宣称穷尽性 |
+| universe `trade_evidence_id,suspension_evidence_id,st_evidence_id` | STRING/NULL | 各侧来源分别追溯，对应 observed_at 单列；不以某侧获取时间覆盖其他侧 |
+| dataset `stock_code,trade_date,decision_date` | STRING, DATE, DATE | 收盘观察日及保守下一交易日可用时点，不在当日收盘假装成交 |
+| dataset `close_post` | DOUBLE/NULL | 后复权 close；只用于比例类研究，不使用后复权 pre_close |
+| dataset `open_native,close_native,limit_up_native,limit_down_native` | DOUBLE/NULL | 普通接口实际返回，供后续成交约束核验；不把后复权限价代入委托 |
+| dataset `volume_native,amount_native` | DOUBLE/NULL | 普通量额原值；当前绝对单位 unknown |
+| dataset `volume_shares,amount_cny,units_verified` | DOUBLE/NULL, BOOLEAN | 必须有验收证据及换算因子才生成标准值；本次为 NULL/false |
+| dataset `volume_ratio_5_20,amount_ratio_5_20` | DOUBLE/NULL | 已验收普通量额的5日均值/20日均值；20日窗口完整、长均值正才生成；本次保持 NULL |
+| dataset `turnover_ratio` | DOUBLE/NULL | 缺历史可得流通股数和单位证据，本次预留 NULL，不臆造分母 |
+| dataset `mom_5,mom_10,mom_20` | DOUBLE/NULL | P(t)/P(t-h)-1；按市场交易日，完整正价窗口，不跳缺行、不自行填价 |
+| dataset `label_5,label_20` | DOUBLE/NULL | P(t+h)/P(t)-1，仅未来估值目标，禁止进入特征/历史选股分母 |
+| dataset `label_end_date_h,label_available_date_h` | DATE/NULL | 目标市场交易日及保守下一交易日可用日期；训练标签须在验证边界前已实现 |
+| dataset `label_status_h` | STRING | ok_valuation/right_censored/delisted_before_horizon/missing_origin_price/missing_price_window/calendar_censored；保留困难行 |
+| dataset `label_exit_suspended_h` | nullable BOOLEAN | 目标日停牌，仅用于事后标签/成交可行性诊断；不能放入预测特征 |
+| dataset `label_kind,executable_label_verified` | STRING, BOOLEAN | close_to_close_valuation / false，不冒充真实开盘成交收益 |
+| dataset 来源与状态 | nullable字段 | 分别保留 post/plain/suspension/st 的 evidence_id/observed_at，以及 T 来源；状态和标签独立 |
+
+字段名中的 h 为5或20。单位验收、证券身份/日历覆盖和数据修订仍需在全市场前按适用范围确认；详见[专题](shsz_research_dataset.md)。
+
+## Core catalog与正式研究准入
 
 | 管理对象 | 保存内容 | 不保存内容 |
 | --- | --- | --- |

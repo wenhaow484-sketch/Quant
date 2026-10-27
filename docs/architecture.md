@@ -14,6 +14,10 @@
     config.py       配置、根目录与路径边界
     provider.py     PandaData认证与有限接口调用
     interface_probe.py 固定接口审计计划、候选集合及口径比较
+    research_sample.py 五项固定采集请求与缓存恢复
+    research_cache.py 只读缓存、显式旧PandaData证据和离线样本编排
+    research_dataset.py 沪深集合、交易日收益、时间边界和Top4估值辅助
+    research_storage.py 候选月分区复用、不可变清单与显式DuckDB查询
     codec.py        原始DataFrame保存、读取、稳定值哈希
     normalize.py    字段映射与未知口径表达
     lake.py         Parquet快照和DuckDB catalog
@@ -52,6 +56,14 @@ data_root/
 | Mart | 未来按因子、特征、标签或策略定义 | 预留；不生成虚假训练数据 |
 
 详细列定义、映射和业务键见[数据字典](data_dictionary.md)。上述是第一版单来源、单口径快照的实际唯一键；未来多来源或多复权价格同表时，必须把 `source`、`price_adjustment` 等纳入键，不能直接拼接。Parquet 文件自身不提供本项目业务主键约束，必须由标准化、质量检查和快照查询共同保证。
+
+## 沪深研究候选扩展
+
+2026-10-27 新增 `mart/candidate/sh_sz/objects/{table}/year=YYYY/month=MM/{content_hash}.parquet` 和 `snapshots/{fingerprint}.json`；表为 universe、coverage、dataset。主 Core 五表及其 catalog 不变；新入口不会把全部审计批次直接交给旧 normalize。DuckDB 在内存中创建 `sample.*` 视图，只读取选定清单及通过哈希核验的分区，不重复存一份行情表。
+
+月分区内容不变即复用，发生修订只写受影响分区并生成新清单。研究指纹包含规则版本、输入来源哈希与输出分区，旧快照可继续读取；没有隐式清理、覆盖或自动研究准入。此复用已在候选入口实现，旧 `Lake.publish` 的整体 Core 快照机制尚未替换，不能宣称全市场调度已完成。
+
+原始普通 OHLCV 与后复权仍在 Raw；研究候选只投影所需 close、普通量额/约束与派生特征，不复制两套全部 OHLCV。起止来自任务计划和日历，不是数据库可追溯历史的固定下限。全市场增量按月只加载相关片段，动量和标签修订考虑前后20个交易日的跨月依赖；不能直接以“一个月文件变了”截断计算窗口。详细语义、边界和未实现成交回测见[专题](shsz_research_dataset.md)。
 
 ## Raw 保真与认证安全
 

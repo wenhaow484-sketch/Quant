@@ -1,6 +1,6 @@
 # A 股量化研究数据库
 
-以 PandaData 为数据源、Parquet 为长期数据文件、DuckDB 为查询引擎。当前完成两只股票的有限链路验证；金融口径尚未全部验证，不能据此开展可信全市场回测。本阶段不包含机器学习模型、全市场下载或旧 QMT/PTrade 接口。
+以 PandaData 为数据源、Parquet 为长期数据文件、DuckDB 为查询引擎。当前投资范围仅沪深普通 A 股，包含历史已退市证券，不研究北交所。已完成两只股票的有限链路及收益样本验证；不能据此开展可信全市场回测。本阶段不包含完整机器学习训练、全市场下载或旧 QMT/PTrade 接口。
 
 长期研究方向包括 A 股历史数据工程、因子研究、XGBoost 选股和策略回测；当前实现范围仍以本文及验收报告为准。
 
@@ -75,7 +75,19 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 - [真实采样与测试报告](docs/validation_report.md)
 - [PandaData 已知研究约束](docs/pandadata_audit.md)
 - [历史股票池、逐日状态与后复权接口复核](docs/pandadata_interface_review.md)
+- [沪深股票池、收益样本及 Top4 口径](docs/shsz_research_dataset.md)
 - [下一阶段全市场获取方案](docs/bulk_download_plan.md)
 - [尚未解决的问题](docs/open_issues.md)
 
 新增接口调查入口 `python scripts/probe_interfaces.py` 默认只展示固定的 13 项计划；`--write` 才可采集或复用审计 Raw，默认 HTTPS，不提供全市场下载。审计使用独立 catalog，不改变现有样本 Core。2026-10-25 实测表明停牌并集能补回样本遗漏，但北交所和全历史完整性未通过；后复权量、昨收与 OHLC 存在口径差异，因子含未来区间信息，仍不能直接投入正式模型训练。临时 HTTP 每轮须另获明确授权，不能沿用本次许可。
+
+2026-10-27 沪深收益候选另见上方专题：同一后复权 close 计算动量与标签，不使用混口径昨收或后复权量，不把模型未使用的因子公告字段作为研究阻断项。候选数据保存在 `mart/candidate/sh_sz`，主 Core 不变。有限样本为 180 行，完整性、代码回填、量额单位及跨版本20日收益仍有明确限制。
+
+```powershell
+python scripts/research_sample.py plan
+python scripts/research_sample.py build --legacy-run CACHED_RUN_ID
+python scripts/research_sample.py build --legacy-run CACHED_RUN_ID --write
+python scripts/research_sample.py query --manifest SAVED_MANIFEST --sql "SELECT label_status_20, count(*) FROM sample.dataset GROUP BY 1"
+```
+
+将 CACHED_RUN_ID 替换为本地已保存的 PandaData 审计运行标识，SAVED_MANIFEST 使用构建返回路径。build 仅使用经过哈希核验的缓存，不联网；不加 `--write` 不写输出。独立 collect 入口默认 dry-run，采集与构建分开，未来真实 HTTP 仍须新授权。月度内容对象及快照保留旧版本，重复构建复用相同文件，不扫描所有历史快照。
