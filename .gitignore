@@ -37,6 +37,8 @@ logs/
 # 忽略规则不会取消已跟踪内容；提交前仍须审查当前 diff 和暂存区。
 /docs/audit/*.json
 /docs/references/
+# 第三方文档通常外置到仓库同级.local目录；误放入仓库也不纳管。
+/vendor_docs/
 
 # 数据与模型绝不随代码提交
 data/
