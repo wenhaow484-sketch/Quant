@@ -237,6 +237,21 @@ Raw路径为 `raw/pandadata/<接口>/year=YYYY/month=MM/<batch_id>/`，其中年
 
 catalog路径和manifest文件路径必须位于配置的数据根目录内；内置候选视图引用新仓库明确清单，不扫描旧Parquet、备份、半成品或其他快照。查询入口限制单条SELECT，以只读catalog和内存视图执行，并非任意不可信SQL的文件访问沙箱。`candidate`与`research`分开；本阶段无正式发布功能，研究入口为空。结构成功但金融证据未通过时输出 `UNVERIFIED`，不能把合成测试通过或API成功表示为全市场可信。
 
+## 容量阶段管理与计量
+
+原Raw/Core/Mart金融字段和版本不变。独立state/bulk_capacity_202306_v1.duckdb复用任务/attempt/Raw表；expected中的context保存冻结来源发布、清单哈希与展开规则，keys/dates可为空，容量执行器在校验时按历史池展开。其他原执行器继续使用原显式预期键，不把空列表解释成全市场完整。
+
+| 管理表/字段 | 粒度、含义及边界 |
+| --- | --- |
+| capacity_campaigns | campaign主键；冻结plan_hash/plan_json/created_at，本轮budget保存在同库campaigns；重启不换计划或重新计预算 |
+| capacity_checks | check_id主键；逐档拆分、重复、旧Raw、市场/显式与True子集的派生对照，不代表研究准入 |
+| Raw provider.network_metrics | 该fetch的安全HTTP体字节/调用数、SDK墙钟及响应类型；不含请求体、头、账号或Token；旧Raw无该字段时保持未知 |
+| api_control.duckdb / network_attempts | attempt_id主键，started_at(epoch秒)、上海day、authentication/business、request_bytes、response_bytes、reserved_bytes、finished、category；认证不算业务预算，仍占网络额度 |
+| network_state | name主键，next_slot和cooldown_until为epoch秒；限流冷却跨进程保留 |
+| 计量单位/未知 | bytes为实际读取的解压前HTTP体；秒为客户端墙钟。不是TCP总量或核实的计费流量。超时/中断保守保留未完成预留，日界变更不重置campaign业务预算 |
+
+状态未筛选市场响应有超出候选分母的代码/日期行；必须保持来源范围和is_st/is_suspended独立，不用False扩生命周期，不从True列表缺席生成False。见[本轮证据](bulk_capacity_results.md)。
+
 ## 将来扩展前必须另行定义
 
 - 财务与估值：报告期、首次公告日、实际可用时间、修订版本及原始单位，避免当前值回填历史。

@@ -1,6 +1,4 @@
 """七只股票、2023年5—7月及六月名单的有界授权域；不放开原适配器。"""
-import time
-
 from .bulk_tasks import PILOT_SYMBOLS
 from .interface_probe import PandaDataProbeProvider
 from .lake import request_key
@@ -35,13 +33,10 @@ class BulkPilotProvider(PandaDataProbeProvider):
         self.max_calls=max(1,min(remaining,30))
         self.timeout=35
         self._approved={request_key(t['method'],t['params']) for t in tasks}
-        self._last=0.
 
     def __enter__(self):
         super().__enter__();self.meta['scope']='bulk_pilot_202306_v1';return self
 
     def fetch(self,method,params):
         validate_pilot_scope(method,params)
-        time.sleep(max(0.,1.-(time.monotonic()-self._last)))
-        try:return super().fetch(method,params)
-        finally:self._last=time.monotonic()
+        return super().fetch(method,params)

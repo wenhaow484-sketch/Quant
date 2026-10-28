@@ -1,0 +1,123 @@
+"""同一warehouse的串行网络节流及持久流量预留；不保存账号、头或响应内容。"""
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+import time
+import tomllib
+import uuid
+
+import duckdb
+
+from .config import PROJECT_ROOT
+from .locking import exclusive_file_lock
+
+CONTROL_CATEGORIES = ('client_daily_limit', 'client_rate_limit', 'client_cooldown', 'response_size_limit')
+
+
+class RequestControlError(RuntimeError):
+    def __init__(self, category):
+        self.category = category
+        super().__init__('request_control:' + category)
+
+
+@dataclass(frozen=True)
+class RequestPolicy:
+    requests_per_minute: int = 120
+    daily_budget_bytes: int = 4_000_000_000
+    external_reserve_bytes: int = 100_000_000
+    response_cap_bytes: int = 64 * 1024 * 1024
+    cooldown_seconds: int = 60
+
+    def __post_init__(self):
+        limits = [(self.requests_per_minute, 1, 240), (self.daily_budget_bytes, 1, 4_000_000_000),
+                  (self.external_reserve_bytes, 0, 4_000_000_000),
+                  (self.response_cap_bytes, 1, 64 * 1024 * 1024), (self.cooldown_seconds, 60, 3600)]
+        if any(type(value) is not int or not low <= value <= high for value, low, high in limits):
+            raise ValueError('客户端请求控制参数超过安全边界')
+        if self.daily_budget_bytes <= self.external_reserve_bytes:
+            raise ValueError('每日预算必须大于其他会话预留')
+
+
+def load_request_policy(settings):
+    with (PROJECT_ROOT / 'config/settings.example.toml').open('rb') as handle:
+        defaults = tomllib.load(handle).get('request_control', {})
+    with settings.config_path.open('rb') as handle:
+        configured = tomllib.load(handle).get('request_control', {})
+    return RequestPolicy(**(defaults | configured))
+
+
+class RequestController:
+    def __init__(self, settings, policy=None, *, clock=time.time, sleep=time.sleep):
+        self.settings = settings
+        self.policy = policy or load_request_policy(settings)
+        self.clock, self.sleep = clock, sleep
+        self.path = settings.state / 'api_control.duckdb'
+
+    @contextmanager
+    def _connection(self):
+        with exclusive_file_lock(self.settings.state / 'api_control.lock'):
+            with duckdb.connect(str(self.path)) as con:
+                con.execute('CREATE TABLE IF NOT EXISTS network_attempts(attempt_id VARCHAR PRIMARY KEY,started_at DOUBLE,day VARCHAR,kind VARCHAR,request_bytes BIGINT,response_bytes BIGINT,reserved_bytes BIGINT,finished BOOLEAN,category VARCHAR)')
+                con.execute('CREATE INDEX IF NOT EXISTS network_time ON network_attempts(started_at)')
+                con.execute('CREATE INDEX IF NOT EXISTS network_day ON network_attempts(day)')
+                con.execute('CREATE TABLE IF NOT EXISTS network_state(name VARCHAR PRIMARY KEY,value DOUBLE)')
+                yield con
+
+    @staticmethod
+    def _state(con, name):
+        row = con.execute('SELECT value FROM network_state WHERE name=?', [name]).fetchone()
+        return row[0] if row else 0.
+
+    @staticmethod
+    def _put(con, name, value):
+        con.execute('INSERT INTO network_state VALUES (?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value', [name, value])
+
+    def acquire(self, request_bytes, kind):
+        """调用前预留响应上限；崩溃保守占用，跨进程/重启不释放未完成预留。"""
+        if type(request_bytes) is not int or request_bytes < 0 or kind not in ('authentication', 'business'):
+            raise ValueError('非法网络计量')
+        while True:
+            now = self.clock()
+            day = datetime.fromtimestamp(now, timezone(timedelta(hours=8))).date().isoformat()
+            with self._connection() as con:
+                if now < self._state(con, 'cooldown_until'):
+                    raise RequestControlError('client_cooldown')
+                count = con.execute('SELECT count(*) FROM network_attempts WHERE started_at>?', [now - 60.]).fetchone()[0]
+                if count >= self.policy.requests_per_minute:
+                    raise RequestControlError('client_rate_limit')
+                charged = con.execute('SELECT coalesce(sum(request_bytes+CASE WHEN finished THEN response_bytes ELSE reserved_bytes END),0) FROM network_attempts WHERE day=?', [day]).fetchone()[0]
+                reserve = self.policy.response_cap_bytes + 1
+                if charged + request_bytes + reserve + self.policy.external_reserve_bytes > self.policy.daily_budget_bytes:
+                    raise RequestControlError('client_daily_limit')
+                wait = max(0., self._state(con, 'next_slot') - now)
+                if wait <= 0:
+                    identifier = uuid.uuid4().hex
+                    con.execute('BEGIN')
+                    try:
+                        con.execute('INSERT INTO network_attempts VALUES (?,?,?,?,?,0,?,false,NULL)',
+                                    [identifier, now, day, kind, request_bytes, reserve])
+                        self._put(con, 'next_slot', now + 60. / self.policy.requests_per_minute)
+                        con.execute('COMMIT')
+                    except BaseException:
+                        con.execute('ROLLBACK')
+                        raise
+                    return identifier
+            self.sleep(min(wait, 1.))
+
+    def finish(self, identifier, response_bytes, category=None):
+        with self._connection() as con:
+            if category in ('network_or_timeout','interrupted'):
+                con.execute('UPDATE network_attempts SET response_bytes=?,category=? WHERE attempt_id=? AND NOT finished',
+                            [response_bytes,category,identifier])
+                return
+            con.execute('UPDATE network_attempts SET response_bytes=?,finished=true,category=? WHERE attempt_id=? AND NOT finished',
+                        [response_bytes, category, identifier])
+            if category == 'rate_limit':
+                self._put(con, 'cooldown_until', max(self._state(con, 'cooldown_until'), self.clock() + self.policy.cooldown_seconds))
+
+    def summary(self):
+        with self._connection() as con:
+            rows = con.execute('SELECT kind,count(*),sum(request_bytes),sum(response_bytes),sum(CASE WHEN finished THEN 0 ELSE reserved_bytes END) FROM network_attempts GROUP BY kind').fetchall()
+            return {'transfers': [dict(zip(['kind','count','request_body_bytes','response_body_bytes','unfinished_reserved_bytes'], row)) for row in rows],
+                    'cooldown_until': self._state(con, 'cooldown_until'),
+                    'scope': 'HTTP_body_bytes_not_TCP_headers_or_confirmed_supplier_billing'}

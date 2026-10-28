@@ -15,14 +15,17 @@ from pathlib import Path
 import re
 import ssl
 import threading
+import time
 import tomllib
 from unittest.mock import patch
 from urllib.parse import urlsplit
+from urllib.error import HTTPError
 from urllib.request import BaseHandler, HTTPRedirectHandler, HTTPSHandler, build_opener
 
 import pandas as pd
 
 from .config import Settings, resolve_config_path
+from .request_control import CONTROL_CATEGORIES, RequestControlError, RequestController
 
 
 _OFFICIAL_HOST = "pandadata.pandaaiquant.com"
@@ -65,7 +68,7 @@ def _quiet_sdk():
 
 
 def _category(exc: Exception) -> str:
-    if isinstance(exc, ProviderError):
+    if isinstance(exc, (ProviderError, RequestControlError)):
         return exc.category
     # 原文仅用于内部分类，绝不保存在异常、errors 或元信息中。
     message = str(exc).lower()
@@ -73,7 +76,7 @@ def _category(exc: Exception) -> str:
         marker in message for marker in ("certificate verify failed", "certificate_verify_failed", "证书")
     ):
         return "tls_certificate"
-    for fixed in ("redirect_blocked", "request_origin_blocked", "request_budget_exhausted"):
+    for fixed in ("redirect_blocked", "request_origin_blocked", "request_budget_exhausted", *CONTROL_CATEGORIES):
         if fixed in message:
             return fixed
     code = getattr(exc, "code", None)
@@ -138,6 +141,68 @@ class _BoundRequest(BaseHandler):
     https_request = http_request
 
 
+class _MeasuredResponse:
+    """只计解压前HTTP响应体字节，不检查或记录内容；read本身有硬上限。"""
+    def __init__(self, response, entry, cap, read=None):
+        self.response, self.entry, self.cap = response, entry, cap
+        self._read = read or response.read
+
+    def read(self, amount=-1):
+        remaining = self.cap - self.entry['response_body_bytes']
+        wanted = remaining + 1 if amount is None or amount < 0 else min(amount, remaining + 1)
+        chunk = self._read(wanted)
+        self.entry['response_body_bytes'] += len(chunk)
+        self.entry['http_elapsed_seconds'] = time.monotonic() - self.entry['_started']
+        if self.entry['response_body_bytes'] > self.cap:
+            self.close()
+            raise RequestControlError('response_size_limit')
+        return chunk
+
+    def readinto(self, buffer):
+        chunk = self.read(len(buffer))
+        buffer[:len(chunk)] = chunk
+        return len(chunk)
+
+    read1 = read
+
+    def close(self):
+        self.response.close()
+
+    def __getattr__(self, name):
+        return getattr(self.response, name)
+
+
+class _MeasuredOpener:
+    def __init__(self, opener, provider):
+        self.opener, self.provider = opener, provider
+
+    def open(self, request, timeout=None):
+        provider = self.provider
+        if provider._control is None:
+            provider._control = RequestController(provider.settings)
+        size = len(request.data or b'')
+        kind = 'business' if provider._active_method else 'authentication'
+        identifier = provider._control.acquire(size, kind)
+        entry = {'request_id': identifier, 'kind': kind, 'request_body_bytes': size,
+                 'response_body_bytes': 0, 'http_elapsed_seconds': 0., '_started': time.monotonic(),
+                 'content_type': None, 'content_encoding': None, '_finished': False}
+        provider._transfers.append(entry)
+        try:
+            response = self.opener.open(request, timeout=min(provider.timeout, timeout or provider.timeout))
+        except HTTPError as error:
+            measured = _MeasuredResponse(error, entry, provider._control.policy.response_cap_bytes, read=error.read)
+            error.read = measured.read
+            provider._responses.append(measured)
+            raise
+        mime = str(response.headers.get('Content-Type', '')).split(';')[0].strip().lower()
+        entry['content_type'] = mime if re.fullmatch(r'[\w.+-]+/[\w.+-]+', mime) else 'unknown'
+        encoding = str(response.headers.get('Content-Encoding', '')).lower()
+        entry['content_encoding'] = encoding if encoding in ('', 'gzip', 'zstd') else 'other'
+        measured = _MeasuredResponse(response, entry, provider._control.policy.response_cap_bytes)
+        provider._responses.append(measured)
+        return measured
+
+
 class PandaDataProvider:
     """单进程、单会话的小样本采集器；同一上下文最多两只显式股票。
 
@@ -163,6 +228,24 @@ class PandaDataProvider:
         self._lock_held = False
         self._used = False
         self._sensitive_values = ()
+        self._control = None
+        self._active_method = None
+        self._transfers = []
+        self._responses = []
+        self.last_metrics = {}
+
+    def _finish_transfers(self, start=0, category=None):
+        for entry in self._transfers[start:]:
+            if not entry['_finished']:
+                self._control.finish(entry['request_id'], entry['response_body_bytes'], category)
+                entry['_finished'] = True
+        for response in self._responses:
+            response.close()
+        self._responses.clear()
+
+    def transfer_metrics(self):
+        return [{key: value for key, value in entry.items() if not key.startswith('_')}
+                for entry in self._transfers]
 
     @property
     def sensitive_values(self):
@@ -246,9 +329,10 @@ class PandaDataProvider:
                 })
 
                 def secure_opener(http_client):
-                    return build_opener(
+                    opener = build_opener(
                         HTTPSHandler(context=ssl.create_default_context()), _NoRedirect(), _BoundRequest(self)
                     )
+                    return _MeasuredOpener(opener, self)
 
                 original_config = login.HTTPClientConfig
                 original_init = login.init_client
@@ -289,9 +373,11 @@ class PandaDataProvider:
                 if self._cache_path.exists():
                     raise ProviderError("unexpected_sdk_cache")
                 self._entered = True
+                self._finish_transfers()
             return self
         except Exception as exc:
             safe_error = self._failure(exc)
+            self._finish_transfers(category=safe_error.category)
             self.__exit__(None, None, None)
             raise safe_error from None
         except BaseException:
@@ -334,6 +420,7 @@ class PandaDataProvider:
         return result
 
     def fetch(self, method: str, params: dict) -> pd.DataFrame:
+        start, tick, category = len(self._transfers), time.monotonic(), None
         try:
             if not self._entered:
                 raise ProviderError("provider_not_authenticated")
@@ -346,17 +433,30 @@ class PandaDataProvider:
             inspect.signature(fn).bind(**bounded)
             self._sample_symbols.update(bounded.get("symbol", []))
             self._fetch_calls += 1
+            self._active_method = method
             with _quiet_sdk():
                 result = fn(**bounded)
             if not isinstance(result, pd.DataFrame):
                 raise ProviderError("unexpected_response_type")
             return result
         except Exception as exc:
-            raise self._failure(exc) from None
+            safe_error = self._failure(exc)
+            category = safe_error.category
+            raise safe_error from None
+        finally:
+            self._finish_transfers(start, category)
+            current = self.transfer_metrics()[start:]
+            self.last_metrics = {'request_body_bytes': sum(m['request_body_bytes'] for m in current),
+                                 'response_body_bytes': sum(m['response_body_bytes'] for m in current),
+                                 'http_calls': len(current), 'sdk_elapsed_seconds': time.monotonic() - tick,
+                                 'responses': current,
+                                 'byte_scope': 'HTTP_body_before_decompression_excludes_headers_and_TCP'}
+            self._active_method = None
 
     def __exit__(self, exc_type, exc, traceback):
         self._entered = False
         try:
+            self._finish_transfers(category='interrupted' if exc_type else None)
             with _quiet_sdk():
                 for client in reversed(self._clients):
                     try:

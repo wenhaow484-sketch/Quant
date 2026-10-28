@@ -7,3 +7,21 @@ warehouse = 'warehouse_v1'
 [pandadata]
 # 账号密码只从环境变量或被忽略的本地配置读取。
 base_url = 'https://pandadata.pandaaiquant.com'
+
+[request_control]
+# T0页面额度由用户提供：300次/分钟、5GB/日。客户端保留余量；含认证请求。
+requests_per_minute = 120
+daily_budget_bytes = 4000000000
+external_reserve_bytes = 100000000
+response_cap_bytes = 67108864
+cooldown_seconds = 60
+
+[bulk_download]
+# 规划及自适应建议；1000为本轮容量试验范围，不是供应商上限或全市场执行授权。
+initial_size = 1000
+minimum_size = 25
+maximum_size = 1000
+# 本轮1000只×20交易日的已验证包络，不是服务端行数上限。
+maximum_security_days = 20000
+target_seconds = 10.0
+target_response_bytes = 8388608

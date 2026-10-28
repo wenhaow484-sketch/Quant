@@ -29,7 +29,10 @@ def historical_members(lake,store):
 
 def run_pilot_tasks(settings, tasks, *, allow_http=False, max_new_calls=30, provider_factory=None, on_saved=None):
     if type(max_new_calls) is not int or not 0<=max_new_calls<=30:raise ValueError('单次新增请求上限为0—30')
-    for task in tasks:validate_pilot_scope(task['method'],task['params'])
+    for task in tasks:
+        validate_pilot_scope(task['method'],task['params'])
+        if 'context' in task['expected']:
+            raise ValueError('原七股执行器不展开紧凑预期来源，拒绝忽略预期键')
     report={'run_id':uuid.uuid4().hex,'started_at':utc_now(),'reused':0,'calls':[],'research_ready':False}
     with runner_lock(settings),Lake(bulk_settings(settings)) as lake,ExitStack() as stack:
         store=TaskStore(lake);store.register(tasks);store.recover()

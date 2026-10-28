@@ -3,13 +3,13 @@ from contextlib import contextmanager
 from dataclasses import replace
 import hashlib
 import json
-import os
 
 import pandas as pd
 
 from .config import within_root
 from .lake import request_key, utc_now
 from .provider import ProviderError
+from .locking import exclusive_file_lock
 
 PILOT_SYMBOLS = ['000001.SZ', '002411.SZ', '600000.SH', '600519.SH', '000858.SZ', '000002.SZ', '600518.SH']
 CAMPAIGN = 'pilot_202306_v1'
@@ -20,9 +20,11 @@ def bulk_settings(settings):
     return replace(settings, catalog=within_root(settings.warehouse, 'state/bulk_stage1.duckdb'))
 
 
-def task_spec(method, params, *, expected_keys=None, expected_dates=None, priority=20, revision='base'):
+def task_spec(method, params, *, expected_keys=None, expected_dates=None, priority=20, revision='base', expected_context=None):
     key = request_key(method, params)
     expected = {'keys': expected_keys or [], 'dates': expected_dates or []}
+    if expected_context is not None:
+        expected['context'] = expected_context
     identity = {'request_key': key, 'expected': expected, 'revision': revision}
     task_id = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     return {'task_id': task_id, 'method': method, 'params': params, 'expected': expected,
@@ -35,7 +37,7 @@ def calendar_keys(symbols, dates, *, delistings=None):
             if s not in delistings or pd.Timestamp(d) < pd.Timestamp(delistings[s])]
 
 
-def monthly_quote_tasks(universe, dates, *, batch_size, start, end, method='get_stock_daily'):
+def monthly_quote_tasks(universe, dates, *, batch_size, start, end, method='get_stock_daily', batch_policy=None, expected_context=None):
     """仅从历史逐日并集生成范围；此函数生成计划不代表获准执行。"""
     if type(batch_size) is not int or batch_size < 1:
         raise ValueError('批量大小必须先验证')
@@ -46,18 +48,27 @@ def monthly_quote_tasks(universe, dates, *, batch_size, start, end, method='get_
         raise ValueError('历史股票池业务键或证券范围不合法')
     if dates is not None and not universe.trade_date.isin(pd.DatetimeIndex(dates)).all():
         raise ValueError('历史股票池存在交易日历外日期')
+    if batch_policy is not None:
+        from .research_dataset import _calendar
+        if dates is None:
+            raise ValueError('自适应月批次需要显式已核验交易日历')
+        dates = _calendar(dates)
     tasks = []
     for month in pd.period_range(start, end, freq='M'):
         left, right = max(pd.Timestamp(start), month.start_time), min(pd.Timestamp(end), month.end_time.normalize())
         part = universe.loc[universe.trade_date.between(left, right)]
         codes = sorted(set(part.stock_code))
-        for offset in range(0, len(codes), batch_size):
-            symbols = codes[offset:offset + batch_size]
-            keys = [[r.stock_code, r.trade_date.strftime('%Y%m%d')] for r in
+        actual_size = batch_size
+        if codes and batch_policy is not None:
+            sessions = int(((dates>=left)&(dates<=right)).sum())
+            actual_size = min(batch_size,batch_policy.size_for_sessions(sessions))
+        for offset in range(0, len(codes), actual_size):
+            symbols = codes[offset:offset + actual_size]
+            keys = [] if expected_context is not None else [[r.stock_code, r.trade_date.strftime('%Y%m%d')] for r in
                     part.loc[part.stock_code.isin(symbols)].itertuples()]
             params = {'symbol': symbols, 'start_date': left.strftime('%Y%m%d'), 'end_date': right.strftime('%Y%m%d'),
                       'fields': [] if method == 'get_stock_daily' else ['symbol', 'date', 'close'], 'indicator': '', 'st': True}
-            tasks.append(task_spec(method, params, expected_keys=keys))
+            tasks.append(task_spec(method, params, expected_keys=keys, expected_context=expected_context))
     return tasks
 
 
@@ -92,29 +103,8 @@ def pilot_plan(calendar):
 @contextmanager
 def runner_lock(settings):
     """OS文件锁在崩溃后自动释放；不删除其他进程的锁文件。"""
-    settings.state.mkdir(parents=True, exist_ok=True)
-    path = settings.state / 'bulk_stage1.runner.lock'
-    with path.open('a+b') as handle:
-        if path.stat().st_size == 0:
-            handle.write(b'0'); handle.flush()
-        handle.seek(0)
-        try:
-            if os.name == 'nt':
-                import msvcrt
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise RuntimeError('另一个批量写入进程正在运行') from None
-        try:
-            yield
-        finally:
-            handle.seek(0)
-            if os.name == 'nt':
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    with exclusive_file_lock(settings.state / 'bulk_stage1.runner.lock'):
+        yield
 
 
 class TaskStore:

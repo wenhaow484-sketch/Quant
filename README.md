@@ -79,6 +79,7 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 - [下一阶段全市场获取方案](docs/bulk_download_plan.md)
 - [批量采集第一阶段及本地验收](docs/bulk_stage1.md)
 - [批量API契约与可靠性独立复核](docs/bulk_api_review.md)
+- [请求容量实测、推荐批次及新下载预算](docs/bulk_capacity_results.md)
 - [尚未解决的问题](docs/open_issues.md)
 
 新增接口调查入口 `python scripts/probe_interfaces.py` 默认只展示固定的 13 项计划；`--write` 才可采集或复用审计 Raw，默认 HTTPS，不提供全市场下载。审计使用独立 catalog，不改变现有样本 Core。2026-10-25 实测表明停牌并集能补回样本遗漏，但北交所和全历史完整性未通过；后复权量、昨收与 OHLC 存在口径差异，因子含未来区间信息，仍不能直接投入正式模型训练。临时 HTTP 每轮须另获明确授权，不能沿用本次许可。
@@ -111,3 +112,20 @@ python scripts/bulk_download.py query --sql "SELECT label_status_20, count(*) FR
 run不加 `--write` 也是dry-run；上例新增上限0仅验证缓存恢复，不调用供应商。新增采集需当轮授权，默认HTTPS；临时HTTP还须 `--allow-http-this-run`，不会改配置或延续为下轮许可。执行范围固定七股和本阶段日期，不能用此入口启动全市场下载。
 
 新任务管理位于 `warehouse_v1/state/bulk_stage1.duckdb`；Core与Mart分别位于 `core/bulk_candidate/pilot_202306` 和 `mart/candidate/bulk_202306`。只读查询入口校验选定清单及文件哈希；主catalog与旧数据不动。重复构建复用月分区，历史修订写新对象，失败不切换已发布候选指针。
+
+## 请求效率与容量验证
+
+2026-10-28独立容量试验新增28次业务请求，100/200/500/1000只月价格通过拆分核对，最大档重复及旧七股对照一致；两种状态的整月未筛选响应明确返回真假。下一候选计划推荐1000只/月价格、市场范围/月状态各一次，详见[实测和预算](docs/bulk_capacity_results.md)。1000是已测粒度，不是供应商上限；价格/状态的数据契约和研究准入不变。
+
+```powershell
+python scripts/bulk_download.py capacity-plan
+python scripts/bulk_download.py capacity-report
+python scripts/bulk_download.py capacity-run --write --max-new-calls 0
+python scripts/bulk_download.py capacity-report --write
+```
+
+capacity-plan/report仅仅读取已有数据；report加--write才保存新证据报告。capacity-run需要--write，使用冻结的capacity_202306_v1独立预算，重启不重置；真实请求还须当轮授权及必要的--allow-http-this-run。本轮28/30次已用，不自动启用用户条件性100次扩展；已完成任务直接复用。
+
+通用配置模板新增request_control和bulk_download；本地配置可覆盖较保守参数，不修改原凭据。月批次按显式日历限制在约2万证券日包络内，23天月份缩为869只；这是验证范围保护，不是服务端上限。共用网络台账按120次/分钟、每日4GB HTTP体及100MB外部余量控制，串行、含认证，429/日限额停止并持久化。字节不等于已确认账户计费流量。新任务/网络台账分别位于state/bulk_capacity_202306_v1.duckdb与api_control.duckdb，原台账不迁移。
+
+优化月计划保存在本地容量证据JSON，明确execution_authorized=false。现有run继续只服务原七股试点，capacity执行器只服务固定容量范围；两者均不会因测试成功自动下载剩余全市场。
