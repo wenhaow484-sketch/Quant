@@ -78,6 +78,7 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 - [沪深股票池、收益样本及 Top4 口径](docs/shsz_research_dataset.md)
 - [下一阶段全市场获取方案](docs/bulk_download_plan.md)
 - [批量采集第一阶段及本地验收](docs/bulk_stage1.md)
+- [批量API契约与可靠性独立复核](docs/bulk_api_review.md)
 - [尚未解决的问题](docs/open_issues.md)
 
 新增接口调查入口 `python scripts/probe_interfaces.py` 默认只展示固定的 13 项计划；`--write` 才可采集或复用审计 Raw，默认 HTTPS，不提供全市场下载。审计使用独立 catalog，不改变现有样本 Core。2026-10-25 实测表明停牌并集能补回样本遗漏，但北交所和全历史完整性未通过；后复权量、昨收与 OHLC 存在口径差异，因子含未来区间信息，仍不能直接投入正式模型训练。临时 HTTP 每轮须另获明确授权，不能沿用本次许可。

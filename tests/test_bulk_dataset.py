@@ -69,6 +69,19 @@ class BulkDatasetTests(unittest.TestCase):
         Path(result['core']['manifest']).write_text('{}',encoding='utf-8')
         with self.assertRaises(ValueError):query_bulk_pilot(self.settings,'SELECT 1')
 
+    def test_interrupted_manifest_write_keeps_publication_and_allows_retry(self):
+        first=publish_bulk_pilot(self.settings,self.core,self.mart,self.report)
+        changed={k:f.copy() for k,f in self.core.items()};changed['daily_prices'].loc[1,'close']=99.
+        def stop(value,handle,**_):
+            handle.write('{"partial":')
+            raise KeyboardInterrupt('synthetic manifest interruption')
+        with patch('quant_core.lake.json.dump',side_effect=stop):
+            with self.assertRaises(KeyboardInterrupt):publish_bulk_pilot(self.settings,changed,self.mart,self.report)
+        self.assertEqual(query_bulk_pilot(self.settings,'SELECT sum(close) n FROM pilot_core.daily_prices').iloc[0].n,21.)
+        second=publish_bulk_pilot(self.settings,changed,self.mart,self.report)
+        self.assertNotEqual(first['publication_id'],second['publication_id'])
+        self.assertEqual(query_bulk_pilot(self.settings,'SELECT sum(close) n FROM pilot_core.daily_prices').iloc[0].n,109.)
+
     def test_full_month_plan_is_dry_and_reuses_verified_sample_coverage(self):
         pool=pd.DataFrame({'stock_code':['000001.SZ','002411.SZ','600000.SH'],
             'trade_date':pd.to_datetime(['2023-06-01']*3),'identity_warning':[False,False,False]})

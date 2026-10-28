@@ -13,6 +13,7 @@ from .provider import ProviderError
 
 PILOT_SYMBOLS = ['000001.SZ', '002411.SZ', '600000.SH', '600519.SH', '000858.SZ', '000002.SZ', '600518.SH']
 CAMPAIGN = 'pilot_202306_v1'
+MAX_TASK_ATTEMPTS = 2
 
 
 def bulk_settings(settings):
@@ -168,6 +169,8 @@ class TaskStore:
             if self.used() >= self.budget():
                 raise ProviderError('campaign_budget_exhausted')
             number = self.con.execute('SELECT attempts FROM download_tasks WHERE campaign=? AND task_id=?',[self.campaign,task_id]).fetchone()[0] + 1
+            if number > MAX_TASK_ATTEMPTS:
+                raise ProviderError('task_attempt_limit')
             self.con.execute("UPDATE download_tasks SET attempts=?,status='RUNNING' WHERE campaign=? AND task_id=?",[number,self.campaign,task_id])
             self.con.execute("INSERT INTO api_attempts VALUES (?,?,?,?,NULL,NULL,'STARTED',NULL,NULL)",[self.campaign,task_id,number,utc_now()])
             self.con.execute('COMMIT')

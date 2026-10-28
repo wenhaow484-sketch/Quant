@@ -123,7 +123,8 @@ def _key_set(frame):
 def build_bulk_pilot(settings, legacy_run, *, unit_evidence=None):
     records, calls = completed_inputs(settings)
     cached = read_cached_inputs(settings, legacy_run)
-    calendar = calendar_from_cache([(f, m) for f, m in cached if m['method'] == 'get_trade_cal'])
+    calendar = calendar_from_cache([(f, m) for f, m in cached if m['method'] == 'get_trade_cal'],
+                                   required_range=('2023-05-01', '2023-07-31'))
     june = calendar[(calendar >= '2023-06-01') & (calendar <= '2023-06-30')]
     if len(june) != 20:
         raise ValueError('六月日历不完整')

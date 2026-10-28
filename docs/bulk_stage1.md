@@ -25,7 +25,7 @@
 
 普通/后复权签名均为 `symbol,start_date,end_date,fields,indicator,st`；`symbol` 支持字符串或列表；本轮 `indicator=''、st=True`，避免股票池或ST过滤。普通 `fields=[]`，后复权只请求 `['symbol','date','close']`，返回也只有这三列。SDK说明日线起止跨度不得超过五年，本轮未探测长区间服务端上限。
 
-名单 `get_trade_list(date,exchange)` 支持日期字符串/列表；`exchange='SH'` 在该接口实际返回沪深市场组，仍逐行筛普通A股，不能理解成只返回上交所。停牌 `get_suspended_list(symbol,start_date,end_date,is_suspended)` 与 ST `get_st_list(symbol,start_date,end_date,is_st)` 支持多代码/区间，参数可省略。市场停牌发现请求省略代码并明确 `is_suspended=True`，不从 T 先推代码再查询 S。个股状态不筛布尔值，保留明确真假。
+名单 `get_trade_list(date,exchange)` 支持日期字符串/列表；`exchange='SH'` 在该接口实际返回沪深市场组，仍逐行筛普通A股，不能理解成只返回上交所。停牌 `get_suspended_list(symbol,start_date,end_date,is_suspended)` 与 ST `get_st_list(symbol,start_date,end_date,is_st)` 支持多代码/区间；symbol和布尔筛选可省略，起止日期在SDK 1.0.4实际校验必填。市场停牌发现请求省略代码并明确 `is_suspended=True`，不从 T 先推代码再查询 S。个股状态不筛布尔值，保留明确真假。
 
 `get_trade_cal` 复用已校验的2023年缓存；`get_adj_factor` 只复用既有审计结论，不新增下载，不作为本轮价格采集的先决条件。`get_stock_detail` 不用于当前名单倒推；`get_stock_status_change` 的部分撤销事件不能替代完整逐日ST事实，未新增调用。未发现可确认的SDK账户配额/限流查询方法，未猜测接口。
 
@@ -160,3 +160,7 @@ HTTP仅用于本轮明确授权的有限试点；默认HTTPS、证书校验、�
 补交付过程未采集、刷新或重新发布真实数据。451个现有数据文件及本地配置的哈希保持不变。Git基础为已发布的af35c94，原参考库规则和忽略规则保留；批量系统与跨任务交付规则分别核验、分别提交，提交ID及推送结果以Git记录和最终交付说明为准。
 
 本次交付不改变前述candidate限制；全市场流式执行、日更调度、服务器上限/配额、全部历史覆盖、证券身份映射和真实成交回测仍待后续验证或实现。
+
+## 2026-10-28独立API及可靠性复核
+
+补交付后以本地旧API参考库、本机SDK 1.0.4及18批既有Raw独立审查，详见[复核报告](bulk_api_review.md)。修复日历完整性/市场约束、连续中断的尝试上限、损坏缓存恢复、响应字段/枚举/日期键/筛选一致性及JSON清单原子写入等7类边界缺陷。原106项加新增18项回归共124项通过；没有新HTTP请求、真实仓库写入或全市场执行。451个数据文件哈希、18次请求、既有质量报告及六月计划规模均保持一致；7只仍是本地试点上限，不是供应商最大能力。

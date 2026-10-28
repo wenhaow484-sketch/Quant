@@ -16,7 +16,8 @@ from quant_core.lake import json_new, sha256
 
 def cached_calendar(settings,legacy_run):
     inputs=read_cached_inputs(settings,legacy_run)
-    return calendar_from_cache([(f,m) for f,m in inputs if m['method']=='get_trade_cal'])
+    return calendar_from_cache([(f,m) for f,m in inputs if m['method']=='get_trade_cal'],
+                               required_range=('2023-05-01','2023-07-31'))
 
 
 def main():

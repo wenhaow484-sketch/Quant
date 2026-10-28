@@ -4,7 +4,7 @@ from datetime import datetime,timedelta,timezone
 import time
 import uuid
 
-from .bulk_tasks import TaskStore, bulk_settings, runner_lock
+from .bulk_tasks import MAX_TASK_ATTEMPTS, TaskStore, bulk_settings, runner_lock
 from .bulk_provider import BulkPilotProvider, validate_pilot_scope
 from .bulk_quality import validate_response
 from .lake import Lake,json_new,request_key,utc_now
@@ -44,7 +44,10 @@ def run_pilot_tasks(settings, tasks, *, allow_http=False, max_new_calls=30, prov
             if record is None:
                 cached=lake.cached(task['method'],task['params'])
                 if cached:
-                    meta=lake.load_meta(cached)
+                    try:
+                        meta=lake.load_meta(cached)
+                    except (ValueError,OSError):
+                        store.mark(task['task_id'],'FAILED',category='cached_integrity');continue
                     if task['revision']=='base' or meta['provider'].get('bulk_task_id')==task['task_id']:record=cached
             if record is not None:
                 try:
@@ -58,6 +61,9 @@ def run_pilot_tasks(settings, tasks, *, allow_http=False, max_new_calls=30, prov
                            category=None if quality['pass'] else 'data_quality',batch=record['batch_id'],quality=quality)
                 report['reused']+=1
                 continue
+            # 崩溃也已经消耗一次保守预算；先恢复已登记Raw，再阻止第三次远程尝试。
+            if task['attempts'] >= MAX_TASK_ATTEMPTS:
+                store.mark(task['task_id'],'FAILED',category='task_attempt_limit');continue
             if store.used()-started>=max_new_calls or store.used()>=store.budget():continue
             if task['method'] in ('get_stock_daily','get_stock_daily_post'):
                 if members is None:members=historical_members(lake,store)
@@ -90,7 +96,7 @@ def run_pilot_tasks(settings, tasks, *, allow_http=False, max_new_calls=30, prov
                                         'elapsed_seconds':time.monotonic()-tick,'quality_pass':quality['pass']})
             except ProviderError as exc:
                 store.finish_attempt(task['task_id'],number,time.monotonic()-tick,category=exc.category)
-                transient=exc.category in ('network_or_timeout','rate_limit') and number<2
+                transient=exc.category in ('network_or_timeout','rate_limit') and number<MAX_TASK_ATTEMPTS
                 when=(datetime.now(timezone.utc)+timedelta(seconds=min(8,2**number))).isoformat() if transient else None
                 store.mark(task['task_id'],'RETRY' if transient else 'FAILED',category=exc.category,retry_at=when)
                 report['calls'].append({'task_id':task['task_id'],'method':task['method'],'category':exc.category})

@@ -41,8 +41,22 @@ def sha256(path):
 
 
 def json_new(path, value):
-    with Path(path).open("x", encoding="utf-8") as f:
-        json.dump(value,f,ensure_ascii=False,indent=2,allow_nan=False)
+    path = Path(path)
+    if path.exists():
+        raise FileExistsError("拒绝覆盖 JSON")
+    partial = path.with_name(".partial-" + uuid.uuid4().hex + ".json")
+    try:
+        with partial.open("x", encoding="utf-8") as f:
+            json.dump(value,f,ensure_ascii=False,indent=2,allow_nan=False)
+            f.flush()
+            os.fsync(f.fileno())
+        # 与Parquet相同：同目录完整写入后排他发布，中断不留下可见的半份清单。
+        if os.name == "nt":
+            os.rename(partial,path)
+        else:
+            os.link(partial,path)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 def quote(value):

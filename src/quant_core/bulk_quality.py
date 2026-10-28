@@ -11,7 +11,7 @@ def validate_response(method, params, expected, frame):
               'truncation_assessment':'not_established'}
     keys = ['symbol','date']
     required = set(keys)
-    if method=='get_stock_daily': required.update(['open','high','low','close','volume','amount','pre_close','trade_status'])
+    if method=='get_stock_daily': required.update(['open','high','low','close','volume','amount','pre_close','trade_status','limit_up','limit_down'])
     if method=='get_stock_daily_post': required.add('close')
     if method=='get_suspended_list': required.add('is_suspended')
     if method=='get_st_list': required.add('is_st')
@@ -25,6 +25,8 @@ def validate_response(method, params, expected, frame):
     issue('invalid_date',dates.isna().sum())
     issue('invalid_symbol',(~clean.symbol.astype('string').str.fullmatch(r'\d{6}\.(?:SH|SZ|BJ)').fillna(False)).sum())
     compact=dates.dt.strftime('%Y%m%d')
+    # 两种已接受日期写法代表同一业务日，不能以原始字符串差异绕过冲突检查。
+    clean['date']=compact
     symbols=params.get('symbol');symbols=[symbols] if isinstance(symbols,str) else symbols
     if symbols: issue('unexpected_symbol',(~clean.symbol.isin(symbols)).sum())
     if params.get('date'):
@@ -45,9 +47,12 @@ def validate_response(method, params, expected, frame):
         p=clean[['open','high','low','close']].apply(pd.to_numeric,errors='coerce')
         issue('invalid_ohlc',((p.high<p[['open','low','close']].max(axis=1))|(p.low>p[['open','high','close']].min(axis=1))).sum())
         issue('missing_trade_status',clean.trade_status.isna().sum())
+        issue('unknown_trade_status',(~clean.trade_status.astype(str).isin(['0','1'])).sum())
     for col in ('is_suspended','is_st'):
         if col in required:
             issue('invalid_boolean:'+col,(~clean[col].map(lambda x:isinstance(x,(bool,np.bool_)))).sum())
+            if params.get(col) is not None:
+                issue('status_filter_mismatch:'+col,clean[col].ne(params[col]).fillna(True).sum())
     actual=set(zip(clean.symbol,compact))
     missing_keys=set(map(tuple,expected.get('keys',[])))-actual
     result['missing_keys']=[list(k) for k in sorted(missing_keys)]

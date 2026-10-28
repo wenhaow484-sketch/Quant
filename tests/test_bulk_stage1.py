@@ -42,9 +42,11 @@ class BulkStageTests(unittest.TestCase):
 
     def test_persistent_thirty_call_budget_cannot_reset_on_reopen(self):
         with Lake(bulk_settings(self.settings)) as lake:
-            store=TaskStore(lake);task=pool_task();store.register([task])
-            for _ in range(30):store.reserve(task['task_id'])
-            with self.assertRaises(ProviderError):store.reserve(task['task_id'])
+            store=TaskStore(lake)
+            tasks=[task_spec('get_trade_list',pool_task()['params'],revision='budget-'+str(i)) for i in range(30)]
+            store.register(tasks)
+            for task in tasks:store.reserve(task['task_id'])
+            with self.assertRaises(ProviderError):store.reserve(tasks[0]['task_id'])
         with Lake(bulk_settings(self.settings)) as lake:
             store=TaskStore(lake);self.assertEqual(store.used(),30)
             with self.assertRaises(ValueError):TaskStore(lake,budget=29)
@@ -75,7 +77,7 @@ class BulkStageTests(unittest.TestCase):
 
     def test_quality_detects_truncation_date_symbol_ohlc_conflicts_and_nan(self):
         params={'symbol':['000001.SZ'],'start_date':'20230601','end_date':'20230602'}
-        row=dict(symbol='000001.SZ',date='20230601',open=10.,high=11.,low=9.,close=10.5,volume=100.,amount=1000.,pre_close=10.,trade_status=0)
+        row=dict(symbol='000001.SZ',date='20230601',open=10.,high=11.,low=9.,close=10.5,volume=100.,amount=1000.,pre_close=10.,trade_status=0,limit_up=11.,limit_down=9.)
         expected={'keys':[['000001.SZ','20230601'],['000001.SZ','20230602']]}
         self.assertFalse(validate_response('get_stock_daily',params,expected,pd.DataFrame([row]))['pass'])
         for changed in ({'high':1.},{'volume':float('nan')},{'date':'20230701'},{'symbol':'600000.SH'}):

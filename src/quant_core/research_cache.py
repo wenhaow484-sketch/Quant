@@ -86,17 +86,48 @@ def _observations(frame, meta, fields):
     return out
 
 
-def calendar_from_cache(records):
+def calendar_from_cache(records, *, required_range=None):
+    """沪深研究只使用SH市场日历；全自然日请求必须完整，避免压缩收益窗口。"""
     observations = []
+    covered = set()
     for frame, meta in records:
+        params = meta.get('params', {})
+        if params.get('exchange', 'SH') != 'SH':
+            raise ValueError('沪深研究不能混用其他市场日历')
+        if not {'nature_date', 'is_trade'}.issubset(frame):
+            raise ValueError('日历缺少契约字段')
+        if 'exchange' in frame and (frame.exchange.notna() & frame.exchange.ne('SH')).any():
+            raise ValueError('日历响应交易所与请求不符')
+        text = frame.nature_date.astype(str)
+        if not text.str.fullmatch(r'(?:\d{8}|\d{4}-\d{2}-\d{2})').all():
+            raise ValueError('日历日期格式异常')
+        days = pd.to_datetime(text, format='mixed', errors='raise')
+        if days.isna().any():
+            raise ValueError('日历日期为空')
         flags = frame.is_trade.astype(str)
         if not flags.isin(['0', '1']).all():
             raise ValueError('日历枚举未知')
-        observations.append(pd.DataFrame({'trade_date': pd.to_datetime(frame.nature_date.astype(str), format='mixed'),
+        start, end = params.get('start_date'), params.get('end_date')
+        if (start and days.lt(pd.Timestamp(start)).any()) or (end and days.gt(pd.Timestamp(end)).any()):
+            raise ValueError('日历响应越出请求范围')
+        selected = params.get('is_trading_day')
+        if selected is not None:
+            if str(selected) not in ('0', '1') or not flags.eq(str(selected)).all():
+                raise ValueError('日历响应与交易日筛选不符')
+        elif start and end:
+            expected = set(pd.date_range(start, end, freq='D'))
+            if not expected or set(days) != expected:
+                raise ValueError('日历请求缺少自然日，不能据此计算交易窗口')
+            covered.update(expected)
+        observations.append(pd.DataFrame({'trade_date': days,
             'is_trade': flags.eq('1'), 'evidence_id': meta['evidence_id'],
             'observed_at': pd.to_datetime(meta['fetched_at'], utc=True)}))
     if not observations:
         raise ValueError('缺少日历')
+    if required_range is not None:
+        required = set(pd.date_range(*required_range, freq='D'))
+        if not required or not required.issubset(covered):
+            raise ValueError('日历未证明覆盖所需完整自然日范围')
     combined = pd.concat(observations, ignore_index=True).drop_duplicates()
     if combined.duplicated(['trade_date', 'evidence_id']).any():
         raise ValueError('同批次日历冲突')
