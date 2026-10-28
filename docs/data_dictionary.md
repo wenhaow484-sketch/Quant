@@ -4,7 +4,7 @@
 
 本字典是新系统的最小数据契约，配合[架构说明](architecture.md)阅读。来源为 PandaData，长期数据以 Parquet 保存，DuckDB 负责查询和小型 catalog。具体物理列以新代码和运行产生的 schema 为准；下文中的业务主键和未知语义不得因物理表示不同而改变。
 
-所有表本阶段均为候选数据。`research_ready=false`；量额单位、复权、历史在市分母和状态前史尚未全面核实，不具备全A股可信研究准入资格。本阶段不含财务、估值、因子、训练标签或持仓表。
+所有表均为候选数据，`research_ready=false`；历史分母、状态前史和全市场准确性尚未全面核实。以下第一版Core-v1不含财务、估值、因子、标签或持仓表；后续研究样本及批量候选在本文后节单列，单位映射不回写旧表。
 
 ## 通用类型与来源字段
 
@@ -190,7 +190,40 @@ SH、SZ、BJ覆盖和SDK参数支持情况须分别报告。供应商返回SH日
 
 字段名中的 h 为5或20。单位验收、证券身份/日历覆盖和数据修订仍需在全市场前按适用范围确认；详见[专题](shsz_research_dataset.md)。
 
-## Core catalog与正式研究准入
+## `shsz-bulk-pilot-v1`：月度批量候选
+
+新数据与原Core-v1分开，来源固定pandadata、只含沪深普通A股，字段语义提升不回写旧快照。各表快照内键 `(stock_code,trade_date)`，coverage键trade_date；获取时间不是历史可得时间。所有清单/行均 `research_ready=false`，实际范围见[批量验收](bulk_stage1.md)。
+
+| 表/字段 | 原始字段或来源 | 单位、转换及验证状态 |
+| --- | --- | --- |
+| daily_prices `stock_code,trade_date` | 普通symbol,date | 后缀代码、严格解析日期，不连接名称 |
+| `open,high,low,close,pre_close` | 普通同名字段 | 元/股候选；本轮独立未复权OHLC一致，pre_close保持供应商原口径，不参与后复权收益分母 |
+| `limit_up,limit_down` | 普通同名字段 | 普通价格约束观察，不保证可成交；未知/无效限价不能当有效约束 |
+| `volume_shares,amount_cny` | 普通volume,amount | 四个独立跨年/股票样本通过，均×1；标准单位股/人民币元；证据不足或逐行异常NULL，原值在Raw |
+| `units_verified,quantity_anomaly` | 单位契约及逐行均价/零量额核验 | 有界样本接受标志与行异常标志，不证明全市场可信 |
+| `trade_status_native` | 普通trade_status | 保留枚举；本轮0/1与显式停牌相符，未知枚举阻止候选发布，不用非零通配停牌 |
+| `raw_batch_id,observed_at` | 选定Raw批次/获取时间 | 修订按最新观察选候选，旧Raw仍保留；完整输入哈希在清单 |
+| `price_adjustment` | 接口及独立样本核验 | 普通为pandadata_daily_unadjusted_candidate，不覆盖旧Core的unknown |
+| adjusted_close `close_post` | get_stock_daily_post.close | 只用于比例类动量/标签；口径pandadata_post；不另存调整量额/昨收 |
+| adjusted_close来源 | symbol,date,Raw批次/获取时间 | 与普通独立来源列，不能按相同键相互覆盖 |
+| status_daily `is_suspended,is_st` | 显式状态接口布尔值 | 分别保留真假/NULL及各自evidence_id/observed_at，不互相替代 |
+| `outside_confirmed_lifecycle` | 经证实的摘牌边界 | 002411在2023-07-12起为true；14个响应行保留，但不视作在市或可新开仓 |
+| universe/coverage | 历史T、市场S(true)、样本ST、日历 | 复用shsz-research-v1双侧来源/交集/身份警报；当日市场响应不等于完整性已证实；大多数成员ST仍NULL |
+| Mart dataset | 复用收益样本构造器 | mom5/10/20、label5/20、普通量额5/20均值比及标签状态/来源；不永久复制close_post、native量价或标准量额 |
+
+Mart的decision_date、label_end_date_h、label_available_date_h、训练隔离规则沿用前一节；turnover_ratio仍NULL。标准量额或滚动窗口异常时活跃度未知；停牌/退市困难样本不删。Mart价格来源由evidence_id及所选Core/Raw连接，完整清单版本固定。
+
+| 批量管理表 | 键及内容 |
+| --- | --- |
+| campaigns | campaign主键，本轮业务请求总预算30 |
+| download_tasks | `(campaign,task_id)`主键，业务参数、预期键、revision、优先级、状态、attempts、Raw批次、安全类别、重试时间、质量JSON |
+| api_attempts | campaign、task_id、递增attempt，开始/结束、耗时、STARTED/SAVED/ERROR/INTERRUPTED、安全类别、响应行数；在远程调用前计预算 |
+| bulk_publications | publication_id主键，Core/Mart清单路径及SHA256、质量报告路径/哈希、创建时间 |
+| current_bulk | tag主键，指向完整Core/Mart候选publication；失败不切换 |
+
+这些表位于独立state/bulk_stage1.duckdb；共用Raw格式但独立登记，不迁移主catalog。Core/Mart清单保存policy、明确月文件/哈希和输入证据。schema已通过不代表金融完整性已通过；任务COMPLETED也不代表正式研究准入。
+
+## 原Core catalog与正式研究准入
 
 | 管理对象 | 保存内容 | 不保存内容 |
 | --- | --- | --- |
@@ -208,7 +241,7 @@ catalog路径和manifest文件路径必须位于配置的数据根目录内；�
 
 - 财务与估值：报告期、首次公告日、实际可用时间、修订版本及原始单位，避免当前值回填历史。
 - 复权与公司行为：原始价格、复权因子、因子可用时间、现金和股份权益处理。
-- 全市场历史池：沪深北上市/摘牌历史、停复牌、ST及退市整理事件、覆盖分母及来源许可。
-- Mart特征和标签：计算窗口、数据截止时间、训练边界、标签实现日期和交易约束。
+- 全市场历史池：沪深上市/摘牌历史、停复牌、ST及退市整理事件、覆盖分母及来源许可；北交所不在当前范围。
+- Mart新增特征/训练集：沿用有限样本的窗口、数据截止时间、训练边界、标签实现日期和交易约束，扩展前另列金融口径。
 
 以上均未在本轮实现。供应商文档和已保存样本只用于明确字段及有限证据，不能替代全市场覆盖和口径核验。

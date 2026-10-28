@@ -1,6 +1,6 @@
 # A 股量化研究数据库
 
-以 PandaData 为数据源、Parquet 为长期数据文件、DuckDB 为查询引擎。当前投资范围仅沪深普通 A 股，包含历史已退市证券，不研究北交所。已完成两只股票的有限链路及收益样本验证；不能据此开展可信全市场回测。本阶段不包含完整机器学习训练、全市场下载或旧 QMT/PTrade 接口。
+以 PandaData 为数据源、Parquet 为长期数据文件、DuckDB 为查询引擎。当前投资范围仅沪深普通 A 股，包含历史已退市证券，不研究北交所。已完成原两股验证及七股月度批量试点；不能据此开展可信全市场回测。本阶段不包含完整机器学习训练、全市场行情下载或旧 QMT/PTrade 接口。
 
 长期研究方向包括 A 股历史数据工程、因子研究、XGBoost 选股和策略回测；当前实现范围仍以本文及验收报告为准。
 
@@ -32,7 +32,7 @@ archive/              旧代码、数据和 Git 本地备份，不进入 Git
   warehouse_v1/
     raw/pandadata/         按接口、采集年月、批次保存不可变原始返回
     core/candidate/       按快照、表、业务年月保存跨股票 Parquet
-    mart/                 未来因子层，当前预留空目录
+    mart/candidate/       有限研究样本、动量及估值标签，不含训练模型
     catalog.duckdb        批次、快照管理和显式文件查询视图
     state/                写入锁等运行状态
     reports/              本地质量及运行报告
@@ -64,7 +64,7 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 
 ## 验收与研究边界
 
-真实样本完成 Raw → Core → DuckDB；日线 27 行、证券观察 2 行、事件 2 行、日历 19 行、观察网格 30 行。结构检查通过，整体仍为 `UNVERIFIED`。量额单位、复权、停牌枚举、ST 完整前史和历史证券名单尚未通过验收，`research.*` 视图保持为空。`candidate.universe` 只是观察样本网格，不能充当历史全市场股票池。
+原Core-v1样本完成 Raw → Core → DuckDB；日线27行、证券观察2行、事件2行、日历19行、观察网格30行。该旧候选仍为 `UNVERIFIED`，未自动回写新量额/状态口径，`research.*` 视图保持为空。其 `candidate.universe` 只是观察网格；新六月T∪S候选见下方批量章节，也未宣称完整市场可信。
 
 旧代码在可靠备份后移至本地归档。2026-10-25 后续清理仅重建旧测试库并删除指定旧 QMT Parquet，PandaData 仓库及其他数据保留；恢复方法、通用文件核验及待提交清单见[本次清理报告](docs/cleanup_report.md)。现有 Git 发布历史保留，提交和推送需当前任务授权。详细交付：
 
@@ -77,6 +77,7 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 - [历史股票池、逐日状态与后复权接口复核](docs/pandadata_interface_review.md)
 - [沪深股票池、收益样本及 Top4 口径](docs/shsz_research_dataset.md)
 - [下一阶段全市场获取方案](docs/bulk_download_plan.md)
+- [批量采集第一阶段及本地验收](docs/bulk_stage1.md)
 - [尚未解决的问题](docs/open_issues.md)
 
 新增接口调查入口 `python scripts/probe_interfaces.py` 默认只展示固定的 13 项计划；`--write` 才可采集或复用审计 Raw，默认 HTTPS，不提供全市场下载。审计使用独立 catalog，不改变现有样本 Core。2026-10-25 实测表明停牌并集能补回样本遗漏，但北交所和全历史完整性未通过；后复权量、昨收与 OHLC 存在口径差异，因子含未来区间信息，仍不能直接投入正式模型训练。临时 HTTP 每轮须另获明确授权，不能沿用本次许可。
@@ -91,3 +92,21 @@ python scripts/research_sample.py query --manifest SAVED_MANIFEST --sql "SELECT 
 ```
 
 将 CACHED_RUN_ID 替换为本地已保存的 PandaData 审计运行标识，SAVED_MANIFEST 使用构建返回路径。build 仅使用经过哈希核验的缓存，不联网；不加 `--write` 不写输出。独立 collect 入口默认 dry-run，采集与构建分开，未来真实 HTTP 仍须新授权。月度内容对象及快照保留旧版本，重复构建复用相同文件，不扫描所有历史快照。
+
+## 月度批量试点
+
+本轮七股覆盖2023年5—7月，六月历史T∪S候选5,028代码、20交易日；18次业务请求通过，任务及失败尝试的30次预算持久化。普通/后复权各413行，六月Mart140行；全部仍为candidate。普通量额经四个跨股票/年份独立样本核验，采用股/人民币元的候选映射，原Core未知口径不改变。具体证据、边界及整月2,872次新增请求估算见[第一阶段记录](docs/bulk_stage1.md)。
+
+```powershell
+python scripts/bulk_download.py --legacy-run CACHED_RUN_ID plan
+python scripts/bulk_download.py --legacy-run CACHED_RUN_ID run --write --max-new-calls 0
+python scripts/bulk_download.py --legacy-run CACHED_RUN_ID build --unit-evidence SAVED_UNIT_JSON
+python scripts/bulk_download.py --legacy-run CACHED_RUN_ID build --write --unit-evidence SAVED_UNIT_JSON
+python scripts/bulk_download.py query --sql "SELECT label_status_20, count(*) FROM pilot_mart.dataset GROUP BY 1"
+```
+
+此入口依赖本机已有、校验通过的2023年PandaData审计缓存，CACHED_RUN_ID须为实际本地运行标识；不随Git分发真实缓存。SAVED_UNIT_JSON为保存在本地reports中的独立HTTPS核验文件；省略它会保持标准量额未知。build和query均不联网；build不加 `--write` 只计算报告，整月计划只生成不执行。
+
+run不加 `--write` 也是dry-run；上例新增上限0仅验证缓存恢复，不调用供应商。新增采集需当轮授权，默认HTTPS；临时HTTP还须 `--allow-http-this-run`，不会改配置或延续为下轮许可。执行范围固定七股和本阶段日期，不能用此入口启动全市场下载。
+
+新任务管理位于 `warehouse_v1/state/bulk_stage1.duckdb`；Core与Mart分别位于 `core/bulk_candidate/pilot_202306` 和 `mart/candidate/bulk_202306`。只读查询入口校验选定清单及文件哈希；主catalog与旧数据不动。重复构建复用月分区，历史修订写新对象，失败不切换已发布候选指针。

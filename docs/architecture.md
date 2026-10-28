@@ -1,8 +1,10 @@
 # 数据仓库第一版架构
 
-本阶段重新建立 PandaData → Raw Parquet → Core Parquet → DuckDB 查询与质量报告的最小链路。旧 QMT/PTrade 代码不作为运行依赖；旧测试库和指定旧 QMT Parquet 已在备份、恢复验证及依赖核查后按授权清理，其他原始记录及历史审计保留在本地，见[清理报告](cleanup_report.md)。新系统只使用独立 `warehouse_v1/catalog.duckdb`，不读取兼容位置的空 `db/quant.duckdb`，也不递归扫描旧 Parquet 目录。本阶段不进行全市场下载。
+本阶段重新建立 PandaData → Raw Parquet → Core Parquet → DuckDB 查询与质量报告的最小链路。旧 QMT/PTrade 代码不作为运行依赖；旧测试库和指定旧 QMT Parquet 已在备份、恢复验证及依赖核查后按授权清理，其他原始记录及历史审计保留在本地，见[清理报告](cleanup_report.md)。第一版使用独立 `warehouse_v1/catalog.duckdb`，不读取兼容位置的空 `db/quant.duckdb`，也不递归扫描旧 Parquet 目录；后续审计/批量catalog在同一warehouse的state下隔离。本阶段不进行全市场行情下载。
 
 本设计描述第一版的契约及扩展边界。实际在线成功、样本范围和失败原因以此次运行报告为准，不能从设计文档推断已经完成真实采集。财务、估值、公司行为、复权因子的正式 Core、模型训练和成交回测尚未实现；复权因子及新增状态接口现仅有隔离审计 Raw。
+
+2026-10-27 批量第一阶段在保留第一版入口的基础上，新增七股普通价格、后复权close、逐日状态及六月历史候选池的月度Core/Mart。以下旧Core-v1章节仍描述原五表；新范围和实测见[批量记录](bulk_stage1.md)，不能把原Core的未知字段自动视作已经升级。
 
 ## 目录与职责
 
@@ -18,6 +20,10 @@
     research_cache.py 只读缓存、显式旧PandaData证据和离线样本编排
     research_dataset.py 沪深集合、交易日收益、时间边界和Top4估值辅助
     research_storage.py 候选月分区复用、不可变清单与显式DuckDB查询
+    bulk_tasks.py   历史分母月任务、持久预算和OS锁
+    bulk_provider.py / bulk_runner.py 有限采集、任务恢复和Raw复用
+    bulk_quality.py / bulk_dataset.py 请求质量门、标准化和整月计划
+    bulk_storage.py Core/Mart候选原子发布及查询
     codec.py        原始DataFrame保存、读取、稳定值哈希
     normalize.py    字段映射与未知口径表达
     lake.py         Parquet快照和DuckDB catalog
@@ -33,7 +39,7 @@ data_root/
   warehouse_v1/
     raw/            不可变的PandaData响应及来源元数据
     core/           不可变的标准化候选快照
-    mart/           研究层预留；本阶段无模型或因子数据
+    mart/candidate/ 有限动量、估值标签和研究样本；无训练模型
     state/          单写入进程锁
     reports/        本地运行记录及质量统计
     catalog.duckdb  请求、快照及当前指针；不重复存储行情
@@ -64,6 +70,16 @@ data_root/
 月分区内容不变即复用，发生修订只写受影响分区并生成新清单。研究指纹包含规则版本、输入来源哈希与输出分区，旧快照可继续读取；没有隐式清理、覆盖或自动研究准入。此复用已在候选入口实现，旧 `Lake.publish` 的整体 Core 快照机制尚未替换，不能宣称全市场调度已完成。
 
 原始普通 OHLCV 与后复权仍在 Raw；研究候选只投影所需 close、普通量额/约束与派生特征，不复制两套全部 OHLCV。起止来自任务计划和日历，不是数据库可追溯历史的固定下限。全市场增量按月只加载相关片段，动量和标签修订考虑前后20个交易日的跨月依赖；不能直接以“一个月文件变了”截断计算窗口。详细语义、边界和未实现成交回测见[专题](shsz_research_dataset.md)。
+
+## 批量第一阶段扩展
+
+`state/bulk_stage1.duckdb` 独立管理campaign预算、任务PENDING/RUNNING/COMPLETED/FAILED/RETRY、API尝试、Raw批次和Core/Mart发布指针，不复制行情为数据库实体表。请求前持久计数，重启不重置；只有完整且重新验哈希/预期键通过的任务完成。价格任务等待市场T与不限制代码的市场S发现均完成，避免漏掉全月停牌证券。
+
+新Core在 `core/bulk_candidate/pilot_202306`，表为daily_prices、adjusted_close、status_daily、universe、coverage；新Mart在 `mart/candidate/bulk_202306`，只保存dataset的派生特征、标签、状态及来源。后复权Core只留close，量额只由普通日线标准化；未通过单位或逐行一致性核验则标准量额NULL。两层均复用通用月度内容对象/manifest，不扫描所有版本或旧目录。
+
+采集/发布以崩溃可释放的独占OS锁串行化；该锁内的独立批量输出不另依赖会遗留的排他标记文件。先完成新文件和读回，再在一个事务中登记Core/Mart清单、质量报告哈希、切换 `pilot_core.*、pilot_mart.dataset` 视图和当前候选指针；失败回滚，旧版本仍可指定publication_id读取。主catalog及原研究准入不改变。
+
+历史任务生成器可接受任意起止月，真正执行器仍限定本轮七股/日期/接口和30次总预算。全市场月计划、2021—2026流式处理、近期修订回查、前后20日跨月依赖及日更调度的范围见[实施记录](bulk_stage1.md)和[下载方案](bulk_download_plan.md)，未实现的部分不作为现有能力宣传。
 
 ## Raw 保真与认证安全
 

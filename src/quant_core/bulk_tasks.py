@@ -1,0 +1,185 @@
+"""月度任务与持久预算；只实现本轮有限执行器，不开放全市场下载。"""
+from contextlib import contextmanager
+from dataclasses import replace
+import hashlib
+import json
+import os
+
+import pandas as pd
+
+from .config import within_root
+from .lake import request_key, utc_now
+from .provider import ProviderError
+
+PILOT_SYMBOLS = ['000001.SZ', '002411.SZ', '600000.SH', '600519.SH', '000858.SZ', '000002.SZ', '600518.SH']
+CAMPAIGN = 'pilot_202306_v1'
+
+
+def bulk_settings(settings):
+    return replace(settings, catalog=within_root(settings.warehouse, 'state/bulk_stage1.duckdb'))
+
+
+def task_spec(method, params, *, expected_keys=None, expected_dates=None, priority=20, revision='base'):
+    key = request_key(method, params)
+    expected = {'keys': expected_keys or [], 'dates': expected_dates or []}
+    identity = {'request_key': key, 'expected': expected, 'revision': revision}
+    task_id = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    return {'task_id': task_id, 'method': method, 'params': params, 'expected': expected,
+            'priority': priority, 'revision': revision}
+
+
+def calendar_keys(symbols, dates, *, delistings=None):
+    delistings = delistings or {}
+    return [[s, pd.Timestamp(d).strftime('%Y%m%d')] for s in symbols for d in dates
+            if s not in delistings or pd.Timestamp(d) < pd.Timestamp(delistings[s])]
+
+
+def monthly_quote_tasks(universe, dates, *, batch_size, start, end, method='get_stock_daily'):
+    """仅从历史逐日并集生成范围；此函数生成计划不代表获准执行。"""
+    if type(batch_size) is not int or batch_size < 1:
+        raise ValueError('批量大小必须先验证')
+    if method not in ('get_stock_daily', 'get_stock_daily_post') or pd.Timestamp(start) > pd.Timestamp(end):
+        raise ValueError('行情接口或起止日期不合法')
+    from .research_dataset import is_shsz_ashare
+    if universe.duplicated(['stock_code', 'trade_date']).any() or not universe.stock_code.map(is_shsz_ashare).all():
+        raise ValueError('历史股票池业务键或证券范围不合法')
+    if dates is not None and not universe.trade_date.isin(pd.DatetimeIndex(dates)).all():
+        raise ValueError('历史股票池存在交易日历外日期')
+    tasks = []
+    for month in pd.period_range(start, end, freq='M'):
+        left, right = max(pd.Timestamp(start), month.start_time), min(pd.Timestamp(end), month.end_time.normalize())
+        part = universe.loc[universe.trade_date.between(left, right)]
+        codes = sorted(set(part.stock_code))
+        for offset in range(0, len(codes), batch_size):
+            symbols = codes[offset:offset + batch_size]
+            keys = [[r.stock_code, r.trade_date.strftime('%Y%m%d')] for r in
+                    part.loc[part.stock_code.isin(symbols)].itertuples()]
+            params = {'symbol': symbols, 'start_date': left.strftime('%Y%m%d'), 'end_date': right.strftime('%Y%m%d'),
+                      'fields': [] if method == 'get_stock_daily' else ['symbol', 'date', 'close'], 'indicator': '', 'st': True}
+            tasks.append(task_spec(method, params, expected_keys=keys))
+    return tasks
+
+
+def pilot_plan(calendar):
+    june = [pd.Timestamp(d).strftime('%Y%m%d') for d in calendar if pd.Timestamp('2023-06-01') <= d <= pd.Timestamp('2023-06-30')]
+    if '20230619' not in june or len(june) != 20:
+        raise ValueError('试点日历不符合已核验的2023年6月范围')
+    tasks = [task_spec('get_trade_list', {'date': ['20230601', '20230619'], 'exchange': 'SH'},
+                       expected_dates=['20230601', '20230619'], priority=0)]
+    remaining = [d for d in june if d not in ('20230601', '20230619')]
+    for i in range(0, len(remaining), 3):
+        days = remaining[i:i+3]
+        tasks.append(task_spec('get_trade_list', {'date': days, 'exchange': 'SH'}, expected_dates=days, priority=1))
+    tasks.append(task_spec('get_suspended_list', {'start_date': '20230601', 'end_date': '20230630', 'is_suspended': True}, priority=2))
+    tasks.append(task_spec('get_suspended_list', {'start_date': '20230601', 'end_date': '20230601', 'is_suspended': True}, priority=3))
+    for method in ('get_suspended_list', 'get_st_list'):
+        span = [d for d in calendar if pd.Timestamp('2023-05-01') <= d <= pd.Timestamp('2023-07-31')]
+        tasks.append(task_spec(method, {'symbol': PILOT_SYMBOLS, 'start_date': '20230501', 'end_date': '20230731'},
+            expected_keys=calendar_keys(PILOT_SYMBOLS, span, delistings={'002411.SZ': '2023-07-12'}), priority=4))
+    for month in pd.period_range('2023-05', '2023-07', freq='M'):
+        span = [d for d in calendar if month.start_time <= d <= month.end_time]
+        for method in ('get_stock_daily', 'get_stock_daily_post'):
+            params = {'symbol': PILOT_SYMBOLS, 'start_date': month.start_time.strftime('%Y%m%d'),
+                      'end_date': month.end_time.strftime('%Y%m%d'), 'fields': [] if method == 'get_stock_daily' else ['symbol','date','close'],
+                      'indicator': '', 'st': True}
+            tasks.append(task_spec(method, params, expected_keys=calendar_keys(PILOT_SYMBOLS, span, delistings={'002411.SZ': '2023-07-12'}), priority=10))
+    tasks.append(task_spec('get_stock_daily', {'symbol': PILOT_SYMBOLS[:2], 'start_date': '20230601', 'end_date': '20230630',
+        'fields': [], 'indicator': '', 'st': True}, expected_keys=calendar_keys(PILOT_SYMBOLS[:2], [pd.Timestamp(d) for d in june]), priority=5))
+    return tasks
+
+
+@contextmanager
+def runner_lock(settings):
+    """OS文件锁在崩溃后自动释放；不删除其他进程的锁文件。"""
+    settings.state.mkdir(parents=True, exist_ok=True)
+    path = settings.state / 'bulk_stage1.runner.lock'
+    with path.open('a+b') as handle:
+        if path.stat().st_size == 0:
+            handle.write(b'0'); handle.flush()
+        handle.seek(0)
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise RuntimeError('另一个批量写入进程正在运行') from None
+        try:
+            yield
+        finally:
+            handle.seek(0)
+            if os.name == 'nt':
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+class TaskStore:
+    def __init__(self, lake, campaign=CAMPAIGN, budget=30):
+        self.lake, self.con, self.campaign = lake, lake.con, campaign
+        if type(budget) is not int or not 1 <= budget <= 30:
+            raise ValueError('本阶段预算不能超过30')
+        self.con.execute('CREATE TABLE IF NOT EXISTS campaigns(campaign VARCHAR PRIMARY KEY,budget INTEGER)')
+        self.con.execute('CREATE TABLE IF NOT EXISTS download_tasks(campaign VARCHAR,task_id VARCHAR,method VARCHAR,params_json VARCHAR,expected_json VARCHAR,revision VARCHAR,priority INTEGER,status VARCHAR,attempts INTEGER,raw_batch_id VARCHAR,category VARCHAR,retry_at VARCHAR,quality_json VARCHAR,PRIMARY KEY(campaign,task_id))')
+        self.con.execute('CREATE TABLE IF NOT EXISTS api_attempts(campaign VARCHAR,task_id VARCHAR,attempt INTEGER,started_at VARCHAR,finished_at VARCHAR,elapsed_seconds DOUBLE,status VARCHAR,category VARCHAR,rows INTEGER)')
+        self.con.execute('INSERT INTO campaigns VALUES (?,?) ON CONFLICT DO NOTHING', [campaign,budget])
+        stored = self.con.execute('SELECT budget FROM campaigns WHERE campaign=?',[campaign]).fetchone()[0]
+        if stored != budget:
+            raise ValueError('不允许静默变更已存在预算')
+
+    def register(self, tasks):
+        for task in tasks:
+            self.con.execute("INSERT INTO download_tasks VALUES (?,?,?,?,?,?,?,'PENDING',0,NULL,NULL,NULL,NULL) ON CONFLICT DO NOTHING",
+                [self.campaign,task['task_id'],task['method'],json.dumps(task['params'],sort_keys=True),json.dumps(task['expected'],sort_keys=True),task['revision'],task['priority']])
+
+    def used(self):
+        return self.con.execute('SELECT count(*) FROM api_attempts WHERE campaign=?',[self.campaign]).fetchone()[0]
+
+    def budget(self):
+        return self.con.execute('SELECT budget FROM campaigns WHERE campaign=?',[self.campaign]).fetchone()[0]
+
+    def recover(self):
+        # 只能在取得独占OS锁后调用；RUNNING不等于远程请求一定未完成。
+        self.con.execute("UPDATE download_tasks SET status='RETRY',category='interrupted',retry_at=NULL WHERE campaign=? AND status='RUNNING'",[self.campaign])
+        self.con.execute("UPDATE api_attempts SET status='INTERRUPTED',category='interrupted' WHERE campaign=? AND status='STARTED'",[self.campaign])
+
+    def tasks(self):
+        names = ['task_id','method','params','expected','revision','priority','status','attempts','raw_batch_id','category','retry_at','quality']
+        rows = self.con.execute('SELECT task_id,method,params_json,expected_json,revision,priority,status,attempts,raw_batch_id,category,retry_at,quality_json FROM download_tasks WHERE campaign=? ORDER BY priority,task_id',[self.campaign]).fetchall()
+        result = []
+        for row in rows:
+            task = dict(zip(names,row))
+            for name in ('params','expected','quality'):
+                task[name] = json.loads(task[name]) if task[name] else None
+            result.append(task)
+        return result
+
+    def mark(self, task_id, status, *, category=None, batch=None, quality=None, retry_at=None):
+        if status not in ('PENDING','RUNNING','COMPLETED','FAILED','RETRY'):
+            raise ValueError('非法任务状态')
+        self.con.execute('UPDATE download_tasks SET status=?,category=?,raw_batch_id=coalesce(?,raw_batch_id),quality_json=coalesce(?,quality_json),retry_at=? WHERE campaign=? AND task_id=?',
+                         [status,category,batch,json.dumps(quality) if quality is not None else None,retry_at,self.campaign,task_id])
+
+    def reserve(self, task_id):
+        self.con.execute('BEGIN TRANSACTION')
+        try:
+            if self.used() >= self.budget():
+                raise ProviderError('campaign_budget_exhausted')
+            number = self.con.execute('SELECT attempts FROM download_tasks WHERE campaign=? AND task_id=?',[self.campaign,task_id]).fetchone()[0] + 1
+            self.con.execute("UPDATE download_tasks SET attempts=?,status='RUNNING' WHERE campaign=? AND task_id=?",[number,self.campaign,task_id])
+            self.con.execute("INSERT INTO api_attempts VALUES (?,?,?,?,NULL,NULL,'STARTED',NULL,NULL)",[self.campaign,task_id,number,utc_now()])
+            self.con.execute('COMMIT')
+            return number
+        except BaseException:
+            self.con.execute('ROLLBACK')
+            raise
+
+    def finish_attempt(self, task_id, number, elapsed, category=None, rows=None):
+        self.con.execute('UPDATE api_attempts SET finished_at=?,elapsed_seconds=?,status=?,category=?,rows=? WHERE campaign=? AND task_id=? AND attempt=?',
+                         [utc_now(),elapsed,'ERROR' if category else 'SAVED',category,rows,self.campaign,task_id,number])
+
+    def summary(self):
+        return {'campaign':self.campaign,'budget':self.budget(),'used_business_calls':self.used(),
+                'states':dict(self.con.execute('SELECT status,count(*) FROM download_tasks WHERE campaign=? GROUP BY status',[self.campaign]).fetchall())}

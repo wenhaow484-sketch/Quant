@@ -17,17 +17,25 @@ def _digest(frame):
 
 
 def write_research_snapshot(settings, tables, inputs):
-    root = within_root(settings.mart, 'candidate/sh_sz')
+    return write_monthly_snapshot(settings,tables,inputs,root=within_root(settings.mart,'candidate/sh_sz'),
+                                  allowed_tables=('universe','dataset','coverage'),policy_version=POLICY_VERSION)
+
+
+def write_monthly_snapshot(settings,tables,inputs,*,root,allowed_tables,policy_version,acquire_lock=True):
+    root=Path(root).resolve()
+    if root in (settings.core,settings.mart) or not (root.is_relative_to(settings.core) or root.is_relative_to(settings.mart)):
+        raise ValueError('候选输出目录越界')
     root.mkdir(parents=True, exist_ok=True)
     settings.state.mkdir(parents=True, exist_ok=True)
     lock = settings.state / 'writer.lock'
-    with lock.open('x', encoding='utf-8') as handle:
-        handle.write('research_candidate')
+    if acquire_lock:
+        with lock.open('x', encoding='utf-8') as handle:
+            handle.write('research_candidate')
     created, reused = 0, 0
     try:
         records = []
         for name, frame in sorted(tables.items()):
-            if name not in ('universe', 'dataset', 'coverage') or 'trade_date' not in frame:
+            if name not in allowed_tables or 'trade_date' not in frame:
                 raise ValueError('非法候选表')
             if frame.trade_date.isna().any():
                 raise ValueError('分区日期为空')
@@ -52,8 +60,8 @@ def write_research_snapshot(settings, tables, inputs):
                     created += 1
                 records.append({'table': name, 'month': month, 'path': relative, 'rows': len(part),
                                 'content_sha256': digest, 'sha256': sha256(path)})
-        fingerprint = hashlib.sha256(json.dumps({'policy': POLICY_VERSION, 'files': records, 'inputs': inputs}, sort_keys=True).encode()).hexdigest()
-        snapshot = {'policy_version': POLICY_VERSION, 'fingerprint': fingerprint, 'research_ready': False,
+        fingerprint = hashlib.sha256(json.dumps({'policy': policy_version, 'files': records, 'inputs': inputs}, sort_keys=True).encode()).hexdigest()
+        snapshot = {'policy_version': policy_version, 'fingerprint': fingerprint, 'research_ready': False,
                     'files': records, 'inputs': inputs}
         manifest = within_root(root, 'snapshots/' + fingerprint + '.json')
         manifest.parent.mkdir(parents=True, exist_ok=True)
@@ -65,7 +73,8 @@ def write_research_snapshot(settings, tables, inputs):
         return {'manifest': str(manifest), 'fingerprint': fingerprint,
                 'created_partitions': created, 'reused_partitions': reused, 'research_ready': False}
     finally:
-        lock.unlink()
+        if acquire_lock:
+            lock.unlink()
 
 
 def pd_month(dates):
@@ -74,26 +83,39 @@ def pd_month(dates):
 
 def query_research_snapshot(settings, manifest, sql):
     root = within_root(settings.mart, 'candidate/sh_sz')
-    path = Path(manifest).resolve()
-    if not path.is_relative_to(root):
-        raise ValueError('研究清单越界')
-    snapshot = json.loads(path.read_text(encoding='utf-8'))
-    if snapshot['research_ready'] is not False:
-        raise ValueError('此入口只查询候选研究样本')
+    return query_monthly_snapshot(root,manifest,sql,table_names=('universe','dataset','coverage'),schema='sample')
+
+
+def query_monthly_snapshot(root,manifest,sql,*,table_names,schema):
     statements = duckdb.extract_statements(sql)
     if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
         raise ValueError('只接受一个 SELECT')
     with duckdb.connect() as con:
-        con.execute('CREATE SCHEMA sample')
-        for name in ('universe', 'dataset', 'coverage'):
-            files = []
-            for record in snapshot['files']:
-                if record['table'] != name:
-                    continue
-                file = within_root(root, record['path'])
-                if sha256(file) != record['sha256']:
-                    raise ValueError('候选 Parquet 哈希不一致')
-                files.append(quote(file))
-            if files:
-                con.execute('CREATE VIEW sample.' + name + ' AS SELECT * FROM read_parquet([' + ','.join(files) + '], hive_partitioning=false)')
+        attach_monthly_views(con,root,manifest,table_names=table_names,schema=schema)
         return con.execute(sql).fetchdf()
+
+
+def attach_monthly_views(con,root,manifest,*,table_names,schema):
+    """先逐文件验哈希，再建立只读Parquet视图；不混扫其他快照。"""
+    import re
+    if not re.fullmatch(r'[a-z_]+',schema) or any(not re.fullmatch(r'[a-z_]+',n) for n in table_names):
+        raise ValueError('非法视图名称')
+    root=Path(root).resolve()
+    path=Path(manifest).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError('研究清单越界')
+    snapshot=json.loads(path.read_text(encoding='utf-8'))
+    if snapshot['research_ready'] is not False:
+        raise ValueError('此入口只查询候选研究样本')
+    con.execute('CREATE SCHEMA IF NOT EXISTS '+schema)
+    for name in table_names:
+        files=[]
+        for record in snapshot['files']:
+            if record['table'] != name:
+                continue
+            file=within_root(root,record['path'])
+            if sha256(file) != record['sha256']:
+                raise ValueError('候选 Parquet 哈希不一致')
+            files.append(quote(file))
+        if files:
+            con.execute('CREATE OR REPLACE VIEW '+schema+'.'+name+' AS SELECT * FROM read_parquet(['+', '.join(files)+'], hive_partitioning=false)')
