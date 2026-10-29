@@ -80,6 +80,7 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 - [批量采集第一阶段及本地验收](docs/bulk_stage1.md)
 - [批量API契约与可靠性独立复核](docs/bulk_api_review.md)
 - [请求容量实测、推荐批次及新下载预算](docs/bulk_capacity_results.md)
+- [六月全市场执行器、缓存复用与候选发布](docs/bulk_month_executor.md)
 - [尚未解决的问题](docs/open_issues.md)
 
 新增接口调查入口 `python scripts/probe_interfaces.py` 默认只展示固定的 13 项计划；`--write` 才可采集或复用审计 Raw，默认 HTTPS，不提供全市场下载。审计使用独立 catalog，不改变现有样本 Core。2026-10-25 实测表明停牌并集能补回样本遗漏，但北交所和全历史完整性未通过；后复权量、昨收与 OHLC 存在口径差异，因子含未来区间信息，仍不能直接投入正式模型训练。临时 HTTP 每轮须另获明确授权，不能沿用本次许可。
@@ -129,3 +130,9 @@ capacity-plan/report仅仅读取已有数据；report加--write才保存新证�
 通用配置模板新增request_control和bulk_download；本地配置可覆盖较保守参数，不修改原凭据。月批次按显式日历限制在约2万证券日包络内，23天月份缩为869只；这是验证范围保护，不是服务端上限。共用网络台账按120次/分钟、每日4GB HTTP体及100MB外部余量控制，串行、含认证，429/日限额停止并持久化。字节不等于已确认账户计费流量。新任务/网络台账分别位于state/bulk_capacity_202306_v1.duckdb与api_control.duckdb，原台账不迁移。
 
 优化月计划保存在本地容量证据JSON，明确execution_authorized=false。现有run继续只服务原七股试点，capacity执行器只服务固定容量范围；两者均不会因测试成功自动下载剩余全市场。
+
+## 六月全市场月执行器
+
+独立month-plan/run/build/query入口已接入既有缓存、任务恢复、统一节流和Parquet/DuckDB候选发布。详见[本地验收和命令](docs/bulk_month_executor.md)。month-run默认dry-run；--write且--max-new-calls 0只登记四批缓存，不登录。真实执行须下一轮明确授权及--authorize-new-requests，独立预算14次（主体10＋核验2＋失败/重试增量2），不使用容量阶段剩余额度。
+
+本轮仅复用1000代码价格和市场月状态，普通/后复权尚缺各80,205键，部分结果已阻止发布。完整六月候选通过后才可用month-build --write生成独立Core，month-query查询june_core；保持research_ready=false，20日窗口缺失不补五月/七月。旧Raw、catalog及七股快照保留。

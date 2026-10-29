@@ -55,6 +55,17 @@ class CapacitySession:
         self.tasks = {t['task_id']:t for t in plan['tasks']}
         self.provider = None
         self.events = []
+        self.campaign, self.budget = CAPACITY_CAMPAIGN, CAPACITY_BUDGET
+
+    def _make_provider(self):
+        return (self.provider_factory() if self.provider_factory else
+                CapacityProvider(self.settings,self.plan,allow_http=self.allow_http,remaining=self.budget-self.store.used()))
+
+    def _before_request(self, task):
+        """月执行器在共用持久化请求路径之前加范围/授权及校验预算保护。"""
+
+    def _raw_metadata(self, identifier, metrics):
+        return {'bulk_task_id':identifier,'capacity_campaign':self.campaign,'network_metrics':metrics}
 
     def _event(self, event):
         self.events.append(event)
@@ -114,13 +125,13 @@ class CapacitySession:
         if task['attempts']>=MAX_TASK_ATTEMPTS:
             self.store.mark(identifier,'FAILED',category='task_attempt_limit')
             return None,False
-        if self.store.used()>=CAPACITY_BUDGET:
+        if self.store.used()>=self.budget:
             raise StopCapacity('campaign_budget_exhausted')
         if self.store.used()-self.started>=self.max_new_calls:
             raise StopCapacity('run_call_limit')
+        self._before_request(task)
         if self.provider is None:
-            self.provider = self.stack.enter_context(self.provider_factory() if self.provider_factory else
-                CapacityProvider(self.settings,self.plan,allow_http=self.allow_http,remaining=CAPACITY_BUDGET-self.store.used()))
+            self.provider = self.stack.enter_context(self._make_provider())
         if hasattr(self.provider,'approve'):
             self.provider.approve(self.tasks[identifier])
         number = self.store.reserve(identifier)
@@ -129,7 +140,7 @@ class CapacitySession:
             frame = self.provider.fetch(task['method'],task['params'])
             metrics = dict(getattr(self.provider,'last_metrics',{}))
             record = self.lake.save_raw(task['method'],task['params'],frame,
-                self.provider.meta | {'bulk_task_id':identifier,'capacity_campaign':CAPACITY_CAMPAIGN,'network_metrics':metrics},
+                self.provider.meta | self._raw_metadata(identifier,metrics),
                 getattr(self.provider,'sensitive_values',()))
             self.store.mark(identifier,'RUNNING',batch=record['batch_id'])
             self.store.finish_attempt(identifier,number,time.monotonic()-tick,rows=len(frame))

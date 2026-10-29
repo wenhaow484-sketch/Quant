@@ -93,6 +93,8 @@ provider的安全opener共用request_control：按warehouse的api_control.duckdb
 
 ## Raw 保真与认证安全
 
+六月整月扩展见[月执行器](bulk_month_executor.md)：复用容量执行器的单请求恢复路径，独立june_market_202306_v1任务/发布catalog和14次预算。冻结计划及来源，跨campaign只登记四批已验收Raw引用；month_edges在子请求前保存拆批关系，构建只选择通过的有效叶子。完整性/金融质量/独立核验通过后，以既有月度内容对象写六月候选Core，并事务切换june_core视图和发布指针。新根与旧七股/主catalog分开，没有全历史调度、Mart或research_ready升级；当前只完成缓存验收，剩余价格未采集。
+
 每次响应使用新批次目录；保存下载时间、来源、接口、经过白名单筛选的业务请求参数、SDK版本、原始字段顺序和类型、行数、原始值哈希以及文件哈希。批次号和获取时间只描述此次观察，不能冒充历史公开可用时间。
 
 普通列优先保持供应商原字段名，作为便于查询的原值投影。**每一行都附加** `__raw_payload` 带类型JSON，作为SDK值回放依据；它不是只在混合类型失败时才生成。`__raw_index`、`__raw_ordinal` 分别保存索引值和行序，元数据保存原列顺序、dtype说明和索引名称。原列不能可靠直写Parquet时，`lossless_json_envelope`布局仅保存这三个 `__raw_` 字段；原列名、dtype和完整值通过manifest与payload回放，不能让查询投影替代原值回放。

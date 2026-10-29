@@ -254,6 +254,12 @@ catalog路径和manifest文件路径必须位于配置的数据根目录内；�
 
 ## 将来扩展前必须另行定义
 
+六月月执行器在独立catalog复用任务字段，另有month_plans（计划指纹/JSON）、month_edges（parent/child/ordinal，首子请求前持久化）、month_runtime（只下调maximum_batch）、month_checks（失败父、子组合、独立核验），以及month_publications/current_month候选指针。父任务quality.resolution=children时，COMPLETED仅表示全部已验收叶子的组合；失败父Raw不作为Core输入。新campaign硬预算14，0调用缓存复用不认证；旧两个campaign预算不变。
+
+六张六月候选Core表统一stock_code/trade_date键（coverage只有trade_date），均research_ready=false。daily_prices中的volume_native/amount_native不改Raw口径，volume_shares/amount_cny采用既有1倍有限单位证据和逐行隐含均价检查，units_verification_scope明确有限范围；adjusted_close只有close_post及来源。status_daily仅对候选键连接明确真假、原始批次/观察时间、身份及已知生命周期标记；universe保留原历史证据。coverage记录每日候选/预期/实际价格/状态键数及冲突和相对覆盖率；window_status保留NULL的mom_20/label_20及缺前史/后续历史原因，不生成可用训练特征。完整缺键、分母外观察、异常、退市证据范围及每批来源见覆盖报告，不写入Git。详见[月执行器](bulk_month_executor.md)。
+
+universe刷新状态时，is_st/is_suspended与对应evidence_id/observed_at一起取自本轮复用的市场月Raw；历史池原状态及其来源保存在source_is_st/source_is_suspended和source_*_evidence_id/source_*_observed_at，不把新状态值错误关联旧批次。T/S成员键和原池清单仍冻结，状态刷新不重建股票池。
+
 - 财务与估值：报告期、首次公告日、实际可用时间、修订版本及原始单位，避免当前值回填历史。
 - 复权与公司行为：原始价格、复权因子、因子可用时间、现金和股份权益处理。
 - 全市场历史池：沪深上市/摘牌历史、停复牌、ST及退市整理事件、覆盖分母及来源许可；北交所不在当前范围。
