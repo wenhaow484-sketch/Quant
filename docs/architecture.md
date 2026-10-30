@@ -93,7 +93,7 @@ provider的安全opener共用request_control：按warehouse的api_control.duckdb
 
 ## Raw 保真与认证安全
 
-六月整月扩展见[月执行器](bulk_month_executor.md)：复用容量执行器的单请求恢复路径，独立june_market_202306_v1任务/发布catalog和14次预算。冻结计划及来源，跨campaign只登记四批已验收Raw引用；month_edges在子请求前保存拆批关系，构建只选择通过的有效叶子。完整性/金融质量/独立核验通过后，以既有月度内容对象写六月候选Core，并事务切换june_core视图和发布指针。新根与旧七股/主catalog分开，没有全历史调度、Mart或research_ready升级；当前只完成缓存验收，剩余价格未采集。
+六月整月扩展见[月执行器](bulk_month_executor.md)及[实际采集验收](june_collection_acceptance.md)：复用容量执行器的单请求恢复路径，v1保留14次冻结版本；v2由父计划哈希、原候选池及差异审查报告派生，独立june_market_202306_v2任务/发布catalog和100次业务总预算，单次运行另限额。跨campaign只登记四批已验收Raw引用；month_edges在子请求前保存拆批关系，构建只选择通过的有效叶子。完整性/金融质量/独立核验及生命周期门通过后，以既有月度内容对象写独立v2六月候选Core，并事务切换该catalog中的june_core视图和发布指针。旧根和旧catalog保留；没有全历史调度、Mart或research_ready升级。
 
 每次响应使用新批次目录；保存下载时间、来源、接口、经过白名单筛选的业务请求参数、SDK版本、原始字段顺序和类型、行数、原始值哈希以及文件哈希。批次号和获取时间只描述此次观察，不能冒充历史公开可用时间。
 

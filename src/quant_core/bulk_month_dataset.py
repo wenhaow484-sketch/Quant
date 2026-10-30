@@ -7,7 +7,7 @@ import pandas as pd
 
 from .bulk_capacity import PRICE_METHODS, PLAIN_FIELDS, expected_for
 from .bulk_month import (MONTH_CAMPAIGN, MONTH_POLICY, STATUS_METHODS, month_settings,
-                         read_reference, task_quality)
+                         read_reference, task_quality, read_pool_review, month_campaign)
 from .bulk_tasks import TaskStore
 from .lake import Lake
 from .research_cache import _observations
@@ -22,14 +22,14 @@ def month_inputs(settings, plan):
     """只选冻结根任务的有效叶子；失败父Raw、校验Raw保留在来源报告中。"""
     tasks = {t['task_id']: t | {'status': 'PENDING', 'raw_batch_id': None} for t in plan['tasks']}
     edges, records, checks = {}, {}, {}
-    path = month_settings(settings).catalog
+    path = month_settings(settings,plan).catalog
     if path.is_file():
         with duckdb.connect(str(path), read_only=True) as con:
-            row = con.execute('SELECT plan_hash FROM month_plans WHERE campaign=?', [MONTH_CAMPAIGN]).fetchone()
+            row = con.execute('SELECT plan_hash FROM month_plans WHERE campaign=?', [month_campaign(plan)]).fetchone()
             if not row or row[0] != plan['fingerprint']:
                 raise ValueError('月台账与冻结计划不符')
             store = object.__new__(TaskStore)
-            store.con, store.campaign = con, MONTH_CAMPAIGN
+            store.con, store.campaign = con, month_campaign(plan)
             tasks.update({t['task_id']: t for t in store.tasks()})
             for parent, child in con.execute('SELECT parent,child FROM month_edges ORDER BY ordinal').fetchall():
                 edges.setdefault(parent, []).append(child)
@@ -93,6 +93,13 @@ def month_inputs(settings, plan):
 
 def build_month_candidate(settings, plan, pool):
     records, profiles, used, execution_complete, checks = month_inputs(settings, plan)
+    pool_review = read_pool_review(settings,plan['pool_review']) if plan.get('pool_review') else None
+    known_delistings = dict(plan['known_delistings'])
+    known_listings = {}
+    # 官方生命周期仅用于诊断/准入阻断，不按后来退市情况筛除历史样本。
+    for fact in (pool_review or {}).get('facts_used',[]):
+        if fact['kind'] == 'delisted':known_delistings[fact['stock_code']] = fact['date']
+        if fact['kind'] == 'listed':known_listings[fact['stock_code']] = fact['date']
     dates = pd.DatetimeIndex(pd.to_datetime(plan['calendar']))
     pool = pool.copy().sort_values(KEY).reset_index(drop=True)
     if pool.duplicated(KEY).any() or len(pool) != plan['expected_security_days'] or set(pool.trade_date) != set(dates):
@@ -144,10 +151,12 @@ def build_month_candidate(settings, plan, pool):
     for field in ('is_suspended', 'is_st'):
         state[field] = state[field].astype('boolean')
     state['identity_warning'] = pool.identity_warning.to_numpy()
-    state['known_later_delisted'] = state.stock_code.isin(plan['known_delistings'])
+    state['known_later_delisted'] = state.stock_code.isin(known_delistings)
     state['outside_known_lifecycle'] = False
-    for code, day in plan['known_delistings'].items():
+    for code, day in known_delistings.items():
         state.loc[state.stock_code.eq(code) & state.trade_date.ge(day), 'outside_known_lifecycle'] = True
+    for code, day in known_listings.items():
+        state.loc[state.stock_code.eq(code) & state.trade_date.lt(day), 'outside_known_lifecycle'] = True
     joined = plain.merge(state[KEY + ['is_suspended']], on=KEY, how='left', validate='one_to_one')
     flags = joined.trade_status.astype(str)
     conflicts = ((flags.eq('1') & joined.is_suspended.eq(False)) |
@@ -221,7 +230,7 @@ def build_month_candidate(settings, plan, pool):
     for table in tables.values():
         table['research_ready'] = False
     later_delisted = []
-    for code, effective in sorted(plan['known_delistings'].items()):
+    for code, effective in sorted(known_delistings.items()):
         expected_count = int(pool.stock_code.eq(code).sum())
         later_delisted.append({'stock_code': code, 'known_delisting_date': effective,
             'expected_security_days': expected_count, 'actual_plain_security_days': int(plain.stock_code.eq(code).sum()),
@@ -230,9 +239,13 @@ def build_month_candidate(settings, plan, pool):
     raw_pass = all(q['quality']['pass'] for q in raw_quality)
     structural = bool(execution_complete and raw_pass and not any(missing.values()) and not any(duplicate_keys.values()) and
                       not conflict_keys and not membership_conflicts and not quantity_bad.any() and verified)
-    report = {'policy_version': MONTH_POLICY, 'plan_fingerprint': plan['fingerprint'], 'campaign': MONTH_CAMPAIGN,
+    if pool_review and pool_review['confirmed_omitted_security_days']:
+        structural = False
+    lifecycle_conflicts = state.loc[state.outside_known_lifecycle,KEY]
+    if len(lifecycle_conflicts):structural = False
+    report = {'policy_version': MONTH_POLICY, 'plan_fingerprint': plan['fingerprint'], 'campaign': month_campaign(plan),
         'period': '2023-06', 'research_ready': False, 'structural_pass': structural, 'execution_complete': execution_complete,
-        'used_business_calls': used, 'budget': 14, 'historical_stock_count': int(pool.stock_code.nunique()),
+        'used_business_calls': used, 'budget': plan['budget'], 'historical_stock_count': int(pool.stock_code.nunique()),
         'expected_security_days': len(pool), 'core_rows': {k: len(v) for k, v in tables.items()},
         'actual_plain_security_days': len(plain), 'actual_post_security_days': len(post),
         'missing_keys': missing, 'missing_key_counts': {k: len(v) for k, v in missing.items()},
@@ -243,6 +256,8 @@ def build_month_candidate(settings, plan, pool):
         'raw_quality': raw_quality, 'task_profiles': profiles, 'independent_checks': checks,
         'status_conflict_keys': conflict_keys, 'membership_status_conflicts': membership_conflicts,
         'quantity_anomalies': int(quantity_bad.sum()), 'known_later_delisted_coverage': later_delisted,
+        'known_lifecycle_conflict_keys': lifecycle_conflicts.assign(
+            trade_date=lifecycle_conflicts.trade_date.dt.strftime('%Y%m%d')).values.tolist(),
         'later_delisted_population_completeness_verified': False,
         'identity_warning_rows': int(pool.identity_warning.sum()),
         'identity_quarantined_codes': sorted(set(pool.loc[pool.identity_warning, 'stock_code'])),
@@ -250,6 +265,8 @@ def build_month_candidate(settings, plan, pool):
         'source': plan['source'], 'calendar_source': plan['calendar_source'],
         'daily_coverage': json.loads(coverage.to_json(orient='records', date_format='iso')),
         'market_completeness_verified': False,
+        'pool_review': plan.get('pool_review'),
+        'confirmed_pool_omitted_security_days': pool_review['confirmed_omitted_security_days'] if pool_review else None,
         'limitations': ['coverage_is_relative_to_frozen_T_union_S_not_vendor_market_total',
                         'only_known_delisting_evidence_not_all_future_delistings',
                         'identity_backfill_quarantined_for_research', 'no_May_or_July_prices_used',

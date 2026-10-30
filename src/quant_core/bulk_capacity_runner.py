@@ -45,9 +45,11 @@ def compare_frames(whole, pieces, fields, *, overlap_only=False):
 
 class CapacitySession:
     def __init__(self, settings, pool, plan, *, allow_http=False, max_new_calls=30, provider_factory=None,
-                 on_progress=None, policy=None, on_saved=None):
-        if type(max_new_calls) is not int or not 0<=max_new_calls<=30:
-            raise ValueError('本轮新增业务请求上限为0—30')
+                 on_progress=None, policy=None, on_saved=None, run_call_ceiling=30):
+        if type(run_call_ceiling) is not int or run_call_ceiling < 1:
+            raise ValueError('非法单次运行边界')
+        if type(max_new_calls) is not int or not 0<=max_new_calls<=run_call_ceiling:
+            raise ValueError('单次新增请求超出该入口运行边界')
         self.settings,self.pool,self.plan = settings,pool,plan
         self.allow_http,self.max_new_calls = allow_http,max_new_calls
         self.provider_factory,self.on_progress,self.on_saved = provider_factory,on_progress,on_saved

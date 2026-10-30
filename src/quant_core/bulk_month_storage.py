@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from .bulk_month import MONTH_POLICY, fingerprint, month_settings
+from .bulk_month import MONTH_POLICY, MONTH_CAMPAIGN, fingerprint, month_settings, month_campaign, read_pool_review
 from .bulk_month_dataset import MONTH_TABLES
 from .bulk_month_runner import month_lock
 from .config import within_root
@@ -13,14 +13,18 @@ from .lake import Lake, json_new, sha256, utc_now
 from .research_storage import attach_monthly_views, write_monthly_snapshot
 
 
-def month_core_root(settings):
-    return within_root(settings.core, 'bulk_candidate/june_market_202306')
+def month_core_root(settings, plan=None):
+    campaign = month_campaign(plan)
+    suffix = 'june_market_202306' if campaign == MONTH_CAMPAIGN else campaign
+    return within_root(settings.core, 'bulk_candidate/' + suffix)
 
 
 def publish_month_candidate(settings, tables, report, *, before_commit=None):
     if (report.get('structural_pass') is not True or report.get('execution_complete') is not True or
             report.get('research_ready') is not False or set(tables) != set(MONTH_TABLES)):
         raise ValueError('六月完整性/质量/独立核验门未通过，禁止发布')
+    if report.get('pool_review') and read_pool_review(settings,report['pool_review'])['confirmed_omitted_security_days']:
+        raise ValueError('已确认历史池遗漏，禁止完整性发布')
     if any(t.research_ready.ne(False).any() for t in tables.values()):
         raise ValueError('只接受候选数据')
     if any(set(t.trade_date.dt.strftime('%Y%m')) - {'202306'} for t in tables.values()):
@@ -33,8 +37,8 @@ def publish_month_candidate(settings, tables, report, *, before_commit=None):
         actual = pd.MultiIndex.from_frame(tables[name][keys])
         if actual.has_duplicates or len(actual) != len(expected) or not expected.isin(actual).all():
             raise ValueError('发布表与历史分母存在缺口或重复')
-    root = month_core_root(settings)
-    with month_lock(settings):
+    root = month_core_root(settings,report)
+    with month_lock(settings,report):
         snapshot = write_monthly_snapshot(settings, tables, report['inputs'], root=root,
                     allowed_tables=MONTH_TABLES, policy_version=MONTH_POLICY, acquire_lock=False)
         publication = fingerprint({'snapshot': snapshot['fingerprint'], 'quality': report, 'policy': MONTH_POLICY})
@@ -44,7 +48,7 @@ def publish_month_candidate(settings, tables, report, *, before_commit=None):
                 raise ValueError('六月质量报告指纹冲突')
         else:
             json_new(quality_path, report)
-        with Lake(month_settings(settings)) as lake:
+        with Lake(month_settings(settings,report)) as lake:
             con = lake.con
             con.execute('CREATE TABLE IF NOT EXISTS month_publications(publication_id VARCHAR PRIMARY KEY,created_at VARCHAR,manifest_path VARCHAR,manifest_sha256 VARCHAR,quality_path VARCHAR,quality_sha256 VARCHAR)')
             con.execute('CREATE TABLE IF NOT EXISTS current_month(tag VARCHAR PRIMARY KEY,publication_id VARCHAR)')
@@ -66,11 +70,11 @@ def publish_month_candidate(settings, tables, report, *, before_commit=None):
             'quality_report': str(quality_path), 'research_ready': False}
 
 
-def query_month_candidate(settings, sql, publication_id=None):
+def query_month_candidate(settings, sql, publication_id=None, *, plan=None):
     statements = duckdb.extract_statements(sql)
     if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
         raise ValueError('只接受一个SELECT')
-    path = month_settings(settings).catalog
+    path = month_settings(settings,plan).catalog
     if not path.is_file():
         raise ValueError('六月候选尚未发布')
     with duckdb.connect(str(path), read_only=True) as con:
@@ -86,5 +90,5 @@ def query_month_candidate(settings, sql, publication_id=None):
     if sha256(manifest) != row[1] or sha256(quality) != row[3]:
         raise ValueError('六月候选清单或质量报告哈希不符')
     with duckdb.connect() as con:
-        attach_monthly_views(con, month_core_root(settings), manifest, table_names=MONTH_TABLES, schema='june_core')
+        attach_monthly_views(con, month_core_root(settings,plan), manifest, table_names=MONTH_TABLES, schema='june_core')
         return con.execute(sql).fetchdf()

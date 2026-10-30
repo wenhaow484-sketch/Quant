@@ -7,7 +7,7 @@ import pandas as pd
 
 from .bulk_capacity import PRICE_METHODS, PLAIN_FIELDS, capacity_task
 from .bulk_capacity_runner import CapacitySession, StopCapacity, compare_frames
-from .bulk_month import (MONTH_BUDGET, MONTH_CAMPAIGN, MonthProvider, fingerprint, month_settings,
+from .bulk_month import (MONTH_BUDGET, MONTH_CAMPAIGN, MonthProvider, fingerprint, month_settings, month_campaign,
                          read_reference, task_quality, validate_month_scope)
 from .bulk_tasks import TaskStore, task_spec
 from .lake import Lake, json_new, utc_now
@@ -15,21 +15,22 @@ from .locking import exclusive_file_lock
 from .provider import ProviderError
 
 
-def month_lock(settings):
-    return exclusive_file_lock(settings.state / 'june_market_202306_v1.lock')
+def month_lock(settings, plan=None):
+    return exclusive_file_lock(settings.state / (month_campaign(plan)+'.lock'))
 
 
 class MonthSession(CapacitySession):
     """只复用父类的单任务Raw/预算/限流恢复；月度范围、拆批与发布单独管理。"""
     def __init__(self, settings, pool, plan, *, authorize_new_requests=False, **kwargs):
         kwargs.setdefault('max_new_calls', 0)
+        kwargs['run_call_ceiling'] = min(64,plan['budget'])
         super().__init__(settings, pool, plan, **kwargs)
-        if not 0 <= self.max_new_calls <= MONTH_BUDGET:
-            raise ValueError('六月新增业务请求上限为0—14')
+        if type(plan['budget']) is not int or not 1 <= plan['budget'] <= (14 if month_campaign(plan)==MONTH_CAMPAIGN else 100):
+            raise ValueError('六月campaign预算越界')
         if self.max_new_calls and not authorize_new_requests:
-            raise ValueError('真实采集需要下一轮明确授权；本轮仅允许新增上限0')
+            raise ValueError('真实采集需要明确授权及显式执行开关')
         self.authorize_new_requests = authorize_new_requests
-        self.campaign, self.budget = MONTH_CAMPAIGN, MONTH_BUDGET
+        self.campaign, self.budget = month_campaign(plan), plan['budget']
         self.roles = dict(plan['roles'])
         self.suspension = None
 
@@ -176,7 +177,7 @@ class MonthSession(CapacitySession):
             self.store.mark(task['task_id'], 'COMPLETED', batch=record['batch_id'], quality=quality)
 
     def run(self):
-        with month_lock(self.settings), Lake(month_settings(self.settings)) as lake, ExitStack() as stack:
+        with month_lock(self.settings,self.plan), Lake(month_settings(self.settings,self.plan)) as lake, ExitStack() as stack:
             self.lake, self.stack = lake, stack
             con = lake.con
             con.execute('CREATE TABLE IF NOT EXISTS month_plans(campaign VARCHAR PRIMARY KEY,plan_hash VARCHAR,plan_json VARCHAR)')

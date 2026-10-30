@@ -15,7 +15,7 @@ from quant_core.lake import json_new, sha256
 from quant_core.bulk_capacity import CAPACITY_SIZES, capacity_plan, load_capacity_pool
 from quant_core.bulk_capacity_runner import run_capacity
 from quant_core.bulk_capacity_report import collect_capacity_evidence
-from quant_core.bulk_month import (prepare_month_plan, save_month_plan, load_month_plan, fingerprint)
+from quant_core.bulk_month import (prepare_month_plan, save_month_plan, load_month_plan, fingerprint, supersede_month_plan)
 from quant_core.bulk_month_runner import run_month
 from quant_core.bulk_month_dataset import build_month_candidate
 from quant_core.bulk_month_storage import publish_month_candidate, query_month_candidate
@@ -61,9 +61,23 @@ def main():
     month_query = sub.add_parser('month-query')
     month_query.add_argument('--sql', required=True)
     month_query.add_argument('--publication-id')
+    month_query.add_argument('--plan')
+    month_derive = sub.add_parser('month-derive')
+    month_derive.add_argument('--prior-plan', required=True)
+    month_derive.add_argument('--pool-review', required=True)
+    month_derive.add_argument('--business-budget', type=int, default=100)
+    month_derive.add_argument('--write', action='store_true')
     args=parser.parse_args();settings=load_settings(args.config)
+    if args.command == 'month-derive':
+        plan = supersede_month_plan(settings,args.prior_plan,args.pool_review,budget=args.business_budget)
+        result = {k:plan[k] for k in ('campaign','budget','fingerprint','supersedes','business_budget','pool_review')}
+        result['dry_run'] = not args.write
+        if args.write:result['plan_path'] = str(save_month_plan(settings,plan))
+        print(json.dumps(result,ensure_ascii=False,indent=2))
+        return
     if args.command == 'month-query':
-        print(query_month_candidate(settings, args.sql, args.publication_id).to_json(
+        scope = load_month_plan(settings,args.plan)[0] if args.plan else None
+        print(query_month_candidate(settings, args.sql, args.publication_id,plan=scope).to_json(
             orient='records', force_ascii=False, date_format='iso', indent=2))
         return
     if args.command == 'month-plan':

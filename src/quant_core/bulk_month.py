@@ -2,6 +2,7 @@
 from dataclasses import replace
 import hashlib
 import json
+import re
 from pathlib import Path
 from dataclasses import asdict
 
@@ -24,12 +25,33 @@ from .request_control import load_request_policy
 
 MONTH_CAMPAIGN = 'june_market_202306_v1'
 MONTH_BUDGET = 14
+MONTH_LIVE_CAMPAIGN = 'june_market_202306_v2'
+MONTH_LIVE_BUDGET = 100
 MONTH_POLICY = 'shsz-june-month-candidate-v1'
 STATUS_METHODS = ('get_suspended_list', 'get_st_list')
 
 
-def month_settings(settings):
-    return replace(settings, catalog=within_root(settings.warehouse, 'state/june_market_202306_v1.duckdb'))
+def month_campaign(plan=None):
+    campaign = (plan or {}).get('campaign', MONTH_CAMPAIGN)
+    if not re.fullmatch(r'june_market_202306_v[1-9][0-9]*', campaign):
+        raise ValueError('月campaign不在六月隔离命名范围')
+    return campaign
+
+
+def month_settings(settings, plan=None):
+    return replace(settings, catalog=within_root(settings.warehouse, 'state/' + month_campaign(plan) + '.duckdb'))
+
+
+def read_pool_review(settings, reference):
+    path = within_root(settings.warehouse, reference['path'])
+    if sha256(path) != reference['sha256']:
+        raise ValueError('历史池差异审查报告哈希不符')
+    review = json.loads(path.read_text(encoding='utf-8'))
+    if (review.get('period') != '2023-06' or type(review.get('expected_security_days')) is not int or
+            review['expected_security_days'] <= 0 or type(review.get('confirmed_omitted_security_days')) is not int or
+            review['confirmed_omitted_security_days'] < 0):
+        raise ValueError('历史池差异审查范围不符')
+    return review
 
 
 def fingerprint(value):
@@ -213,10 +235,21 @@ def load_month_plan(settings, path):
         raise ValueError('六月计划必须位于配置reports目录')
     plan = json.loads(path.read_text(encoding='utf-8'))
     identity = {k: v for k, v in plan.items() if k != 'fingerprint'}
+    campaign = month_campaign(plan)
+    legacy = campaign == MONTH_CAMPAIGN
+    budget_valid = type(plan['budget']) is int and (plan['budget'] == 14 if legacy else 1 <= plan['budget'] <= MONTH_LIVE_BUDGET)
     if (fingerprint(identity) != plan['fingerprint'] or path.stem != 'june_month_plan_' + plan['fingerprint'] or
-            plan['campaign'] != MONTH_CAMPAIGN or plan['budget'] != 14 or plan['period'] != '2023-06' or
+            not budget_valid or plan['period'] != '2023-06' or
             plan['execution_authorized'] is not False or plan['research_ready'] is not False):
         raise ValueError('六月计划身份或执行边界不符')
+    if not legacy:
+        parent = plan['supersedes']
+        prior = within_root(settings.warehouse, parent['path'])
+        if sha256(prior) != parent['sha256'] or json.loads(prior.read_text(encoding='utf-8'))['fingerprint'] != parent['fingerprint']:
+            raise ValueError('旧冻结计划来源不符，禁止原地改变预算')
+        review = read_pool_review(settings, plan['pool_review'])
+        if review['source'] != plan['source'] or review['expected_security_days'] != plan['expected_security_days']:
+            raise ValueError('审查报告对应另一历史池')
     evidence = within_root(settings.warehouse, plan['capacity_evidence']['path'])
     if sha256(evidence) != plan['capacity_evidence']['sha256']:
         raise ValueError('容量来源证据已改变')
@@ -248,6 +281,34 @@ def load_month_plan(settings, path):
     return plan, pool
 
 
+def supersede_month_plan(settings, prior_path, review_path, *, budget=100):
+    """创建本轮固定v2授权域；旧14次清单和台账均只读，不借用或重置旧计数。"""
+    if type(budget) is not int or not 1 <= budget <= MONTH_LIVE_BUDGET:
+        raise ValueError('本轮新campaign总预算不得超过明确授权的100次')
+    prior, _ = load_month_plan(settings, prior_path)
+    if prior['campaign'] != MONTH_CAMPAIGN:
+        raise ValueError('本轮v2只能从已验收v1派生，不能另起循环预算')
+    review_path = Path(review_path).resolve()
+    if not review_path.is_relative_to(settings.reports):
+        raise ValueError('审查报告必须在配置reports内')
+    review_ref = {'path': review_path.relative_to(settings.warehouse).as_posix(), 'sha256': sha256(review_path)}
+    review = read_pool_review(settings, review_ref)
+    if review['source'] != prior['source'] or review['expected_security_days'] != prior['expected_security_days']:
+        raise ValueError('审查报告对应另一历史分母')
+    plan = json.loads(json.dumps(prior))
+    plan.update(campaign=MONTH_LIVE_CAMPAIGN, budget=budget, plan_version=2, pool_review=review_ref,
+                supersedes={'path': Path(prior_path).resolve().relative_to(settings.warehouse).as_posix(),
+                    'sha256': sha256(prior_path), 'fingerprint': prior['fingerprint'],
+                    'campaign': prior['campaign'], 'budget': prior['budget']})
+    minimum = plan['business_budget']['body'] + plan['business_budget']['validation']
+    if budget < minimum:
+        raise ValueError('新总预算不足以覆盖冻结主体及独立核验')
+    plan['business_budget']['failures_retries_or_split_extra'] = budget-minimum
+    plan.setdefault('traffic_plan',{})['maximum_extra_attempts'] = budget-minimum
+    plan['fingerprint'] = fingerprint({k:v for k,v in plan.items() if k != 'fingerprint'})
+    return plan
+
+
 def validate_month_scope(method, params, symbols, *, allow_status=False):
     request_key(method, params)
     if (params.get('start_date'), params.get('end_date')) != ('20230601', '20230630'):
@@ -268,7 +329,9 @@ class MonthProvider(PandaDataProbeProvider):
     def __init__(self, settings, plan, *, allow_http=False, remaining=14):
         super().__init__(settings, allow_http=allow_http)
         self.symbols = set(plan['cached_price_symbols']) | set(plan['remaining_price_symbols'])
-        self.max_calls, self.timeout = max(1, min(14, remaining)), 45
+        self.campaign = month_campaign(plan)
+        # 复用安全Provider的单会话64次边界；campaign可跨会话累计到100。
+        self.max_calls, self.timeout = max(1, min(64, plan['budget'], remaining)), 45
         self._approved = set()
 
     def approve(self, task):
@@ -277,7 +340,7 @@ class MonthProvider(PandaDataProbeProvider):
 
     def __enter__(self):
         super().__enter__()
-        self.meta['scope'] = MONTH_CAMPAIGN
+        self.meta['scope'] = self.campaign
         return self
 
     def fetch(self, method, params):

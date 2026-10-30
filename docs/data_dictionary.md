@@ -258,6 +258,8 @@ catalog路径和manifest文件路径必须位于配置的数据根目录内；�
 
 六张六月候选Core表统一stock_code/trade_date键（coverage只有trade_date），均research_ready=false。daily_prices中的volume_native/amount_native不改Raw口径，volume_shares/amount_cny采用既有1倍有限单位证据和逐行隐含均价检查，units_verification_scope明确有限范围；adjusted_close只有close_post及来源。status_daily仅对候选键连接明确真假、原始批次/观察时间、身份及已知生命周期标记；universe保留原历史证据。coverage记录每日候选/预期/实际价格/状态键数及冲突和相对覆盖率；window_status保留NULL的mom_20/label_20及缺前史/后续历史原因，不生成可用训练特征。完整缺键、分母外观察、异常、退市证据范围及每批来源见覆盖报告，不写入Git。详见[月执行器](bulk_month_executor.md)。
 
+v2的known_later_delisted包含旧计划和哈希绑定差异报告中的已证实摘牌集合，仅供诊断；不能作为历史入场特征。outside_known_lifecycle在候选日期早于已证实上市日或不早于摘牌日时为真，并阻止发布。状态分母外分类Parquet位于reports，category按范围外、身份变更、单一已证实生命周期、UNKNOWN的次序互斥；代码数量不保证跨分类可加，证券日数量必须可加。未确认记录不填上市日期，详见[六月实际验收](june_collection_acceptance.md)。
+
 universe刷新状态时，is_st/is_suspended与对应evidence_id/observed_at一起取自本轮复用的市场月Raw；历史池原状态及其来源保存在source_is_st/source_is_suspended和source_*_evidence_id/source_*_observed_at，不把新状态值错误关联旧批次。T/S成员键和原池清单仍冻结，状态刷新不重建股票池。
 
 - 财务与估值：报告期、首次公告日、实际可用时间、修订版本及原始单位，避免当前值回填历史。

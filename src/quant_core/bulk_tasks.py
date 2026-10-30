@@ -110,8 +110,9 @@ def runner_lock(settings):
 class TaskStore:
     def __init__(self, lake, campaign=CAMPAIGN, budget=30):
         self.lake, self.con, self.campaign = lake, lake.con, campaign
-        if type(budget) is not int or not 1 <= budget <= 30:
-            raise ValueError('本阶段预算不能超过30')
+        # 预算属于冻结campaign；旧入口仍各自限定30，不能把供应商速率当总预算。
+        if type(budget) is not int or not 1 <= budget <= 1_000_000:
+            raise ValueError('campaign预算必须为正整数且不超过管理计数边界')
         self.con.execute('CREATE TABLE IF NOT EXISTS campaigns(campaign VARCHAR PRIMARY KEY,budget INTEGER)')
         self.con.execute('CREATE TABLE IF NOT EXISTS download_tasks(campaign VARCHAR,task_id VARCHAR,method VARCHAR,params_json VARCHAR,expected_json VARCHAR,revision VARCHAR,priority INTEGER,status VARCHAR,attempts INTEGER,raw_batch_id VARCHAR,category VARCHAR,retry_at VARCHAR,quality_json VARCHAR,PRIMARY KEY(campaign,task_id))')
         self.con.execute('CREATE TABLE IF NOT EXISTS api_attempts(campaign VARCHAR,task_id VARCHAR,attempt INTEGER,started_at VARCHAR,finished_at VARCHAR,elapsed_seconds DOUBLE,status VARCHAR,category VARCHAR,rows INTEGER)')

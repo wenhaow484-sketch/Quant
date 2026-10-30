@@ -1,6 +1,6 @@
 # A 股量化研究数据库
 
-以 PandaData 为数据源、Parquet 为长期数据文件、DuckDB 为查询引擎。当前投资范围仅沪深普通 A 股，包含历史已退市证券，不研究北交所。已完成原两股验证及七股月度批量试点；不能据此开展可信全市场回测。本阶段不包含完整机器学习训练、全市场行情下载或旧 QMT/PTrade 接口。
+以 PandaData 为数据源、Parquet 为长期数据文件、DuckDB 为查询引擎。当前投资范围仅沪深普通 A 股，包含历史已退市证券，不研究北交所。已完成原两股验证、七股月度批量试点及2023年6月冻结候选池的整月行情采集和独立Core发布；候选数据保持research_ready=false，真实市场全集完整性和正式研究准入仍待验证。本阶段不包含全历史自动采集、完整机器学习训练或旧 QMT/PTrade 接口。
 
 长期研究方向包括 A 股历史数据工程、因子研究、XGBoost 选股和策略回测；当前实现范围仍以本文及验收报告为准。
 
@@ -81,6 +81,7 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 - [批量API契约与可靠性独立复核](docs/bulk_api_review.md)
 - [请求容量实测、推荐批次及新下载预算](docs/bulk_capacity_results.md)
 - [六月全市场执行器、缓存复用与候选发布](docs/bulk_month_executor.md)
+- [2023年6月实际采集、股票池差异与本地验收](docs/june_collection_acceptance.md)
 - [尚未解决的问题](docs/open_issues.md)
 
 新增接口调查入口 `python scripts/probe_interfaces.py` 默认只展示固定的 13 项计划；`--write` 才可采集或复用审计 Raw，默认 HTTPS，不提供全市场下载。审计使用独立 catalog，不改变现有样本 Core。2026-10-25 实测表明停牌并集能补回样本遗漏，但北交所和全历史完整性未通过；后复权量、昨收与 OHLC 存在口径差异，因子含未来区间信息，仍不能直接投入正式模型训练。临时 HTTP 每轮须另获明确授权，不能沿用本次许可。
@@ -133,6 +134,6 @@ capacity-plan/report仅仅读取已有数据；report加--write才保存新证�
 
 ## 六月全市场月执行器
 
-独立month-plan/run/build/query入口已接入既有缓存、任务恢复、统一节流和Parquet/DuckDB候选发布。详见[本地验收和命令](docs/bulk_month_executor.md)。month-run默认dry-run；--write且--max-new-calls 0只登记四批缓存，不登录。真实执行须下一轮明确授权及--authorize-new-requests，独立预算14次（主体10＋核验2＋失败/重试增量2），不使用容量阶段剩余额度。
+独立month-plan/derive/run/build/query入口已接入既有缓存、任务恢复、统一节流和Parquet/DuckDB候选发布。详见[实际采集验收和查询命令](docs/june_collection_acceptance.md)。month-run默认dry-run；--write且--max-new-calls 0只复用缓存，不登录。2026-10-30的v2计划从旧14次计划派生，使用独立持久化100次业务总预算；单次运行另以--max-new-calls限制，仍保留每任务最多两次尝试和单会话64次保护。实际HTTP访问始终需要针对当前操作的明确授权及显式开关，不形成未来任务许可。
 
-本轮仅复用1000代码价格和市场月状态，普通/后复权尚缺各80,205键，部分结果已阻止发布。完整六月候选通过后才可用month-build --write生成独立Core，month-query查询june_core；保持research_ready=false，20日窗口缺失不补五月/七月。旧Raw、catalog及七股快照保留。
+六月冻结5,028代码、100,160证券日的普通/后复权及两种状态均已完整覆盖，保留research_ready=false；20日窗口缺失不补五月/七月。状态分母外11,300键已经互斥分类，UNKNOWN不升级为历史在市。冻结分母覆盖不等于真实市场全集穷尽；旧Raw、catalog、计划及七股快照保留。
