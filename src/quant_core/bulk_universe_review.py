@@ -8,9 +8,13 @@ CATEGORIES = ('BEFORE_LISTING','AFTER_DELISTING','IDENTITY_CONFLICT','OUTSIDE_ST
 KEY = ['stock_code','trade_date']
 
 
-def review_status_matrices(pool, suspended, st, facts):
+def review_status_matrices(pool, suspended, st, facts, *, period=None):
     """facts仅取已留证官方资料；不由False、True或首末bar反推生命周期。"""
     expected = pd.MultiIndex.from_frame(pool[KEY])
+    periods=set(pool.trade_date.dt.strftime('%Y-%m'))
+    if len(periods)!=1 or (period is not None and periods!={period}):
+        raise ValueError('状态差异审查必须对应单一历史月')
+    period=next(iter(periods))
     if expected.has_duplicates:
         raise ValueError('冻结历史池存在重复键')
     normalized, summaries = {}, {}
@@ -81,7 +85,7 @@ def review_status_matrices(pool, suspended, st, facts):
         counts[category] = {'security_days':len(subset),'distinct_codes':int(subset.stock_code.nunique()),
             'suspended_true':int(subset.is_suspended.eq(True).sum()),'st_true':int(subset.is_st.eq(True).sum())}
     assert sum(v['security_days'] for v in counts.values()) == len(extra)
-    report = {'period':'2023-06','expected_security_days':len(pool),'historical_codes':int(pool.stock_code.nunique()),
+    report = {'period':period,'expected_security_days':len(pool),'historical_codes':int(pool.stock_code.nunique()),
         'matrices':summaries,'identical_state_keys':same,'categories':counts,
         'confirmed_omitted_security_days':counts['CONFIRMED_POOL_OMISSION']['security_days'],
         'unknown_security_days':counts['UNKNOWN']['security_days'],

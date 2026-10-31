@@ -12,6 +12,7 @@ from .bulk_tasks import TaskStore
 from .lake import Lake
 from .research_cache import _observations
 from .research_dataset import KEY
+from .market_period import is_market_plan
 
 MONTH_TABLES = ('daily_prices', 'adjusted_close', 'status_daily', 'universe', 'coverage', 'window_status')
 FIELDS = {PRICE_METHODS[0]: PLAIN_FIELDS, PRICE_METHODS[1]: ['close'],
@@ -93,7 +94,7 @@ def month_inputs(settings, plan):
 
 def build_month_candidate(settings, plan, pool):
     records, profiles, used, execution_complete, checks = month_inputs(settings, plan)
-    pool_review = read_pool_review(settings,plan['pool_review']) if plan.get('pool_review') else None
+    pool_review = read_pool_review(settings,plan['pool_review'],period=plan['period']) if plan.get('pool_review') else None
     known_delistings = dict(plan['known_delistings'])
     known_listings = {}
     # 官方生命周期仅用于诊断/准入阻断，不按后来退市情况筛除历史样本。
@@ -223,8 +224,8 @@ def build_month_candidate(settings, plan, pool):
     windows = pool[KEY + ['identity_warning']].copy()
     windows['mom_20'] = np.nan
     windows['label_20'] = np.nan
-    windows['momentum_window_status'] = 'missing_pre_june_history'
-    windows['label_window_status'] = 'missing_post_june_history'
+    windows['momentum_window_status'] = 'missing_prior_context' if is_market_plan(plan) else 'missing_pre_june_history'
+    windows['label_window_status'] = 'missing_future_context' if is_market_plan(plan) else 'missing_post_june_history'
     tables = {'daily_prices': core_plain, 'adjusted_close': core_post, 'status_daily': state,
               'universe': universe, 'coverage': coverage, 'window_status': windows}
     for table in tables.values():
@@ -243,8 +244,8 @@ def build_month_candidate(settings, plan, pool):
         structural = False
     lifecycle_conflicts = state.loc[state.outside_known_lifecycle,KEY]
     if len(lifecycle_conflicts):structural = False
-    report = {'policy_version': MONTH_POLICY, 'plan_fingerprint': plan['fingerprint'], 'campaign': month_campaign(plan),
-        'period': '2023-06', 'research_ready': False, 'structural_pass': structural, 'execution_complete': execution_complete,
+    report = {'policy_version': plan.get('policy_version',MONTH_POLICY), 'plan_fingerprint': plan['fingerprint'], 'campaign': month_campaign(plan),
+        'period': plan['period'], 'research_ready': False, 'structural_pass': structural, 'execution_complete': execution_complete,
         'used_business_calls': used, 'budget': plan['budget'], 'historical_stock_count': int(pool.stock_code.nunique()),
         'expected_security_days': len(pool), 'core_rows': {k: len(v) for k, v in tables.items()},
         'actual_plain_security_days': len(plain), 'actual_post_security_days': len(post),
@@ -269,7 +270,8 @@ def build_month_candidate(settings, plan, pool):
         'confirmed_pool_omitted_security_days': pool_review['confirmed_omitted_security_days'] if pool_review else None,
         'limitations': ['coverage_is_relative_to_frozen_T_union_S_not_vendor_market_total',
                         'only_known_delisting_evidence_not_all_future_delistings',
-                        'identity_backfill_quarantined_for_research', 'no_May_or_July_prices_used',
+                        'identity_backfill_quarantined_for_research',
+                        'no_context_month_prices_used' if is_market_plan(plan) else 'no_May_or_July_prices_used',
                         'twenty_session_features_and_labels_remain_missing',
                         'sample_unit_evidence_not_global_accuracy_or_PIT_verification']}
     return tables, report

@@ -13,6 +13,7 @@ from .bulk_tasks import TaskStore, task_spec
 from .lake import Lake, json_new, utc_now
 from .locking import exclusive_file_lock
 from .provider import ProviderError
+from .market_period import is_market_plan
 
 
 def month_lock(settings, plan=None):
@@ -25,7 +26,8 @@ class MonthSession(CapacitySession):
         kwargs.setdefault('max_new_calls', 0)
         kwargs['run_call_ceiling'] = min(64,plan['budget'])
         super().__init__(settings, pool, plan, **kwargs)
-        if type(plan['budget']) is not int or not 1 <= plan['budget'] <= (14 if month_campaign(plan)==MONTH_CAMPAIGN else 100):
+        ceiling = 1_000_000 if is_market_plan(plan) else (14 if month_campaign(plan)==MONTH_CAMPAIGN else 100)
+        if type(plan['budget']) is not int or not 1 <= plan['budget'] <= ceiling:
             raise ValueError('六月campaign预算越界')
         if self.max_new_calls and not authorize_new_requests:
             raise ValueError('真实采集需要明确授权及显式执行开关')
@@ -46,7 +48,7 @@ class MonthSession(CapacitySession):
     def _before_request(self, task):
         if not self.authorize_new_requests:
             raise StopCapacity('new_requests_not_authorized')
-        validate_month_scope(task['method'], task['params'], set(self.pool.stock_code))
+        validate_month_scope(task['method'], task['params'], set(self.pool.stock_code),plan=self.plan)
         pending_checks = sum(self._task(i)['status'] != 'COMPLETED' for i in self.plan['validation_tasks'])
         if self.roles[task['task_id']] != 'validation' and self.budget-self.store.used() <= pending_checks:
             raise StopCapacity('budget_reserved_for_independent_checks')
@@ -189,7 +191,7 @@ class MonthSession(CapacitySession):
                 raise ValueError('六月campaign计划已冻结，不能重置预算或变更来源')
             con.execute('INSERT INTO month_plans VALUES (?,?,?) ON CONFLICT DO NOTHING',
                         [self.campaign, self.plan['fingerprint'], json.dumps(self.plan, sort_keys=True)])
-            con.execute("INSERT INTO month_runtime VALUES ('maximum_batch',1000) ON CONFLICT DO NOTHING")
+            con.execute("INSERT INTO month_runtime VALUES ('maximum_batch',?) ON CONFLICT DO NOTHING",[self.plan.get('batch_size',1000)])
             self.store = TaskStore(lake, campaign=self.campaign, budget=self.budget)
             self.store.register(self.plan['tasks'])
             self.store.recover()
@@ -206,7 +208,7 @@ class MonthSession(CapacitySession):
                     control, passed = self._one(identifier)
                     if not passed:
                         raise StopCapacity('independent_validation_failed')
-                    roots = self.plan['price_roots'][task['method']]
+                    roots = self.plan.get('comparison_roots',self.plan['price_roots'])[task['method']]
                     prices = pd.concat([self._resolve(root) for root in roots], ignore_index=True)
                     subset = prices.loc[prices.symbol.isin(task['params']['symbol'])]
                     fields = PLAIN_FIELDS if task['method'] == PRICE_METHODS[0] else ['close']
@@ -221,7 +223,8 @@ class MonthSession(CapacitySession):
                 'cache_batches_reused': [r['record']['batch_id'] for r in self.plan['reuse']],
                 'edges': [list(r) for r in con.execute('SELECT parent,child,ordinal FROM month_edges ORDER BY parent,ordinal').fetchall()],
                 'events': self.events, 'research_ready': False, 'completed_at': utc_now()}
-        path = self.settings.reports / ('june_month_run_' + uuid.uuid4().hex + '.json')
+        prefix='market_month_run_' if is_market_plan(self.plan) else 'june_month_run_'
+        path = self.settings.reports / (prefix + uuid.uuid4().hex + '.json')
         json_new(path, summary)
         return summary | {'report_path': str(path)}
 

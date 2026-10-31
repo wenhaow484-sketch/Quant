@@ -82,6 +82,7 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 - [请求容量实测、推荐批次及新下载预算](docs/bulk_capacity_results.md)
 - [六月全市场执行器、缓存复用与候选发布](docs/bulk_month_executor.md)
 - [2023年6月实际采集、股票池差异与本地验收](docs/june_collection_acceptance.md)
+- [通用月执行器、五月/七月计划与跨月Mart](docs/cross_month_pilot.md)
 - [尚未解决的问题](docs/open_issues.md)
 
 新增接口调查入口 `python scripts/probe_interfaces.py` 默认只展示固定的 13 项计划；`--write` 才可采集或复用审计 Raw，默认 HTTPS，不提供全市场下载。审计使用独立 catalog，不改变现有样本 Core。2026-10-25 实测表明停牌并集能补回样本遗漏，但北交所和全历史完整性未通过；后复权量、昨收与 OHLC 存在口径差异，因子含未来区间信息，仍不能直接投入正式模型训练。临时 HTTP 每轮须另获明确授权，不能沿用本次许可。
@@ -137,3 +138,9 @@ capacity-plan/report仅仅读取已有数据；report加--write才保存新证�
 独立month-plan/derive/run/build/query入口已接入既有缓存、任务恢复、统一节流和Parquet/DuckDB候选发布。详见[实际采集验收和查询命令](docs/june_collection_acceptance.md)。month-run默认dry-run；--write且--max-new-calls 0只复用缓存，不登录。2026-10-30的v2计划从旧14次计划派生，使用独立持久化100次业务总预算；单次运行另以--max-new-calls限制，仍保留每任务最多两次尝试和单会话64次保护。实际HTTP访问始终需要针对当前操作的明确授权及显式开关，不形成未来任务许可。
 
 六月冻结5,028代码、100,160证券日的普通/后复权及两种状态均已完整覆盖，保留research_ready=false；20日窗口缺失不补五月/七月。状态分母外11,300键已经互斥分类，UNKNOWN不升级为历史在市。冻结分母覆盖不等于真实市场全集穷尽；旧Raw、catalog、计划及七股快照保留。
+
+## 通用历史月与跨月研究候选
+
+`scripts/monthly_download.py`支持显式year/month，先取得当月日历和历史T∪S(true)，再冻结分母并复用原月价格执行、断点恢复和独立Core发布。每月独立campaign/可配置持久预算，单次上限另设且默认0；`scripts/cross_month.py`只拼接显式Core版本，以市场日历计算过去5/10/20日与未来5/20日收益，保留特殊证券及缺失原因。
+
+五月、七月发现计划已保存，正常各约23次业务调用是以六月规模外推，完整历史池尚待采集后冻结；各月计划预算100并不授权联网。首版六月Mart保留100,160行，只采用已验收六月Core，缺少上下文的20日列仍NULL，不能训练或升级研究准入。新计划和Mart不改六月旧文件，详见[范围、预算、字段及本地验收](docs/cross_month_pilot.md)。

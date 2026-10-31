@@ -95,6 +95,8 @@ provider的安全opener共用request_control：按warehouse的api_control.duckdb
 
 六月整月扩展见[月执行器](bulk_month_executor.md)及[实际采集验收](june_collection_acceptance.md)：复用容量执行器的单请求恢复路径，v1保留14次冻结版本；v2由父计划哈希、原候选池及差异审查报告派生，独立june_market_202306_v2任务/发布catalog和100次业务总预算，单次运行另限额。跨campaign只登记四批已验收Raw引用；month_edges在子请求前保存拆批关系，构建只选择通过的有效叶子。完整性/金融质量/独立核验及生命周期门通过后，以既有月度内容对象写独立v2六月候选Core，并事务切换该catalog中的june_core视图和发布指针。旧根和旧catalog保留；没有全历史调度、Mart或research_ready升级。
 
+2026-10-31通用扩展见[跨月试点](cross_month_pilot.md)：market_period/cache/month负责年月、显式缓存、发现与分母冻结；发现和原MonthSession价格阶段共用同一TaskStore总预算，单次额度扣除发现阶段实际调用。通用Core继续使用原六张月表和内容寻址Parquet，以market_YYYYMM_vN隔离catalog/根、month_core查询，旧六月计划与june_core接口兼容。cross_month做纯计算，cross_storage验证明确的Core publication/文件哈希和日历，再发布独立Mart/cross_mart；只重建指定研究月，旧输入/输出版本保留。没有全历史自动调度或模型训练。
+
 每次响应使用新批次目录；保存下载时间、来源、接口、经过白名单筛选的业务请求参数、SDK版本、原始字段顺序和类型、行数、原始值哈希以及文件哈希。批次号和获取时间只描述此次观察，不能冒充历史公开可用时间。
 
 普通列优先保持供应商原字段名，作为便于查询的原值投影。**每一行都附加** `__raw_payload` 带类型JSON，作为SDK值回放依据；它不是只在混合类型失败时才生成。`__raw_index`、`__raw_ordinal` 分别保存索引值和行序，元数据保存原列顺序、dtype说明和索引名称。原列不能可靠直写Parquet时，`lossless_json_envelope`布局仅保存这三个 `__raw_` 字段；原列名、dtype和完整值通过manifest与payload回放，不能让查询投影替代原值回放。

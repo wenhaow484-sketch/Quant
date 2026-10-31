@@ -22,6 +22,7 @@ from .provider import ProviderError
 from .research_cache import calendar_from_cache, read_cached_inputs
 from .research_dataset import is_shsz_ashare
 from .request_control import load_request_policy
+from .market_period import month_bounds, is_market_plan
 
 MONTH_CAMPAIGN = 'june_market_202306_v1'
 MONTH_BUDGET = 14
@@ -33,6 +34,9 @@ STATUS_METHODS = ('get_suspended_list', 'get_st_list')
 
 def month_campaign(plan=None):
     campaign = (plan or {}).get('campaign', MONTH_CAMPAIGN)
+    match = re.fullmatch(r'market_(\d{6})_v[1-9][0-9]*',campaign)
+    if match and match[1] == (plan or {}).get('period','').replace('-',''):
+        return campaign
     if not re.fullmatch(r'june_market_202306_v[1-9][0-9]*', campaign):
         raise ValueError('月campaign不在六月隔离命名范围')
     return campaign
@@ -42,12 +46,12 @@ def month_settings(settings, plan=None):
     return replace(settings, catalog=within_root(settings.warehouse, 'state/' + month_campaign(plan) + '.duckdb'))
 
 
-def read_pool_review(settings, reference):
+def read_pool_review(settings, reference, *, period='2023-06'):
     path = within_root(settings.warehouse, reference['path'])
     if sha256(path) != reference['sha256']:
         raise ValueError('历史池差异审查报告哈希不符')
     review = json.loads(path.read_text(encoding='utf-8'))
-    if (review.get('period') != '2023-06' or type(review.get('expected_security_days')) is not int or
+    if (review.get('period') != period or type(review.get('expected_security_days')) is not int or
             review['expected_security_days'] <= 0 or type(review.get('confirmed_omitted_security_days')) is not int or
             review['confirmed_omitted_security_days'] < 0):
         raise ValueError('历史池差异审查范围不符')
@@ -234,6 +238,9 @@ def load_month_plan(settings, path):
     if not path.is_relative_to(settings.reports):
         raise ValueError('六月计划必须位于配置reports目录')
     plan = json.loads(path.read_text(encoding='utf-8'))
+    if is_market_plan(plan):
+        from .market_month import load_market_price_plan
+        return load_market_price_plan(settings,path)
     identity = {k: v for k, v in plan.items() if k != 'fingerprint'}
     campaign = month_campaign(plan)
     legacy = campaign == MONTH_CAMPAIGN
@@ -309,11 +316,12 @@ def supersede_month_plan(settings, prior_path, review_path, *, budget=100):
     return plan
 
 
-def validate_month_scope(method, params, symbols, *, allow_status=False):
+def validate_month_scope(method, params, symbols, *, allow_status=False, plan=None):
     request_key(method, params)
-    if (params.get('start_date'), params.get('end_date')) != ('20230601', '20230630'):
+    start,end=month_bounds(plan['period']) if is_market_plan(plan) else ('20230601','20230630')
+    if (params.get('start_date'), params.get('end_date')) != (start,end):
         raise ProviderError('outside_month_scope')
-    if allow_status and method in STATUS_METHODS and params == {'start_date': '20230601', 'end_date': '20230630'}:
+    if allow_status and method in STATUS_METHODS and params == {'start_date': start, 'end_date': end}:
         return
     requested = params.get('symbol')
     if (method not in PRICE_METHODS or not isinstance(requested, list) or not 1 <= len(requested) <= 1000 or
@@ -329,13 +337,14 @@ class MonthProvider(PandaDataProbeProvider):
     def __init__(self, settings, plan, *, allow_http=False, remaining=14):
         super().__init__(settings, allow_http=allow_http)
         self.symbols = set(plan['cached_price_symbols']) | set(plan['remaining_price_symbols'])
+        self.plan = plan
         self.campaign = month_campaign(plan)
         # 复用安全Provider的单会话64次边界；campaign可跨会话累计到100。
         self.max_calls, self.timeout = max(1, min(64, plan['budget'], remaining)), 45
         self._approved = set()
 
     def approve(self, task):
-        validate_month_scope(task['method'], task['params'], self.symbols)
+        validate_month_scope(task['method'], task['params'], self.symbols,plan=self.plan)
         self._approved.add(request_key(task['method'], task['params']))
 
     def __enter__(self):
@@ -344,5 +353,5 @@ class MonthProvider(PandaDataProbeProvider):
         return self
 
     def fetch(self, method, params):
-        validate_month_scope(method, params, self.symbols)
+        validate_month_scope(method, params, self.symbols,plan=self.plan)
         return super().fetch(method, params)
