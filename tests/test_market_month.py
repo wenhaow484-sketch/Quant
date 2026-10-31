@@ -164,6 +164,41 @@ class MarketMonthTests(unittest.TestCase):
         self.assertEqual(result['stopped_reason'],'confirmed_universe_omission')
         self.assertFalse(any(method.startswith('get_stock_daily') for method,_ in self.provider.calls))
 
+    def legacy_lifecycle_addendum_case(self,verification):
+        from quant_core.market_month import immutable_report,file_reference,read_json_reference
+        from quant_core.lake import sha256
+        proof=immutable_report(self.settings,'synthetic_legacy_addendum',{
+            'kind':'month_lifecycle_addendum_v1','campaign':'older_month','parent_price_plan_hash':'synthetic',
+            'facts_used':[{'stock_code':'000099.SZ','kind':'listed','date':'2024-01-01',
+                'source_url':'https://example.invalid/official','source_verified':verification,'evidence_note':'synthetic verified document'}]})
+        reference=file_reference(self.settings,proof);before=sha256(proof)
+        _,path=self.plan(evidence_refs=[reference]);result=self.execute(path)
+        price,_=load_month_plan(self.settings,result['price_plan_path']);review=read_json_reference(self.settings,price['pool_review'])
+        self.assertEqual(review['categories']['BEFORE_LISTING']['security_days'],20)
+        fact=review['facts_used'][0]
+        self.assertIn(reference['sha256'],fact['evidence_id']);self.assertEqual(fact['evidence_reference'],reference)
+        self.assertEqual(sha256(proof),before)
+        replay=run_market_month(self.settings,path,max_new_calls=0,provider_factory=lambda:self.fail('no repeated requests'))
+        self.assertEqual(replay['new_business_calls'],0)
+
+    def test_verified_legacy_lifecycle_addendum_retains_hash_provenance(self):
+        self.legacy_lifecycle_addendum_case(True)
+
+    def test_legacy_statutory_disclosure_note_is_not_coerced_to_boolean(self):
+        self.legacy_lifecycle_addendum_case('issuer_disclosure_2023-054_on_statutory_information_platform; exchange_pdf_unavailable_via_browser')
+
+    def test_unverified_legacy_fact_cannot_acquire_evidence_identity(self):
+        from quant_core.market_month import immutable_report,file_reference,read_lifecycle_facts
+        for verification in (False,'False','unverified',None):
+            with self.subTest(verification=verification):
+                proof=immutable_report(self.settings,'synthetic_unverified_addendum',{
+                    'kind':'month_lifecycle_addendum_v1','facts_used':[{'stock_code':'000099.SZ','kind':'listed',
+                        'date':'2024-01-01','source_url':'https://example.invalid/official',
+                        'source_verified':verification,'evidence_note':'not verified'}]})
+                with self.assertRaisesRegex(ValueError,'生命周期事实缺少来源证据'):
+                    read_lifecycle_facts(self.settings,file_reference(self.settings,proof))
+                self.assertEqual(self.provider.calls,[])
+
     def test_capacity_failure_splits_and_retains_parent_raw_and_budget(self):
         from quant_core.bulk_capacity import AdaptiveBatchPolicy
         failed=[]

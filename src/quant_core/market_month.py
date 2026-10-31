@@ -48,6 +48,27 @@ def read_json_reference(settings,reference):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
+def read_lifecycle_facts(settings,reference):
+    """复用已核验旧增补的官方事实；补来源身份，不改原事实或原文件。"""
+    value=read_json_reference(settings,reference);facts=[]
+    for index,original in enumerate(value.get('facts_used',[])):
+        fact=dict(original)
+        verification=fact.get('source_verified')
+        # 已发布旧增补使用法定披露来源说明，不是布尔字段；只适配已观察的这一形态。
+        verified_legacy=(verification is True or (isinstance(verification,str) and
+            verification.startswith('issuer_disclosure_') and 'statutory_information_platform' in verification))
+        if (not fact.get('evidence_id') and value.get('kind')=='month_lifecycle_addendum_v1' and
+            verified_legacy and fact.get('kind') in ('listed','delisted') and
+            fact.get('source_url','').startswith('https://') and fact.get('evidence_note') and fact.get('date')):
+            if pd.isna(pd.Timestamp(fact['date'])):raise ValueError('生命周期事实日期不合法')
+            fact['evidence_id']='month_lifecycle_addendum_sha256:'+reference['sha256']+':fact:'+str(index)
+            fact['evidence_reference']=dict(reference)
+        if not fact.get('evidence_id') or not fact.get('source_url'):
+            raise ValueError('生命周期事实缺少来源证据')
+        facts.append(fact)
+    return facts
+
+
 def _seal(value):
     return value|{'fingerprint':fingerprint(value)}
 
@@ -271,7 +292,7 @@ def freeze_market_pool(settings,bootstrap,discovery):
                         identity_alerts=bootstrap['identity_alerts'])
     if set(pool.trade_date)!=set(days) or pool.empty:raise ValueError('历史T∪S分母没有覆盖全部市场交易日')
     facts=[]
-    for ref in bootstrap['lifecycle_evidence']:facts.extend(read_json_reference(settings,ref).get('facts_used',[]))
+    for ref in bootstrap['lifecycle_evidence']:facts.extend(read_lifecycle_facts(settings,ref))
     extra,review=review_status_matrices(pool,states['get_suspended_list'],states['get_st_list'],facts,period=bootstrap['period'])
     if any(v['missing_frozen_keys'] for v in review['matrices'].values()) or pool.membership_overlap.any():
         raise ValueError('市场状态缺候选键或T与停牌冲突')

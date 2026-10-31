@@ -147,6 +147,8 @@ capacity-plan/report仅仅读取已有数据；report加--write才保存新证�
 
 ## 多年度计划与收益标签V2
 
-`scripts/history_download.py`在原月执行器之上提供2021-01—2026-10任务图、全局持久请求额度、暂停恢复、明确Core修订和相关边界/Mart失效处理。已有三个月Core和六月V1 Mart直接复用；本轮只生成[70个月清单](docs/history_month_manifest.md)和代表月份独立授权方案，新增真实请求0，未启动67个月下载。
+`scripts/history_download.py`在原月执行器之上提供2021-01—2026-10任务图、全局持久请求额度、暂停恢复、明确Core修订和相关边界/Mart失效处理。已有三个月Core和六月V1 Mart直接复用；开发阶段生成[70个月清单](docs/history_month_manifest.md)和代表月份独立授权方案，当时新增真实请求0，未启动67个月下载。
 
 `scripts/labels_v2.py`新增独立开盘尝试/持仓事件候选：T+1开盘尝试、T+21计划退出，停牌不移动市场时钟；延迟退出、未知回收、ST和摘牌独立记录，V1的label_20及历史候选行不变。日线报价候选不当作真实成交，实际退出/终值须可信证据，当前六月实例两类真实回报均NULL。公式、字段、运行方式和准入限制见[调度及V2说明](docs/history_scheduler_and_labels_v2.md)。
+
+2021年1/2月、2024年5/6月已完成真实发现，共36次业务请求；四个月两类状态均完整覆盖各自冻结候选键，但均含新旧代码并存的历史身份冲突，已在价格前暂停，未发布新Core。旧生命周期增补的来源身份格式复用缺陷已修复，277项离线测试通过。详见[代表月份发现、阻断与验收](docs/representative_pilots_acceptance.md)；不能据此启动剩余月份批量采集。

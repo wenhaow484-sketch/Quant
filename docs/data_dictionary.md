@@ -313,3 +313,5 @@ V2粒度仍为历史stock_code＋trade_date，旧特征、entry_candidate与labe
 | collection_calls / collection_budget_binding | 全局请求预留身份与月campaign持久绑定；失败、崩溃保守计数，重启不归零，非金融字段 |
 
 本轮既有真实数据没有可信成交/结算输入，actual_exit_return_v2和terminal_valuation_return_v2均NULL。合成现金流测试只验证公式与边界，不将模拟结果写成真实收益。
+
+旧month_lifecycle_addendum_v1中的已核验事实可能没有逐条evidence_id，并使用法定披露来源文字说明作为source_verified。跨月复用时read_lifecycle_facts只适配已观察并测试的旧形态：派生evidence_id绑定原文件SHA256和事实序号，evidence_reference保存原path/sha256；不更改原文件、生命周期日期、source_verified含义或既有ID，不代替凭证真伪核验。False、字符串False、unverified或缺标记不能借该转换取得证据身份。真实复用及拒绝测试见[代表月份验收](representative_pilots_acceptance.md)。
