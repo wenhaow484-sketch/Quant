@@ -182,3 +182,5 @@ Core质量报告使用 `structural_pass`、`structural_findings`、`financial_un
 历史调度层由history_plan/history_runner及collection_budget组成，独立history_*.duckdb只保存任务、明确版本和额度；现有月TaskStore在认证前预检、业务请求前同时保留全局额度。持久绑定阻止月CLI绕过预算，失败不退款。history_bridge复用已验证独立Raw，按缺键扩展完整两月并集，跨年日历及所有跨过的版本边界必须核验。旧Raw/Core结构不迁移。
 
 labels_v2仅在已有Core/V1锚点上生成独立`mart/candidate/labels_v2_YYYYMM`，使用明确selection临时挂载DuckDB的labels_v2.dataset，不替换V1 catalog。报价、保守成交障碍、最终实际回收分层表达；未知和困难行保留。实现、依赖与数据准入见[专题](history_scheduler_and_labels_v2.md)。
+
+identity_alias只处理已有官方公告及逐月独立量价/状态证据的300114.SZ/302132.SZ生效前单例。显式resolution同时绑定旧价格计划、原池、官方PDF、四份独立价格Raw和原状态Raw；读取时重新校验，不以pass标志代替证据。market_month写新派生池/差异审查/价格计划，history_runner.resume在同一暂停月任务中绑定该证据，复用旧campaign和预算。未冻结价格计划才允许首次绑定，已发布版本须另走显式修订。旧计划、Raw和快照不改；没有证据的月份或其他身份问题继续阻断，见[恢复验收](identity_alias_recovery.md)。

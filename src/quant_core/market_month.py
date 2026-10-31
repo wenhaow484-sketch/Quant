@@ -312,12 +312,16 @@ def freeze_market_pool(settings,bootstrap,discovery):
     return pool,source,file_reference(settings,review_path),state_refs
 
 
-def make_market_price_plan(settings,bootstrap,discovery,bootstrap_path):
+def make_market_price_plan(settings,bootstrap,discovery,bootstrap_path,*,identity_resolution=None):
     pool,source,review_ref,state_refs=freeze_market_pool(settings,bootstrap,discovery)
+    identity_prices=[]
+    if identity_resolution:
+        from .identity_alias import derive_market_pool
+        pool,source,review_ref,identity_prices=derive_market_pool(settings,bootstrap,pool,source,review_ref,state_refs,identity_resolution)
     policy=AdaptiveBatchPolicy(**bootstrap['batch_policy']);days=pd.to_datetime(discovery['calendar'])
     start,end=month_bounds(bootstrap['period']);reuse=[];tasks=[];roles={}
     cached_by_method={method:set() for method in PRICE_METHODS}
-    for ref in state_refs+bootstrap['caches'].get('prices',[]):
+    for ref in state_refs+bootstrap['caches'].get('prices',[])+identity_prices:
         method=ref['method'];task=capacity_task(method,ref['params'],source)
         frame,_=read_reference(settings,ref)
         if method in PRICE_METHODS:
@@ -376,6 +380,15 @@ def load_market_price_plan(settings,path):
     with duckdb.connect() as con:pool=con.execute('SELECT * FROM read_parquet(?,hive_partitioning=false)',[str(pool_path)]).fetchdf()
     if len(pool)!=plan['expected_security_days'] or pool.stock_code.nunique()!=plan['historical_stock_count']:
         raise ValueError('冻结历史分母不符')
+    if source.get('identity_resolution'):
+        from .identity_alias import read_resolution,canonical_pool
+        resolution=read_resolution(settings,source['identity_resolution'])
+        if resolution['period']!=plan['period'] or resolution['original_source']!=source.get('original_source'):
+            raise ValueError('派生身份池来源不符')
+        original=resolution['original_source']
+        with duckdb.connect() as con:before=con.execute('SELECT * FROM read_parquet(?,hive_partitioning=false)',[str(within_root(settings.warehouse,original['pool_path']))]).fetchdf()
+        try:pd.testing.assert_frame_equal(pool,canonical_pool(before,resolution,source['identity_resolution']),check_dtype=False,check_exact=True)
+        except AssertionError:raise ValueError('派生身份池内容不符') from None
     review=read_pool_review(settings,plan['pool_review'],period=plan['period'])
     if review['source']!=source:raise ValueError('差异审查属于其他历史池')
     for task in plan['tasks']:
@@ -385,7 +398,7 @@ def load_market_price_plan(settings,path):
     return plan,pool
 
 
-def run_market_month(settings,path,*,max_new_calls=0,authorize_new_requests=False,allow_http=False,provider_factory=None,on_progress=None,lifecycle_evidence=None,pool_validator=None,on_discovery=None):
+def run_market_month(settings,path,*,max_new_calls=0,authorize_new_requests=False,allow_http=False,provider_factory=None,on_progress=None,lifecycle_evidence=None,pool_validator=None,on_discovery=None,identity_resolution=None):
     plan=load_market_plan(settings,path)
     discovery=DiscoverySession(settings,plan,max_new_calls=max_new_calls,authorize_new_requests=authorize_new_requests,
         allow_http=allow_http,provider_factory=provider_factory,on_progress=on_progress).run()
@@ -393,7 +406,7 @@ def run_market_month(settings,path,*,max_new_calls=0,authorize_new_requests=Fals
     result={'campaign':plan['campaign'],'discovery':discovery,'new_business_calls':discovery['new_business_calls'],
             'execution_authorized':False,'research_ready':False}
     if discovery['discovery_complete']:
-        prices,pool=make_market_price_plan(settings,plan,discovery,path)
+        prices,pool=make_market_price_plan(settings,plan,discovery,path,identity_resolution=identity_resolution)
         price_path=immutable_report(settings,'market_month_prices',prices)
         result['price_plan_path']=str(price_path)
         if pool_validator is not None:pool_validator(prices,pool)

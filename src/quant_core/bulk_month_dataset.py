@@ -187,6 +187,12 @@ def build_month_candidate(settings, plan, pool):
     core_post = post.rename(columns={'close': 'close_post', 'evidence_id': 'raw_batch_id'}).copy()
     core_post['price_adjustment'] = 'pandadata_post'
     core_post['identity_warning'] = pd.MultiIndex.from_frame(core_post[KEY]).map(identity).to_numpy()
+    if 'security_id' in pool:
+        if pool.duplicated(['security_id','trade_date']).any():raise ValueError('稳定证券身份重复')
+        identities=pool.set_index(KEY)
+        for table in (core_plain,core_post,state):
+            for column in ('security_id','identity_source_symbols','identity_resolution_id'):
+                table[column]=pd.MultiIndex.from_frame(table[KEY]).map(identities[column]).to_numpy()
     # 新状态不能扩大分母；历史身份及原T/S证据随冻结universe保留。
     source_status = ('is_suspended','is_st','suspension_evidence_id','suspension_observed_at',
                      'st_evidence_id','st_observed_at')

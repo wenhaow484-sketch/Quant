@@ -315,3 +315,15 @@ V2粒度仍为历史stock_code＋trade_date，旧特征、entry_candidate与labe
 本轮既有真实数据没有可信成交/结算输入，actual_exit_return_v2和terminal_valuation_return_v2均NULL。合成现金流测试只验证公式与边界，不将模拟结果写成真实收益。
 
 旧month_lifecycle_addendum_v1中的已核验事实可能没有逐条evidence_id，并使用法定披露来源文字说明作为source_verified。跨月复用时read_lifecycle_facts只适配已观察并测试的旧形态：派生evidence_id绑定原文件SHA256和事实序号，evidence_reference保存原path/sha256；不更改原文件、生命周期日期、source_verified含义或既有ID，不代替凭证真伪核验。False、字符串False、unverified或缺标记不能借该转换取得证据身份。真实复用及拒绝测试见[代表月份验收](representative_pilots_acceptance.md)。
+
+## 单例身份派生字段
+
+仅带已核验identity_resolution来源的新universe、daily_prices、adjusted_close、status_daily增加下列可选列；旧快照不迁移。主键仍为(stock_code,trade_date)，同时检查(security_id,trade_date)唯一。原始symbol及两个代码的响应保持在Raw，不能把派生合并解释为删除原始记录。
+
+| 字段 | 类型与来源 | 含义及边界 |
+| --- | --- | --- |
+| security_id | STRING；原stock_code或单例官方身份 | 300114.SZ/302132.SZ的已验证生效前身份为SZSE:300114；其他证券仍用stock_code，不声称完成跨代码身份核验 |
+| identity_source_symbols | STRING；原始代码集合以竖线连接 | 单例为300114.SZ和302132.SZ，其他为原stock_code；供审计，不能作特征 |
+| identity_resolution_id | STRING/NULL；不可变证据文件SHA256 | 只在已验证身份行非空；绑定原始池、官方PDF、当月四份独立价格和两类状态证据，非未来收益或当时可得因子 |
+
+stock_code保留当月有效的300114.SZ，不用2025年生效后的代码回写2021/2024年的业务标识。精确量价/状态相等及官方身份缺一不可；跨生效月与其他证券继续报错。实际验证范围和预算见[恢复验收](identity_alias_recovery.md)。

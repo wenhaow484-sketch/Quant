@@ -4,6 +4,8 @@
 
 后续基线f7357da的[代表月份真实试点](representative_pilots_acceptance.md)已用36次业务请求完成四个月发现，均因历史代码身份冲突暂停；尚无新Core或实际报价V2验收。本文冻结计划和离线开发记录保留，当前运行结论以试点报告及任务台账为准。
 
+上述暂停现已通过[单例身份修复和四个月恢复验收](identity_alias_recovery.md)解决，新增四个月Core及两组后复权桥接；本轮没有重建或验收新月份V2。本文70个月计划及原V2离线结果仍为对应时点记录，不自动授权剩余月份。
+
 ## 历史任务与预算
 
 全范围2021-01—2026-10共70个月，67个月尚待发现和采集。冻结清单见[逐月表](history_month_manifest.md)，本地正式计划为`history_202101_202610_v2`，对应`reports/history_plan_757de311feb745c83e545ffa20837daa06bd88ff4851d3bc307f0c47b58ca069.json`。209个任务＝70个月Core＋69个相邻月核验＋70个V1 Mart；三个Core和六月V1 Mart共4项REUSED，其余205项PENDING。

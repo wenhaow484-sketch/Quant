@@ -65,3 +65,9 @@ V2新增列和独立selection，不覆盖V1 label_20。按市场日历T+1尝试�
 未来停牌/复牌、ST、目标退出日障碍、已知摘牌、延迟退出和未知终值独立保存，均不进入特征或T日历史入场资格。完整证据范围内未见事件才为False；生命周期负证据不足时摘牌目标保持NULL。退出观察遇未知日不得跳过来宣称最早可卖。实际退出/终值回报须独立核验的成交和现金流，费用及送转权益通过总投入/净回收对账；不默认所有退市−100%。
 
 V2保留T日15:01的特征时间假设，另列T+1申报窗口/截止；报价标签因使用日线证据保守在退出日收盘后成熟，实际回收按known_at。原V1时点列不改。逐列字段和[专题](history_scheduler_and_labels_v2.md)说明政策、证据范围及NULL原因，所有数据继续research_ready=false。
+
+## 已核验的单例历史代码别名
+
+300114.SZ→302132.SZ自2025-02-17开市生效。仅对有当月完整独立价格与状态证据、且全月早于生效日的原始冻结池，允许生成新的派生版本：保留当时有效代码300114.SZ，将经证实相同证券的未来别名302132.SZ行吸收到同一身份。普通全部已用量价字段、后复权close和两类状态须逐日完全一致；比例变化、缺键、其他身份警报或证据不匹配仍阻断。不得按相似价格自动推断其他证券关系。
+
+派生universe、daily_prices、adjusted_close、status_daily增加可选的security_id、identity_source_symbols、identity_resolution_id。此单例稳定身份为SZSE:300114，其余证券暂以原stock_code作为身份标识，不表示完成全市场主数据核验。identity_source_symbols保存原代码集合，identity_resolution_id绑定不可变证据SHA；原始T/S/ST、两个代码的价格Raw及旧池全部保留。主业务键仍为(stock_code,trade_date)，派生版本另查(security_id,trade_date)不得重复。规则不迁移旧Core，不跨生效月拼接，不改V1/V2标签；详见[单例恢复验收](identity_alias_recovery.md)。

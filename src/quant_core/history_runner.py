@@ -128,6 +128,7 @@ def execute_month(settings,store,job,guard,*,authorize,allow_http,provider_facto
     with guard.activate([bootstrap['campaign']]):
         result=run_market_month(settings,path,max_new_calls=min(64,guard.limit-guard.spent),authorize_new_requests=authorize,
             allow_http=allow_http,provider_factory=provider_factory,pool_validator=lambda p,f:validate_pool(settings,p,f),
+            identity_resolution=payload.get('identity_resolution'),
             on_discovery=lambda d:store.bind_calendar(period[:4],d['calendar_reference']) if d.get('calendar_reference') else None)
     reference=result['discovery'].get('calendar_reference')
     if reference:store.bind_calendar(period[:4],reference)
@@ -213,13 +214,28 @@ def run_history(settings,plan,*,selected_jobs=None,max_new_calls=0,authorize_new
                 'new_business_calls':guard.spent,'completed_this_run':done,'stopped_reason':stopped,'jobs':store.jobs(),'research_ready':False}
 
 
-def resume_history(settings,plan,job_id,*,retry_task=None):
+def resume_history(settings,plan,job_id,*,retry_task=None,identity_resolution=None):
     """人工确认后的有限恢复；保留全部已用额度、attempt次数与质量失败Raw。"""
     from .bulk_month import month_settings
     from .bulk_tasks import TaskStore,MAX_TASK_ATTEMPTS
     from .lake import Lake
     with open_history(settings,plan) as store:
         job=next(j for j in plan['tasks'] if j['job_id']==job_id)
+        if identity_resolution:
+            from .identity_alias import read_resolution
+            resolution=read_resolution(settings,identity_resolution);current=store.jobs()[job_id]
+            if (job['kind']!='month' or resolution['period']!=job['period'] or
+                read_json_reference(settings,resolution['original_price_plan'])['bootstrap']!=current['payload'].get('bootstrap')):
+                raise ValueError('身份修复与月任务或原始发现计划不符')
+            saved=current['payload'].get('identity_resolution')
+            if saved and saved!=identity_resolution:raise ValueError('身份修复已绑定，不得覆盖证据或重置任务')
+            if job['period'] in store.selections():raise ValueError('已发布月份需显式新版本，不在本次恢复范围')
+            parent=read_json_reference(settings,resolution['original_price_plan'])
+            with Lake(month_settings(settings,parent)) as lake:
+                exists=lake.con.execute("SELECT count(*) FROM information_schema.tables WHERE table_name='month_plans'").fetchone()[0]
+                if not saved and exists and lake.con.execute('SELECT count(*) FROM month_plans').fetchone()[0]:
+                    raise ValueError('价格计划已绑定，不能原地替换')
+            store.set_job(job_id,current['state'],current['payload']|{'identity_resolution':identity_resolution})
         if retry_task:
             if job['kind']!='month':raise ValueError('请求重试只允许明确月任务')
             parent=read_json_reference(settings,store.jobs()[job_id]['payload']['bootstrap'])

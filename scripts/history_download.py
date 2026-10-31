@@ -20,7 +20,7 @@ def main():
     run=sub.add_parser('run');run.add_argument('--job',action='append',default=[]);run.add_argument('--pilot');run.add_argument('--all-range-authorized',action='store_true')
     run.add_argument('--max-new-calls',type=int,default=0);run.add_argument('--authorize-new-requests',action='store_true');run.add_argument('--allow-http-this-run',action='store_true');run.add_argument('--write',action='store_true')
     sub.add_parser('status')
-    resume=sub.add_parser('resume');resume.add_argument('--job',required=True);resume.add_argument('--retry-task');resume.add_argument('--write',action='store_true')
+    resume=sub.add_parser('resume');resume.add_argument('--job',required=True);resume.add_argument('--retry-task');resume.add_argument('--identity-resolution');resume.add_argument('--write',action='store_true')
     adopt=sub.add_parser('adopt');adopt.add_argument('--period',required=True);adopt.add_argument('--price-plan',required=True);adopt.add_argument('--publication-id',required=True);adopt.add_argument('--reason',required=True);adopt.add_argument('--write',action='store_true')
     for command in (run,resume,adopt,sub.choices['status']):command.add_argument('--plan',required=True)
     args=parser.parse_args();settings=load_settings(args.config)
@@ -49,7 +49,8 @@ def main():
                     used=con.execute('SELECT count(*) FROM collection_calls WHERE history_id=?',[value['history_id']]).fetchone()[0]
                 result={'global_used':used,'global_budget':value['global_budget'],'jobs':rows}
         elif not args.write:result={'dry_run':True,'command':args.command,'new_business_calls':0}
-        elif args.command=='resume':result=resume_history(settings,value,args.job,retry_task=args.retry_task)
+        elif args.command=='resume':result=resume_history(settings,value,args.job,retry_task=args.retry_task,
+            identity_resolution=file_reference(settings,Path(args.identity_resolution)) if args.identity_resolution else None)
         else:
             with open_history(settings,value) as store:
                 parent,pool=load_month_plan(settings,args.price_plan);validate_pool(settings,parent,pool)
