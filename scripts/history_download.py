@@ -19,6 +19,7 @@ def main():
     plan.add_argument('--global-budget',type=int,default=7000);plan.add_argument('--month-budget',type=int,default=100);plan.add_argument('--version',type=int,default=1);plan.add_argument('--write',action='store_true')
     run=sub.add_parser('run');run.add_argument('--job',action='append',default=[]);run.add_argument('--pilot');run.add_argument('--all-range-authorized',action='store_true')
     run.add_argument('--max-new-calls',type=int,default=0);run.add_argument('--authorize-new-requests',action='store_true');run.add_argument('--allow-http-this-run',action='store_true');run.add_argument('--write',action='store_true')
+    run.add_argument('--post-open',action='store_true',help='仅尚未冻结发现计划的新月，持久绑定后复权open+close字段；不迁移已发布月')
     sub.add_parser('status')
     resume=sub.add_parser('resume');resume.add_argument('--job',required=True);resume.add_argument('--retry-task');resume.add_argument('--identity-resolution');resume.add_argument('--write',action='store_true')
     adopt=sub.add_parser('adopt');adopt.add_argument('--period',required=True);adopt.add_argument('--price-plan',required=True);adopt.add_argument('--publication-id',required=True);adopt.add_argument('--reason',required=True);adopt.add_argument('--write',action='store_true')
@@ -38,7 +39,7 @@ def main():
             if args.max_new_calls and not jobs and not args.all_range_authorized:raise ValueError('真实运行须明确--pilot/--job或单独授权全范围')
             result={'dry_run':True,'selected_jobs':jobs,'new_business_calls':0}
             if args.write:result=run_history(settings,value,selected_jobs=jobs,max_new_calls=args.max_new_calls,
-                authorize_new_requests=args.authorize_new_requests,allow_http=args.allow_http_this_run)
+                authorize_new_requests=args.authorize_new_requests,allow_http=args.allow_http_this_run,post_open=args.post_open)
         elif args.command=='status':
             import duckdb
             path=history_catalog(settings,value)

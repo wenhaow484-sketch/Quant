@@ -16,6 +16,11 @@ external_reserve_bytes = 100000000
 response_cap_bytes = 67108864
 cooldown_seconds = 60
 
+[research_returns]
+# 一个参数化价格收益引擎；每次实验只选择其中一个主目标，不表示实际成交收益。
+horizons = [5, 10, 20]
+default_horizon = 20
+
 [bulk_download]
 # 规划及自适应建议；1000为本轮容量试验范围，不是供应商上限或全市场执行授权。
 initial_size = 1000

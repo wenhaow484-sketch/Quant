@@ -327,3 +327,32 @@ V2粒度仍为历史stock_code＋trade_date，旧特征、entry_candidate与labe
 | identity_resolution_id | STRING/NULL；不可变证据文件SHA256 | 只在已验证身份行非空；绑定原始池、官方PDF、当月四份独立价格和两类状态证据，非未来收益或当时可得因子 |
 
 stock_code保留当月有效的300114.SZ，不用2025年生效后的代码回写2021/2024年的业务标识。精确量价/状态相等及官方身份缺一不可；跨生效月与其他证券继续报错。实际验证范围和预算见[恢复验收](identity_alias_recovery.md)。
+
+## 后复权open增量Core与统一收益Mart
+
+旧Core、V1、V2不迁移。`core/candidate/post_open_YYYYMM`仅保存增量字段表post_open，selection显式引用base_core。临时DuckDB视图`post_open_core.adjusted_prices`将其与该基础版本的close_post一对一连接；普通open、量额、涨跌停价格仍来自基础daily_prices，不从后复权行情替换。
+
+| 字段 | 来源/类型 | 语义与边界 |
+| --- | --- | --- |
+| stock_code,trade_date | 基础universe | 完整保留该快照候选键，不按字段或标签完整性删行 |
+| open_post | get_stock_daily_post.open，DOUBLE/NULL | Raw原值，不推算；须有限正数、同键close版本相符、日内复权区间核验通过且身份未隔离 |
+| open_post_verified | BOOLEAN | 上述有界价格检查通过；不代表PIT、市场全集、实际成交或research_ready |
+| open_post_status | STRING | verified_same_bar_and_close_vintage、missing_open_raw、historical_identity_conflict或post_open_conflict |
+| open_post_raw_batch_id | STRING/NULL | 明确原始批次；同值重叠选稳定批次并在quality保留所有输入，不自动选最新修订 |
+| close_post | 显式基础Core连接 | 旧后复权close原版本，补字段的新close只用于版本对照，冲突阻断发布 |
+
+`mart/candidate/open_returns_YYYYMM`与旧Mart分开，每行仍为(stock_code,trade_date)，下面h为配置周期，不存在各周期独立模块。
+
+| 字段 | 含义 |
+| --- | --- |
+| mom_5,mom_10,mom_20 / features_valid | 明确V1特征版本中的原动量及有效性；只选三列为模型特征 |
+| entry_candidate / historical_entry_candidate / entry_status | T日历史T证据、ST/停牌/身份状态，不连接未来标签资格 |
+| label_open_post_entry_date | T+1市场交易日 |
+| label_open_post_h | open_post(T+h+1)/open_post(T+1)-1，DOUBLE/NULL |
+| label_open_post_valid_h / label_open_post_status_h | 该周期有效性及一个主原因；完整日历、成员、身份/状态和跨月证据分别核验 |
+| label_open_post_exit_date_h / label_open_post_available_at_h | T+h+1和保守的该日15:01成熟时点；不以个股下一根价格替代 |
+| label_open_post_time_verified / executable_label_verified | 本轮均false；历史到达时间与真实可成交性不冒充已验证 |
+| feature_version_id / return_source_bundle_id | 特征manifest SHA和Core增量版本、日历、horizons、政策的来源束 |
+| is_st,is_suspended,identity_warning | T日审计/过滤列；不是新实验必要模型特征 |
+
+主缺失原因包括calendar_right_boundary、missing_selected_month_context、delisted_by_planned_exit、historical_identity_conflict、entry_suspended、planned_exit_suspended、unknown_window_status、historical_membership_gap、missing_or_invalid_open_post、unverified_open_post、unverified_open_post_bridge。每周期quality同时保存缺失率和研究日ST/停牌、未来停牌、已证实退出前摘牌的分组分母与有效数量；这些未来分组不进入特征。真实字段/精度与样本验收见[专题](post_open_returns.md)。

@@ -1,4 +1,4 @@
-"""开盘尝试/持仓事件标签候选；日线报价不等于集合竞价成交或最终回收。"""
+"""历史V2复现兼容层，冻结口径；新收益预测使用open_returns，不扩展延迟/终值目标。"""
 import numpy as np
 import pandas as pd
 

@@ -74,7 +74,7 @@ def catalog_references(settings,catalogs):
     return list(result.values())
 
 
-def choose_month_caches(settings,period,*,legacy_run=None,catalogs=()):
+def choose_month_caches(settings,period,*,legacy_run=None,catalogs=(),post_open=False):
     references=legacy_references(settings,legacy_run)+catalog_references(settings,catalogs)
     year=period[:4];start,end=month_bounds(period)
     calendars=[];trade=[];prices=[];states={};covered=set()
@@ -91,7 +91,7 @@ def choose_month_caches(settings,period,*,legacy_run=None,catalogs=()):
         if (method in ('get_stock_daily','get_stock_daily_post') and ref.get('kind','lake')=='lake' and
                 params.get('start_date')==start and params.get('end_date')==end and params.get('symbol') and
                 params.get('st') is True and params.get('indicator')=='' and
-                params.get('fields')==([] if method=='get_stock_daily' else ['symbol','date','close'])):
+                params.get('fields')==([] if method=='get_stock_daily' else (['symbol','date','open','close'] if post_open else ['symbol','date','close']))):
             prices.append(ref)
         if (method in ('get_suspended_list','get_st_list') and ref.get('kind','lake')=='lake' and
                 params=={'start_date':start,'end_date':end}):states.setdefault(method,ref)

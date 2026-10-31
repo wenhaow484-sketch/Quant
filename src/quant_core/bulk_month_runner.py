@@ -224,9 +224,9 @@ class MonthSession(CapacitySession):
                     roots = self.plan.get('comparison_roots',self.plan['price_roots'])[task['method']]
                     prices = pd.concat([self._resolve(root) for root in roots], ignore_index=True)
                     subset = prices.loc[prices.symbol.isin(task['params']['symbol'])]
-                    fields = PLAIN_FIELDS if task['method'] == PRICE_METHODS[0] else ['close']
+                    fields = PLAIN_FIELDS if task['method'] == PRICE_METHODS[0] else (['open','close'] if 'open' in task['params']['fields'] else ['close'])
                     result = compare_frames(subset, [control], fields)
-                    self._check('independent:' + task['method'], result)
+                    self._check('independent:' + task['method'] + (':'+identifier if self.plan.get('post_fields') else ''), result)
                     if not result['pass']:
                         raise StopCapacity('independent_values_differ')
             except (StopCapacity, ProviderError) as exc:

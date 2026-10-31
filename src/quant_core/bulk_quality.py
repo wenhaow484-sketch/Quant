@@ -12,7 +12,9 @@ def validate_response(method, params, expected, frame):
     keys = ['symbol','date']
     required = set(keys)
     if method=='get_stock_daily': required.update(['open','high','low','close','volume','amount','pre_close','trade_status','limit_up','limit_down'])
-    if method=='get_stock_daily_post': required.add('close')
+    if method=='get_stock_daily_post':
+        required.add('close')
+        if 'open' in (params.get('fields') or []):required.add('open')
     if method=='get_suspended_list': required.add('is_suspended')
     if method=='get_st_list': required.add('is_st')
     missing = required-set(frame)
@@ -38,6 +40,7 @@ def validate_response(method, params, expected, frame):
     distinct=clean.drop_duplicates()
     issue('conflicting_business_keys',distinct.duplicated(keys,keep=False).sum())
     numeric_fields=['open','high','low','close','volume','amount','pre_close'] if method=='get_stock_daily' else (['close'] if method=='get_stock_daily_post' else [])
+    if method=='get_stock_daily_post' and 'open' in required:numeric_fields+=['open']
     for col in numeric_fields:
         values=pd.to_numeric(clean[col],errors='coerce').to_numpy(dtype=float,na_value=np.nan)
         issue('nonfinite:'+col,(~np.isfinite(values)).sum())

@@ -37,8 +37,14 @@ def calendar_keys(symbols, dates, *, delistings=None):
             if s not in delistings or pd.Timestamp(d) < pd.Timestamp(delistings[s])]
 
 
-def monthly_quote_tasks(universe, dates, *, batch_size, start, end, method='get_stock_daily', batch_policy=None, expected_context=None):
+POST_OPEN_FIELDS=['symbol','date','open','close']
+# open+close组合已独立拆分验证1000只月批；仍受2万证券日包络限制。
+POST_OPEN_VERIFIED_BATCH=1000
+
+
+def monthly_quote_tasks(universe, dates, *, batch_size, start, end, method='get_stock_daily', batch_policy=None, expected_context=None,post_open=False):
     """仅从历史逐日并集生成范围；此函数生成计划不代表获准执行。"""
+    if post_open and method=='get_stock_daily_post':batch_size=min(batch_size,POST_OPEN_VERIFIED_BATCH)
     if type(batch_size) is not int or batch_size < 1:
         raise ValueError('批量大小必须先验证')
     if method not in ('get_stock_daily', 'get_stock_daily_post') or pd.Timestamp(start) > pd.Timestamp(end):
@@ -67,7 +73,7 @@ def monthly_quote_tasks(universe, dates, *, batch_size, start, end, method='get_
             keys = [] if expected_context is not None else [[r.stock_code, r.trade_date.strftime('%Y%m%d')] for r in
                     part.loc[part.stock_code.isin(symbols)].itertuples()]
             params = {'symbol': symbols, 'start_date': left.strftime('%Y%m%d'), 'end_date': right.strftime('%Y%m%d'),
-                      'fields': [] if method == 'get_stock_daily' else ['symbol', 'date', 'close'], 'indicator': '', 'st': True}
+                      'fields': [] if method == 'get_stock_daily' else (list(POST_OPEN_FIELDS) if post_open else ['symbol', 'date', 'close']), 'indicator': '', 'st': True}
             tasks.append(task_spec(method, params, expected_keys=keys, expected_context=expected_context))
     return tasks
 

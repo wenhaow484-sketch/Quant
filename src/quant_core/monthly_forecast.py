@@ -1,6 +1,7 @@
 """六月实测形状外推；发现请求与未发现股票池的假设分开标记。"""
 import json
 import math
+from .bulk_tasks import POST_OPEN_VERIFIED_BATCH
 
 from .config import within_root
 from .lake import sha256
@@ -37,8 +38,11 @@ def forecast_month(plan,measurements,*,stock_estimate=None):
     for ref in plan['caches'].get('prices',[]):cache_symbols[ref['method']].update(ref['params']['symbol'])
     normal_discovery=sum(t['task_id'] not in discovery_cache_map(plan)
                          for t in plan['discovery_tasks'])
-    call_counts={method:math.ceil(max(0,stocks-len(codes))/size) for method,codes in cache_symbols.items()}
-    validation=2
+    sizes={method:(min(size,POST_OPEN_VERIFIED_BATCH) if method=='get_stock_daily_post' and plan.get('post_fields') else size) for method in cache_symbols}
+    call_counts={method:math.ceil(max(0,stocks-len(codes))/sizes[method]) for method,codes in cache_symbols.items()}
+    def controls(count,post_calls):
+        return 1+math.ceil(min(count,max(1,post_calls)*10+40)/POST_OPEN_VERIFIED_BATCH) if plan.get('post_fields') else 2
+    validation=controls(stocks,call_counts['get_stock_daily_post'])
     normal=normal_discovery+sum(call_counts.values())+validation
     if normal>plan['budget']:raise ValueError('规划预算不足以覆盖假设分母正常采集')
     full_keys=round(stocks*sessions*measurements['security_days']/(measurements['stocks']*measurements['sessions']))
@@ -47,8 +51,9 @@ def forecast_month(plan,measurements,*,stock_estimate=None):
         profile=measurements['profiles'][method]
         checks=min(stocks,max(1,call_counts[method])*10+40)*sessions
         keys=max(0,full_keys-len(codes)*sessions)+checks
-        price_http+=round(keys*profile['response_body_bytes']/profile['measured_http_rows'])
-        raw+=round(keys*profile['raw_parquet_bytes']/profile['rows'])
+        extension_factor=1.5 if method=='get_stock_daily_post' and plan.get('post_fields') else 1.
+        price_http+=round(keys*profile['response_body_bytes']/profile['measured_http_rows']*extension_factor)
+        raw+=round(keys*profile['raw_parquet_bytes']/profile['rows']*extension_factor)
     state_http=state_raw=0
     for method in ('get_suspended_list','get_st_list'):
         if any(r['method']==method for r in plan['caches'].get('states',[])):continue
@@ -63,9 +68,9 @@ def forecast_month(plan,measurements,*,stock_estimate=None):
     core=round(full_keys*measurements['core_parquet_bytes']/measurements['security_days'])
     request_estimate=normal*13000
     return {'status':'PRE_DISCOVERY_ESTIMATE','period':plan['period'],'market_sessions_verified':sessions,
-        'batch_size':size,'stock_pool_status':'NOT_DISCOVERED','stock_union_assumption':stocks,
+        'batch_size':size,'batch_size_by_method':sizes,'stock_pool_status':'NOT_DISCOVERED','stock_union_assumption':stocks,
         'security_days_estimate':full_keys,'cached_price_code_counts':{k:len(v) for k,v in cache_symbols.items()},
-        'new_discovery_calls_exact':normal_discovery,'body_calls_estimate':call_counts,'independent_checks':2,
+        'new_discovery_calls_exact':normal_discovery,'body_calls_estimate':call_counts,'independent_checks':validation,
         'normal_new_business_calls_estimate':normal,'campaign_budget':plan['budget'],
         'failure_split_and_retry_reserve_estimate':plan['budget']-normal,
         'http_body_bytes_estimate':price_http+state_http+trade_http+request_estimate,
@@ -78,6 +83,7 @@ def forecast_month(plan,measurements,*,stock_estimate=None):
             'trade_raw':'assumption_12_bytes_per_key','request_body':'assumption_13000_bytes_per_call',
             'pool':'June_count_projection_not_actual_May_or_July_pool',
             'cache_credit':'conditional_on_raw_matching_new_month_pool_no_false_membership_inference'},
-        'stock_count_sensitivity':{str(n):normal_discovery+2+sum(math.ceil(max(0,n-len(v))/size) for v in cache_symbols.values())
+        'open_field_traffic_multiplier_assumption':1.5 if plan.get('post_fields') else 1.,
+        'stock_count_sensitivity':{str(n):normal_discovery+controls(n,math.ceil(max(0,n-len(cache_symbols['get_stock_daily_post']))/sizes['get_stock_daily_post']))+sum(math.ceil(max(0,n-len(v))/sizes[k]) for k,v in cache_symbols.items())
                                    for n in (4800,5028,5400)},
         'supplier_billing_verified':False,'execution_authorized':False}

@@ -14,7 +14,7 @@ from .bulk_month import (fingerprint,month_settings,month_campaign,read_referenc
                          read_pool_review,validate_month_scope)
 from .bulk_month_runner import MonthSession,month_lock
 from .bulk_quality import validate_response
-from .bulk_tasks import TaskStore,monthly_quote_tasks,task_spec
+from .bulk_tasks import TaskStore,monthly_quote_tasks,task_spec,POST_OPEN_FIELDS,POST_OPEN_VERIFIED_BATCH
 from .bulk_universe_review import review_status_matrices
 from .config import within_root
 from .interface_probe import PandaDataProbeProvider
@@ -74,7 +74,7 @@ def _seal(value):
 
 
 def make_market_plan(settings,year,month,*,caches,budget=100,version=1,unit_contract,
-                     evidence_refs=(),measurement=None,batch_policy=None):
+                     evidence_refs=(),measurement=None,batch_policy=None,post_open=False):
     period=month_period(year,month)
     if type(budget) is not int or not 1<=budget<=1_000_000 or type(version) is not int or version<1:
         raise ValueError('非法campaign版本/业务总预算')
@@ -87,6 +87,8 @@ def make_market_plan(settings,year,month,*,caches,budget=100,version=1,unit_cont
         'caches':caches,'lifecycle_evidence':list(evidence_refs),'unit_contract':unit_contract,
         'identity_alerts':IDENTITY_ALERTS,'known_delistings':DELISTINGS,
         'measurement':measurement,'execution_authorized':False,'research_ready':False}
+    if type(post_open) is not bool:raise ValueError('post_open须为明确布尔配置')
+    if post_open:plan['post_fields']=list(POST_OPEN_FIELDS)
     reference=caches.get('calendar')
     if reference:
         days=market_days(calendar_days(settings,reference,period),period)
@@ -152,6 +154,7 @@ def load_market_plan(settings,path):
             plan.get('execution_authorized') is not False or plan.get('research_ready') is not False):
         raise ValueError('通用月发现计划身份不符')
     month_campaign(plan);month_period(plan['period']);AdaptiveBatchPolicy(**plan['batch_policy'])
+    if 'post_fields' in plan and plan['post_fields']!=POST_OPEN_FIELDS:raise ValueError('未声明的后复权字段契约')
     if type(plan['budget']) is not int or not 1<=plan['budget']<=1_000_000:raise ValueError('非法总预算')
     for reference in plan['lifecycle_evidence']:read_json_reference(settings,reference)
     for name in ('trade','prices','states'):
@@ -324,6 +327,7 @@ def make_market_price_plan(settings,bootstrap,discovery,bootstrap_path,*,identit
     for ref in state_refs+bootstrap['caches'].get('prices',[])+identity_prices:
         method=ref['method'];task=capacity_task(method,ref['params'],source)
         frame,_=read_reference(settings,ref)
+        if method==PRICE_METHODS[1] and bootstrap.get('post_fields') and (ref['params'].get('fields')!=bootstrap['post_fields'] or 'open' not in frame):continue
         if method in PRICE_METHODS:
             symbols=set(task['params']['symbol'])
             if not symbols.issubset(set(pool.stock_code)):continue
@@ -336,7 +340,7 @@ def make_market_price_plan(settings,bootstrap,discovery,bootstrap_path,*,identit
     for method in PRICE_METHODS:
         remaining=pool.loc[~pool.stock_code.isin(cached_by_method[method])]
         quotes=monthly_quote_tasks(remaining,days,batch_size=policy.maximum_size,start=start,end=end,
-                                    method=method,batch_policy=policy,expected_context=source)
+                                    method=method,batch_policy=policy,expected_context=source,post_open=bool(bootstrap.get('post_fields')))
         tasks.extend(quotes);roles.update({t['task_id']:'price' for t in quotes});roots[method]=[t['task_id'] for t in quotes]
         comparison_roots[method]=roots[method]+[r['task_id'] for r in reuse if r['method']==method]
         # 每主体批最多10个锚点，覆盖每个批次；无主体时核验已缓存代码。
@@ -346,11 +350,14 @@ def make_market_price_plan(settings,bootstrap,discovery,bootstrap_path,*,identit
         flagged=set(pool.loc[pool.is_st.eq(True)|pool.is_suspended.eq(True),'stock_code'])
         critical=sorted((partial|flagged|set(bootstrap['known_delistings']))&set(pool.stock_code))[:40]
         anchors=sorted(set(anchors)|set(critical))
-        check=capacity_task(method,{'symbol':anchors,'start_date':start,'end_date':end,
-            'fields':[] if method==PRICE_METHODS[0] else ['symbol','date','close'],'indicator':'','st':True},
-            source,revision='market-month-independent-check-v1')
-        tasks.append(check);roles[check['task_id']]='validation';validation.append(check['task_id'])
+        groups=[anchors[i:i+POST_OPEN_VERIFIED_BATCH] for i in range(0,len(anchors),POST_OPEN_VERIFIED_BATCH)] if method==PRICE_METHODS[1] and bootstrap.get('post_fields') else [anchors]
+        for group in groups:
+            check=capacity_task(method,{'symbol':group,'start_date':start,'end_date':end,
+                'fields':[] if method==PRICE_METHODS[0] else bootstrap.get('post_fields',['symbol','date','close']),'indicator':'','st':True},
+                source,revision='market-month-independent-check-v1')
+            tasks.append(check);roles[check['task_id']]='validation';validation.append(check['task_id'])
     plan={k:bootstrap[k] for k in ('campaign','period','budget','policy_version','batch_policy','unit_contract','identity_alerts','known_delistings')}
+    if bootstrap.get('post_fields'):plan['post_fields']=bootstrap['post_fields']
     plan.update(kind='market_month_prices_v1',source=source,pool_review=review_ref,
         bootstrap=file_reference(settings,bootstrap_path),calendar=discovery['calendar'],
         calendar_reference=discovery['calendar_reference'],calendar_source={'reference':discovery['calendar_reference']},

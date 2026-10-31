@@ -14,7 +14,7 @@ from .bulk_capacity import (PRICE_METHODS, capacity_settings, expected_for, load
 from .bulk_dataset import DELISTINGS, IDENTITY_ALERTS
 from .bulk_quality import validate_response
 from .bulk_storage import query_bulk_pilot
-from .bulk_tasks import bulk_settings, task_spec
+from .bulk_tasks import bulk_settings, task_spec,POST_OPEN_FIELDS,POST_OPEN_VERIFIED_BATCH
 from .config import within_root
 from .interface_probe import PandaDataProbeProvider
 from .lake import Lake, json_new, request_key, sha256
@@ -318,17 +318,20 @@ def supersede_month_plan(settings, prior_path, review_path, *, budget=100):
 
 def validate_month_scope(method, params, symbols, *, allow_status=False, plan=None):
     request_key(method, params)
+    if 'post_fields' in (plan or {}) and plan['post_fields']!=POST_OPEN_FIELDS:raise ProviderError('outside_month_scope')
     start,end=month_bounds(plan['period']) if is_market_plan(plan) else ('20230601','20230630')
     if (params.get('start_date'), params.get('end_date')) != (start,end):
         raise ProviderError('outside_month_scope')
     if allow_status and method in STATUS_METHODS and params == {'start_date': start, 'end_date': end}:
         return
     requested = params.get('symbol')
+    if method==PRICE_METHODS[1] and (plan or {}).get('post_fields') and isinstance(requested,list) and len(requested)>POST_OPEN_VERIFIED_BATCH:
+        raise ProviderError('outside_verified_post_open_batch')
     if (method not in PRICE_METHODS or not isinstance(requested, list) or not 1 <= len(requested) <= 1000 or
             len(requested) != len(set(requested)) or not set(requested).issubset(symbols) or
             not all(map(is_shsz_ashare, requested)) or params.get('st') is not True or params.get('indicator') != '' or
             set(params) != {'symbol', 'start_date', 'end_date', 'fields', 'indicator', 'st'} or
-            params['fields'] != ([] if method == PRICE_METHODS[0] else ['symbol', 'date', 'close'])):
+            params['fields'] != ([] if method == PRICE_METHODS[0] else (plan or {}).get('post_fields',['symbol', 'date', 'close']))):
         raise ProviderError('outside_month_scope')
 
 

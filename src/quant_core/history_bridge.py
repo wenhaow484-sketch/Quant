@@ -47,6 +47,7 @@ def make_union_bridge(settings,parent,references,calendars,*,prior_results=()):
         for ref in candidates:
             if ref['record']['batch_id'] in seen:continue
             params=ref['params'];codes=set(params['symbol'])
+            if parent.get('post_fields') and 'open' not in (params.get('fields') or []):continue
             eligible={k for k in keys if k[0] in codes and params['start_date']<=k[1]<=params['end_date']}
             if not eligible-covered:continue
             reuse.append(ref|{'independent_quality_reference':reference});covered|=eligible;seen.add(ref['record']['batch_id'])
@@ -62,6 +63,7 @@ def make_union_bridge(settings,parent,references,calendars,*,prior_results=()):
         'parent_price_plan_hash':parent['fingerprint'],'source_versions':references,'calendar_references':calendars,
         'start':start,'end':end,'symbols':sorted(set(universe.stock_code)),'reuse':reuse,'expected_keys':len(keys),
         'independent_cached_keys':len(covered)}
+    if parent.get('post_fields'):identity['post_fields']=parent['post_fields']
     tasks=[]
     for (first,last),codes in sorted(groups.items()):
         sessions=int(((days>=pd.Timestamp(first))&(days<=pd.Timestamp(last))).sum())
@@ -69,7 +71,7 @@ def make_union_bridge(settings,parent,references,calendars,*,prior_results=()):
         while offset<len(codes):
             count=min(100 if not tasks else size,len(codes)-offset);chosen=codes[offset:offset+count];offset+=count
             tasks.append(task_spec('get_stock_daily_post',{'symbol':chosen,'start_date':first,'end_date':last,
-                'fields':['symbol','date','close'],'indicator':'','st':True},expected_context={'union_bridge':fingerprint(identity)},revision='independent-union-bridge-v2'))
+                'fields':parent.get('post_fields',['symbol','date','close']),'indicator':'','st':True},expected_context={'union_bridge':fingerprint(identity)},revision='independent-union-bridge-v2'))
     identity['tasks']=tasks
     return identity|{'fingerprint':fingerprint(identity)}
 
@@ -93,7 +95,7 @@ class UnionBridgeSession(CapacitySession):
         for task in plan['tasks']:
             p=task['params'];sessions=int(((self.days>=pd.Timestamp(p['start_date']))&(self.days<=pd.Timestamp(p['end_date']))).sum())
             if (task['method']!='get_stock_daily_post' or set(p)!={'symbol','start_date','end_date','fields','indicator','st'} or
-                p['fields']!=['symbol','date','close'] or p['indicator']!='' or p['st'] is not True or
+                p['fields']!=parent.get('post_fields',['symbol','date','close']) or p['indicator']!='' or p['st'] is not True or
                 not 1<=len(p['symbol'])<=500 or len(p['symbol'])!=len(set(p['symbol'])) or
                 not set(p['symbol']).issubset(set(plan['symbols'])) or
                 not plan['start']<=p['start_date']<=p['end_date']<=plan['end'] or sessions*len(p['symbol'])>20_000 or

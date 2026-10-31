@@ -24,6 +24,7 @@ def main():
     plan.add_argument('--legacy-run');plan.add_argument('--source-catalog',action='append',default=[])
     plan.add_argument('--reference-plan',required=True);plan.add_argument('--reference-publication',required=True)
     plan.add_argument('--write',action='store_true')
+    plan.add_argument('--post-open',action='store_true',help='新计划同时获取后复权open和close')
     run=sub.add_parser('run');run.add_argument('--plan',required=True);run.add_argument('--write',action='store_true')
     run.add_argument('--max-new-calls',type=int,default=0);run.add_argument('--authorize-new-requests',action='store_true')
     run.add_argument('--allow-http-this-run',action='store_true')
@@ -36,9 +37,9 @@ def main():
         reference=core_reference(settings,reference_plan,args.reference_publication)
         quality=read_json_reference(settings,reference['quality']);measure=june_measurements(settings,reference)
         period=month_period(args.year,args.month)
-        caches=choose_month_caches(settings,period,legacy_run=args.legacy_run,catalogs=args.source_catalog)
+        caches=choose_month_caches(settings,period,legacy_run=args.legacy_run,catalogs=args.source_catalog,post_open=args.post_open)
         value=make_market_plan(settings,args.year,args.month,caches=caches,budget=args.business_budget,version=args.campaign_version,
-            unit_contract=quality['unit_contract'],evidence_refs=[quality['pool_review']] if quality.get('pool_review') else [],measurement=measure)
+            unit_contract=quality['unit_contract'],evidence_refs=[quality['pool_review']] if quality.get('pool_review') else [],measurement=measure,post_open=args.post_open)
         forecast=forecast_month(value,measure)
         result={'dry_run':not args.write,'campaign':value['campaign'],'fingerprint':value['fingerprint'],
             'calendar':value['calendar'],'batch_size':value['batch_size'],'stock_pool_status':'DISCOVERY_PENDING',

@@ -34,6 +34,15 @@ class MonthlyForecastTests(unittest.TestCase):
         self.assertEqual(report['status'],'PENDING_CALENDAR')
         self.assertNotIn('normal_new_business_calls_estimate',report)
 
+    def test_open_field_profile_counts_its_verified_batch_and_extra_field_traffic(self):
+        plan,_=self.fixture.plan();plan['post_fields']=['symbol','date','open','close']
+        report=forecast_month(plan,self.measured)
+        self.assertEqual(report['batch_size_by_method']['get_stock_daily_post'],1000)
+        self.assertEqual(report['body_calls_estimate']['get_stock_daily_post'],6)
+        self.assertEqual(report['independent_checks'],2)
+        self.assertEqual(report['open_field_traffic_multiplier_assumption'],1.5)
+        self.assertEqual(report['normal_new_business_calls_estimate'],23)
+
     def test_forecast_rejects_budget_too_small_for_projected_body(self):
         plan,_=self.fixture.plan(budget=20)
         with self.assertRaises(ValueError):forecast_month(plan,self.measured)

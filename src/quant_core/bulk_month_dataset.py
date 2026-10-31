@@ -89,6 +89,8 @@ def month_inputs(settings, plan):
     complete = all(tasks[i]['status'] == 'COMPLETED' for i in roots + plan['validation_tasks'])
     complete &= all(task['status'] == 'COMPLETED' for task in leaves)
     controls = all(checks.get('independent:' + method, {}).get('pass') for method in PRICE_METHODS)
+    if plan.get('post_fields'):
+        controls=all(checks.get('independent:'+tasks[i]['method']+':'+i,{}).get('pass') for i in plan['validation_tasks'])
     return inputs, profiles, used, bool(complete and controls), checks
 
 

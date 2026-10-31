@@ -118,13 +118,13 @@ def execute_month(settings,store,job,guard,*,authorize,allow_http,provider_facto
             if value['core_reference']['period'][:4]!=period[:4]:continue
             relative=value['core_reference']['catalog']
             if relative not in catalogs:catalogs.append(relative)
-        caches=choose_month_caches(settings,period,catalogs=catalogs)
+        caches=choose_month_caches(settings,period,catalogs=catalogs,post_open=payload.get('post_open',False))
         if period[:4] in calendars:caches['calendar']=calendars[period[:4]]
         bootstrap=make_market_plan(settings,*map(int,period.split('-')),caches=caches,budget=job['month_budget'],
             version=int(job['campaign'].rsplit('_v',1)[1]),unit_contract=store.plan['seeds']['unit_contract'],
-            evidence_refs=store.plan['seeds'].get('lifecycle_evidence',[]))
+            evidence_refs=store.plan['seeds'].get('lifecycle_evidence',[]),post_open=payload.get('post_open',False))
         path=save_market_plan(settings,bootstrap);bootstrap_ref=file_reference(settings,path)
-        payload={'bootstrap':bootstrap_ref};store.set_job(job['job_id'],'RUNNING',payload)
+        payload=payload|{'bootstrap':bootstrap_ref};store.set_job(job['job_id'],'RUNNING',payload)
     with guard.activate([bootstrap['campaign']]):
         result=run_market_month(settings,path,max_new_calls=min(64,guard.limit-guard.spent),authorize_new_requests=authorize,
             allow_http=allow_http,provider_factory=provider_factory,pool_validator=lambda p,f:validate_pool(settings,p,f),
@@ -179,7 +179,7 @@ def execute_mart(settings,store,job):
             'source_versions':references,'research_ready':False}
 
 
-def run_history(settings,plan,*,selected_jobs=None,max_new_calls=0,authorize_new_requests=False,allow_http=False,provider_factory=None,on_job=None):
+def run_history(settings,plan,*,selected_jobs=None,max_new_calls=0,authorize_new_requests=False,allow_http=False,provider_factory=None,on_job=None,post_open=False):
     if max_new_calls and not authorize_new_requests:raise ValueError('真实任务需要当轮范围授权和显式开关')
     with open_history(settings,plan) as store:
         store.recover();guard=CollectionBudget(store.con,history_id=plan['history_id'],
@@ -197,6 +197,13 @@ def run_history(settings,plan,*,selected_jobs=None,max_new_calls=0,authorize_new
                 store.set_job(job['job_id'],'COMPLETED',store.selections()[job['period']]);done.append(job['job_id'])
                 continue
             if state=='PAUSED':stopped='paused_job:'+job['job_id']+':'+str(store.jobs()[job['job_id']]['reason']);break
+            if post_open and job['kind']=='month' and max_new_calls:
+                current=store.jobs()[job['job_id']]
+                if current['payload'].get('bootstrap'):
+                    if not read_json_reference(settings,current['payload']['bootstrap']).get('post_fields'):
+                        raise ValueError('旧字段计划已冻结，须另做受控补字段计划，不能原地变更')
+                elif not current['payload'].get('post_open'):
+                    store.set_job(job['job_id'],current['state'],current['payload']|{'post_open':True})
             if any(store.jobs()[d]['state'] not in ('COMPLETED','REUSED') for d in job['dependencies']):continue
             if max_new_calls==0 and job['kind'] in ('month','bridge'):continue
             store.set_job(job['job_id'],'RUNNING')

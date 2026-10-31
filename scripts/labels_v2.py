@@ -1,4 +1,4 @@
-"""既有明确Core/V1 Mart上设计V2开盘尝试标签；不采集、不覆盖V1。"""
+"""历史V2复现与查询入口；新预测标签使用open_returns.py，此处不再扩展训练目标。"""
 import argparse
 import json
 from pathlib import Path
