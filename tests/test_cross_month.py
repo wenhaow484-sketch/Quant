@@ -1,5 +1,6 @@
 """跨月窗口按市场日历、特殊证券删失、可用时间与快照回滚。"""
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -138,9 +139,12 @@ class CrossMonthTests(unittest.TestCase):
         self.assertNotEqual(report1['calendar_version'],report2['calendar_version'])
         self.assertFalse(first.source_bundle_id.eq(second.source_bundle_id).any())
 
-    def test_mart_publication_is_immutable_idempotent_and_rolls_back_views(self):
+    @patch('quant_core.cross_storage.require_bridge')
+    def test_mart_publication_is_immutable_idempotent_and_rolls_back_views(self,_verification):
         fixture=fixtures.MarketMonthTests();fixture.setUp();self.addCleanup(fixture.doCleanups)
         frame,report=self.build();settings=fixture.settings
+        # 此测试只隔离验证发布事务；独立证据门由test_cross_bridge覆盖。
+        report['bridge_target_symbols']=self.codes
         first=publish_cross_month(settings,frame,report)
         second=publish_cross_month(settings,frame,report)
         self.assertEqual(first['publication_id'],second['publication_id'])

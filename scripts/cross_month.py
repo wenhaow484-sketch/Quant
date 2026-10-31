@@ -21,7 +21,8 @@ def main():
     if not path.is_relative_to(settings.reports):raise ValueError('版本选择文件必须在reports内')
     selection=json.loads(path.read_text(encoding='utf-8'))
     calendar=calendar_days(settings,selection['calendar_reference'],selection['target_period'])
-    frame,report=build_selected_mart(settings,selection['core_references'],calendar,target_period=selection['target_period'])
+    frame,report=build_selected_mart(settings,selection['core_references'],calendar,target_period=selection['target_period'],
+        bridge_reference=selection.get('adjustment_bridge_reference'))
     result={'dry_run':not args.write,'report':report}
     if args.write:result['publication']=publish_cross_month(settings,frame,report)
     print(json.dumps(result,ensure_ascii=False,indent=2))

@@ -22,7 +22,7 @@ def month_lock(settings, plan=None):
 
 class MonthSession(CapacitySession):
     """只复用父类的单任务Raw/预算/限流恢复；月度范围、拆批与发布单独管理。"""
-    def __init__(self, settings, pool, plan, *, authorize_new_requests=False, **kwargs):
+    def __init__(self, settings, pool, plan, *, authorize_new_requests=False, lifecycle_evidence=None, **kwargs):
         kwargs.setdefault('max_new_calls', 0)
         kwargs['run_call_ceiling'] = min(64,plan['budget'])
         super().__init__(settings, pool, plan, **kwargs)
@@ -35,6 +35,8 @@ class MonthSession(CapacitySession):
         self.campaign, self.budget = month_campaign(plan), plan['budget']
         self.roles = dict(plan['roles'])
         self.suspension = None
+        self.lifecycle_reference=lifecycle_evidence
+        self.lifecycle_facts=[]
 
     def _make_provider(self):
         return (self.provider_factory() if self.provider_factory else
@@ -60,6 +62,14 @@ class MonthSession(CapacitySession):
             state = pd.Series([self.suspension.get((s,d)) for s,d in zip(frame.symbol,dates)], dtype='boolean')
             flags = frame.trade_status.astype(str).reset_index(drop=True)
             conflicts = ((flags.eq('1') & state.eq(False)) | (flags.eq('0') & state.eq(True))).fillna(False)
+            from .month_lifecycle import quarantined_delisting_keys
+            quarantined=quarantined_delisting_keys(frame,self.pool,self.lifecycle_facts)
+            excluded=conflicts&quarantined
+            if excluded.any():
+                quality['findings'].append({'check':'official_post_delisting_placeholder_quarantined',
+                    'count':int(excluded.sum()),'severity':'WARN'})
+                quality['lifecycle_evidence']=self.lifecycle_reference
+            conflicts=conflicts&~quarantined
             if conflicts.any():
                 quality['findings'].append({'check': 'quote_suspension_conflict', 'count': int(conflicts.sum()), 'severity': 'ERROR'})
                 quality['pass'] = False
@@ -195,6 +205,9 @@ class MonthSession(CapacitySession):
             self.store = TaskStore(lake, campaign=self.campaign, budget=self.budget)
             self.store.register(self.plan['tasks'])
             self.store.recover()
+            from .month_lifecycle import lifecycle_addendum
+            addendum,self.lifecycle_reference=lifecycle_addendum(self.settings,self.plan,con,self.lifecycle_reference)
+            self.lifecycle_facts=(addendum or {}).get('facts_used',[])
             self._restore_edges()
             self.started = self.store.used()
             stopped = None

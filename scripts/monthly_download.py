@@ -1,6 +1,7 @@
 """通用月发现→冻结分母→价格→独立候选Core；默认不写入、不联网。"""
 import argparse
 import json
+from pathlib import Path
 
 import _bootstrap
 from quant_core.config import load_settings
@@ -10,7 +11,7 @@ from quant_core.bulk_month_storage import publish_month_candidate,query_month_ca
 from quant_core.cross_storage import core_reference
 from quant_core.market_cache import choose_month_caches
 from quant_core.market_month import (make_market_plan,save_market_plan,load_market_plan,run_market_month,
-    read_json_reference,immutable_report)
+    read_json_reference,immutable_report,file_reference)
 from quant_core.market_period import month_period
 from quant_core.monthly_forecast import june_measurements,forecast_month
 
@@ -26,6 +27,7 @@ def main():
     run=sub.add_parser('run');run.add_argument('--plan',required=True);run.add_argument('--write',action='store_true')
     run.add_argument('--max-new-calls',type=int,default=0);run.add_argument('--authorize-new-requests',action='store_true')
     run.add_argument('--allow-http-this-run',action='store_true')
+    run.add_argument('--lifecycle-evidence',help='绑定本月价格计划的官方生命周期增补JSON；不改冻结分母')
     build=sub.add_parser('build');build.add_argument('--price-plan',required=True);build.add_argument('--write',action='store_true')
     query=sub.add_parser('query');query.add_argument('--price-plan',required=True);query.add_argument('--publication-id',required=True);query.add_argument('--sql',required=True)
     args=parser.parse_args();settings=load_settings(args.config)
@@ -48,7 +50,8 @@ def main():
     elif args.command=='run':
         value=load_market_plan(settings,args.plan)
         result=run_market_month(settings,args.plan,max_new_calls=args.max_new_calls,authorize_new_requests=args.authorize_new_requests,
-            allow_http=args.allow_http_this_run,on_progress=lambda e:print(json.dumps(e,ensure_ascii=False),flush=True)) if args.write else {
+            allow_http=args.allow_http_this_run,lifecycle_evidence=(file_reference(settings,Path(args.lifecycle_evidence)) if args.lifecycle_evidence else None),
+            on_progress=lambda e:print(json.dumps(e,ensure_ascii=False),flush=True)) if args.write else {
                 'dry_run':True,'campaign':value['campaign'],'new_business_calls':0,'execution_authorized':False}
     elif args.command=='build':
         value,pool=load_month_plan(settings,args.price_plan);tables,report=build_month_candidate(settings,value,pool)

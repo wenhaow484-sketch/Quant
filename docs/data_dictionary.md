@@ -272,3 +272,17 @@ universe刷新状态时，is_st/is_suspended与对应evidence_id/observed_at一�
 - Mart新增特征/训练集：沿用有限样本的窗口、数据截止时间、训练边界、标签实现日期和交易约束，扩展前另列金融口径。
 
 以上均未在本轮实现。供应商文档和已保存样本只用于明确字段及有限证据，不能替代全市场覆盖和口径核验。
+
+## 跨月核验增补元数据
+
+2026-10-31新增以下管理字段，均不作为模型特征，也不修改原始价格或候选证券日。完整实测见[五月/七月验收](may_july_collection_acceptance.md)。
+
+| 字段/位置 | 含义与约束 |
+| --- | --- |
+| Core质量报告.lifecycle_addendum | 本月官方生命周期增补的path/sha256；同时绑定campaign、parent_price_plan_hash，不可覆盖原绑定；无增补为NULL或旧报告未提供 |
+| 任务quality.findings中的official_post_delisting_placeholder_quarantined | WARN计数；只适用于冻结池外、官方摘牌日及以后、零量零额的普通占位行；池内/未知/非零冲突仍ERROR |
+| Mart selection/质量报告.adjustment_bridge_reference | 两边界独立核验集合的不可变path/sha256，必须绑定同一Core版本、日历及全部目标代码，缺失时不能发布多月Mart |
+| Mart质量报告.cross_vintage_adjustment_verification | 多月通过为PASS；旧单六月候选可保留UNVERIFIED_NO_INDEPENDENT_OVERLAP_BRIDGE，不能据此声称跨月通过 |
+| Mart质量报告.bridge_target_symbols | 本次研究月全部冻结候选代码，用于验证桥接覆盖，不参与历史入场筛选 |
+| 桥接任务quality.bridge | 同键覆盖、逐证券probe/Core比率、统一乘数检验及完整市场窗口跨月5/10/20日收益差；不修改Raw，不将无适用窗口的证券伪报为收益验证通过 |
+| 桥接Raw.provider.bridge_plan_hash/parent_month_plan_hash | 独立核验冻结计划及所属价格计划指纹；bulk_task_id和month_campaign沿用现有追溯/预算机制 |

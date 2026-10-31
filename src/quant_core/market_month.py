@@ -364,7 +364,7 @@ def load_market_price_plan(settings,path):
     return plan,pool
 
 
-def run_market_month(settings,path,*,max_new_calls=0,authorize_new_requests=False,allow_http=False,provider_factory=None,on_progress=None):
+def run_market_month(settings,path,*,max_new_calls=0,authorize_new_requests=False,allow_http=False,provider_factory=None,on_progress=None,lifecycle_evidence=None):
     plan=load_market_plan(settings,path)
     discovery=DiscoverySession(settings,plan,max_new_calls=max_new_calls,authorize_new_requests=authorize_new_requests,
         allow_http=allow_http,provider_factory=provider_factory,on_progress=on_progress).run()
@@ -380,6 +380,7 @@ def run_market_month(settings,path,*,max_new_calls=0,authorize_new_requests=Fals
             remainder=max_new_calls-discovery['new_business_calls']
             run=MonthSession(settings,pool,prices,max_new_calls=remainder,authorize_new_requests=authorize_new_requests,
                 allow_http=allow_http,provider_factory=provider_factory,on_progress=on_progress,
+                lifecycle_evidence=lifecycle_evidence,
                 policy=AdaptiveBatchPolicy(**plan['batch_policy'])).run()
             result['prices']=run;result['new_business_calls']+=run['new_business_calls']
     destination=immutable_report(settings,'market_month_run',result)

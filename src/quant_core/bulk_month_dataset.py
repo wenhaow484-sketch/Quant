@@ -97,8 +97,13 @@ def build_month_candidate(settings, plan, pool):
     pool_review = read_pool_review(settings,plan['pool_review'],period=plan['period']) if plan.get('pool_review') else None
     known_delistings = dict(plan['known_delistings'])
     known_listings = {}
+    from .month_lifecycle import lifecycle_addendum
+    addendum=addendum_reference=None
+    if month_settings(settings,plan).catalog.is_file():
+        with duckdb.connect(str(month_settings(settings,plan).catalog),read_only=True) as con:
+            addendum,addendum_reference=lifecycle_addendum(settings,plan,con)
     # 官方生命周期仅用于诊断/准入阻断，不按后来退市情况筛除历史样本。
-    for fact in (pool_review or {}).get('facts_used',[]):
+    for fact in (pool_review or {}).get('facts_used',[])+(addendum or {}).get('facts_used',[]):
         if fact['kind'] == 'delisted':known_delistings[fact['stock_code']] = fact['date']
         if fact['kind'] == 'listed':known_listings[fact['stock_code']] = fact['date']
     dates = pd.DatetimeIndex(pd.to_datetime(plan['calendar']))
@@ -267,6 +272,7 @@ def build_month_candidate(settings, plan, pool):
         'daily_coverage': json.loads(coverage.to_json(orient='records', date_format='iso')),
         'market_completeness_verified': False,
         'pool_review': plan.get('pool_review'),
+        'lifecycle_addendum':addendum_reference,
         'confirmed_pool_omitted_security_days': pool_review['confirmed_omitted_security_days'] if pool_review else None,
         'limitations': ['coverage_is_relative_to_frozen_T_union_S_not_vendor_market_total',
                         'only_known_delisting_evidence_not_all_future_delistings',

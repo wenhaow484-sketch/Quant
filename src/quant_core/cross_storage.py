@@ -10,6 +10,7 @@ from .bulk_month_dataset import MONTH_TABLES
 from .bulk_month_storage import month_core_root
 from .config import within_root
 from .cross_month import POLICY,build_cross_month
+from .cross_bridge import require_bridge
 from .lake import Lake,sha256,json_new,utc_now
 from .locking import exclusive_file_lock
 from .market_month import immutable_report,read_json_reference
@@ -51,7 +52,7 @@ def read_core_reference(settings,reference):
     return tables,quality
 
 
-def build_selected_mart(settings,references,calendar,*,target_period):
+def build_selected_mart(settings,references,calendar,*,target_period,bridge_reference=None):
     if len({r['period'] for r in references})!=len(references):raise ValueError('同月重复选择Core版本')
     groups={name:[] for name in ('daily_prices','adjusted_close','status_daily','universe')}
     listed={};delisted={};contracts=[]
@@ -68,11 +69,22 @@ def build_selected_mart(settings,references,calendar,*,target_period):
             for fact in review.get('facts_used',[]):
                 if fact['kind']=='listed':listed[fact['stock_code']]=fact['date']
                 if fact['kind']=='delisted':delisted[fact['stock_code']]=fact['date']
+        if quality.get('lifecycle_addendum'):
+            additional=read_json_reference(settings,quality['lifecycle_addendum'])
+            for fact in additional.get('facts_used',[]):
+                if fact['kind']=='listed':listed[fact['stock_code']]=fact['date']
+                if fact['kind']=='delisted':delisted[fact['stock_code']]=fact['date']
     if any(c!=contracts[0] for c in contracts[1:]):raise ValueError('跨月单位契约版本不同，不能静默拼接')
     combined={name:pd.concat(parts,ignore_index=True) for name,parts in groups.items()}
+    target=combined['universe'].loc[combined['universe'].trade_date.dt.strftime('%Y-%m').eq(target_period)]
+    verification={'source_versions':references,'target_period':target_period,
+        'calendar_version':fingerprint(pd.DatetimeIndex(calendar).strftime('%Y%m%d').tolist()),
+        'bridge_target_symbols':sorted(set(target.stock_code)), 'adjustment_bridge_reference':bridge_reference}
+    require_bridge(settings,verification)
     frame,report=build_cross_month(combined,calendar,target_period=target_period,
         source_versions=references,listed=listed,delisted=delisted)
-    report['cross_vintage_adjustment_verification']='UNVERIFIED_NO_INDEPENDENT_OVERLAP_BRIDGE'
+    report.update({k:v for k,v in verification.items() if k not in ('source_versions','target_period')})
+    report['cross_vintage_adjustment_verification']='PASS' if len(references)>1 else 'UNVERIFIED_NO_INDEPENDENT_OVERLAP_BRIDGE'
     return frame,report
 
 
@@ -83,6 +95,9 @@ def publish_cross_month(settings,frame,report,*,before_commit=None):
     if (len(frame)!=report['rows'] or frame.duplicated(['stock_code','trade_date']).any() or
         set(frame.trade_date.dt.strftime('%Y%m'))!={period} or frame.research_ready.ne(False).any()):
         raise ValueError('Mart业务键、范围或研究标记不符')
+    if len(report['source_versions'])>1 and set(report.get('bridge_target_symbols',[]))!=set(frame.stock_code):
+        raise ValueError('Mart与后复权核验证券范围不符')
+    require_bridge(settings,report)
     root=within_root(settings.mart,'candidate/cross_month_'+period)
     catalog=within_root(settings.state,'cross_month_'+period+'.duckdb')
     with exclusive_file_lock(settings.state/('cross_month_'+period+'.lock')):
