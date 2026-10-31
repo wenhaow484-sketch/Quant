@@ -144,3 +144,9 @@ capacity-plan/report仅仅读取已有数据；report加--write才保存新证�
 `scripts/monthly_download.py`支持显式year/month，先取得当月日历和历史T∪S(true)，再冻结分母并复用原月价格执行、断点恢复和独立Core发布。每月独立campaign/可配置持久预算，单次上限另设且默认0；`scripts/cross_month.py`只拼接显式Core版本，以市场日历计算过去5/10/20日与未来5/20日收益，保留特殊证券及缺失原因。
 
 五月、七月已真实采集并发布独立Core候选，分别99,704/105,458证券日；两个边界覆盖六月全部5,028代码的独立后复权核验通过。新六月Mart保留100,160行，mom_20和label_20分别98,341/98,903个非空值，全部特征＋20日标签＋当前历史入场规则通过95,661行。仍为candidate，未训练XGBoost，未验证真实成交或历史PIT。详见[实际采集、查询、预算与限制](docs/may_july_collection_acceptance.md)；[原开发准备记录](docs/cross_month_pilot.md)保留。
+
+## 多年度计划与收益标签V2
+
+`scripts/history_download.py`在原月执行器之上提供2021-01—2026-10任务图、全局持久请求额度、暂停恢复、明确Core修订和相关边界/Mart失效处理。已有三个月Core和六月V1 Mart直接复用；本轮只生成[70个月清单](docs/history_month_manifest.md)和代表月份独立授权方案，新增真实请求0，未启动67个月下载。
+
+`scripts/labels_v2.py`新增独立开盘尝试/持仓事件候选：T+1开盘尝试、T+21计划退出，停牌不移动市场时钟；延迟退出、未知回收、ST和摘牌独立记录，V1的label_20及历史候选行不变。日线报价候选不当作真实成交，实际退出/终值须可信证据，当前六月实例两类真实回报均NULL。公式、字段、运行方式和准入限制见[调度及V2说明](docs/history_scheduler_and_labels_v2.md)。

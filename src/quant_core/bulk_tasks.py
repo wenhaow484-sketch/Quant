@@ -120,6 +120,8 @@ class TaskStore:
         stored = self.con.execute('SELECT budget FROM campaigns WHERE campaign=?',[campaign]).fetchone()[0]
         if stored != budget:
             raise ValueError('不允许静默变更已存在预算')
+        from .collection_budget import bind_scope
+        bind_scope(self.con,self.campaign)
 
     def register(self, tasks):
         for task in tasks:
@@ -162,6 +164,9 @@ class TaskStore:
             number = self.con.execute('SELECT attempts FROM download_tasks WHERE campaign=? AND task_id=?',[self.campaign,task_id]).fetchone()[0] + 1
             if number > MAX_TASK_ATTEMPTS:
                 raise ProviderError('task_attempt_limit')
+            from .collection_budget import bound_guard
+            guard=bound_guard(self.con,self.campaign)
+            if guard:guard.reserve(self.campaign,task_id,number)
             self.con.execute("UPDATE download_tasks SET attempts=?,status='RUNNING' WHERE campaign=? AND task_id=?",[number,self.campaign,task_id])
             self.con.execute("INSERT INTO api_attempts VALUES (?,?,?,?,NULL,NULL,'STARTED',NULL,NULL)",[self.campaign,task_id,number,utc_now()])
             self.con.execute('COMMIT')
@@ -173,6 +178,9 @@ class TaskStore:
     def finish_attempt(self, task_id, number, elapsed, category=None, rows=None):
         self.con.execute('UPDATE api_attempts SET finished_at=?,elapsed_seconds=?,status=?,category=?,rows=? WHERE campaign=? AND task_id=? AND attempt=?',
                          [utc_now(),elapsed,'ERROR' if category else 'SAVED',category,rows,self.campaign,task_id,number])
+        from .collection_budget import bound_guard
+        guard=bound_guard(self.con,self.campaign)
+        if guard:guard.finish(self.campaign,task_id,number,category)
 
     def summary(self):
         return {'campaign':self.campaign,'budget':self.budget(),'used_business_calls':self.used(),

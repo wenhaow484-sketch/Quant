@@ -1,0 +1,61 @@
+"""多年清单/全局持久额度；默认dry-run，真实运行必须明确选任务和授权。"""
+import argparse
+import json
+from pathlib import Path
+
+import _bootstrap
+from quant_core.config import load_settings
+from quant_core.history_plan import make_history_plan,save_history_plan,validate_history_plan
+from quant_core.history_runner import open_history,run_history,history_catalog,validate_pool,resume_history
+from quant_core.bulk_month import load_month_plan
+from quant_core.cross_storage import core_reference
+from quant_core.market_month import file_reference,read_json_reference
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--config')
+    sub=parser.add_subparsers(dest='command',required=True)
+    plan=sub.add_parser('plan');plan.add_argument('--seeds',required=True);plan.add_argument('--start',default='2021-01');plan.add_argument('--end',default='2026-10')
+    plan.add_argument('--global-budget',type=int,default=7000);plan.add_argument('--month-budget',type=int,default=100);plan.add_argument('--version',type=int,default=1);plan.add_argument('--write',action='store_true')
+    run=sub.add_parser('run');run.add_argument('--job',action='append',default=[]);run.add_argument('--pilot');run.add_argument('--all-range-authorized',action='store_true')
+    run.add_argument('--max-new-calls',type=int,default=0);run.add_argument('--authorize-new-requests',action='store_true');run.add_argument('--allow-http-this-run',action='store_true');run.add_argument('--write',action='store_true')
+    sub.add_parser('status')
+    resume=sub.add_parser('resume');resume.add_argument('--job',required=True);resume.add_argument('--retry-task');resume.add_argument('--write',action='store_true')
+    adopt=sub.add_parser('adopt');adopt.add_argument('--period',required=True);adopt.add_argument('--price-plan',required=True);adopt.add_argument('--publication-id',required=True);adopt.add_argument('--reason',required=True);adopt.add_argument('--write',action='store_true')
+    for command in (run,resume,adopt,sub.choices['status']):command.add_argument('--plan',required=True)
+    args=parser.parse_args();settings=load_settings(args.config)
+    if args.command=='plan':
+        seeds=read_json_reference(settings,file_reference(settings,Path(args.seeds)))
+        value=make_history_plan(settings,seeds,start=args.start,end=args.end,global_budget=args.global_budget,month_budget=args.month_budget,version=args.version)
+        result={'dry_run':not args.write,'history_id':value['history_id'],'tasks':len(value['tasks']),'forecast':value['forecast'],
+            'global_budget':value['global_budget'],'execution_authorized':False}
+        if args.write:result['plan_path']=str(save_history_plan(settings,value))
+    else:
+        value=read_json_reference(settings,file_reference(settings,Path(args.plan)))
+        validate_history_plan(settings,value)
+        if args.command=='run':
+            jobs=args.job or (value['pilots'][args.pilot]['jobs'] if args.pilot else None)
+            if args.max_new_calls and not jobs and not args.all_range_authorized:raise ValueError('真实运行须明确--pilot/--job或单独授权全范围')
+            result={'dry_run':True,'selected_jobs':jobs,'new_business_calls':0}
+            if args.write:result=run_history(settings,value,selected_jobs=jobs,max_new_calls=args.max_new_calls,
+                authorize_new_requests=args.authorize_new_requests,allow_http=args.allow_http_this_run)
+        elif args.command=='status':
+            import duckdb
+            path=history_catalog(settings,value)
+            if not path.exists():result={'initialized':False,'new_business_calls':0,'tasks':value['tasks']}
+            else:
+                with duckdb.connect(str(path),read_only=True) as con:
+                    rows=con.execute('SELECT job_id,state,reason FROM history_jobs ORDER BY job_id').fetchall()
+                    used=con.execute('SELECT count(*) FROM collection_calls WHERE history_id=?',[value['history_id']]).fetchone()[0]
+                result={'global_used':used,'global_budget':value['global_budget'],'jobs':rows}
+        elif not args.write:result={'dry_run':True,'command':args.command,'new_business_calls':0}
+        elif args.command=='resume':result=resume_history(settings,value,args.job,retry_task=args.retry_task)
+        else:
+            with open_history(settings,value) as store:
+                parent,pool=load_month_plan(settings,args.price_plan);validate_pool(settings,parent,pool)
+                selection={'core_reference':core_reference(settings,parent,args.publication_id),'price_plan':file_reference(settings,Path(args.price_plan))}
+                result={'invalidated_jobs':store.revise(args.period,selection,reason=args.reason)}
+    print(json.dumps(result,ensure_ascii=False,indent=2))
+
+
+if __name__=='__main__':main()

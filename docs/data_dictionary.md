@@ -286,3 +286,30 @@ universe刷新状态时，is_st/is_suspended与对应evidence_id/observed_at一�
 | Mart质量报告.bridge_target_symbols | 本次研究月全部冻结候选代码，用于验证桥接覆盖，不参与历史入场筛选 |
 | 桥接任务quality.bridge | 同键覆盖、逐证券probe/Core比率、统一乘数检验及完整市场窗口跨月5/10/20日收益差；不修改Raw，不将无适用窗口的证券伪报为收益验证通过 |
 | 桥接Raw.provider.bridge_plan_hash/parent_month_plan_hash | 独立核验冻结计划及所属价格计划指纹；bulk_task_id和month_campaign沿用现有追溯/预算机制 |
+
+## 交易尝试标签V2与历史调度元数据
+
+V2粒度仍为历史stock_code＋trade_date，旧特征、entry_candidate与label_20全部保留。下列新字段只存在独立V2候选；公式和验收见[专题](history_scheduler_and_labels_v2.md)。
+
+| 字段 | 来源/单位/NULL及验证边界 |
+| --- | --- |
+| entry_trade_date_v2 / holding_end_date_v2 / planned_exit_date_v2 | 完整市场日历T+1/T+20/T+21；日历边界外为NaT，不移动至股票自身下一根行情 |
+| open_to_open_quote_return_v2 | 普通日线open的退出/入场−1，无量纲；两端无正价格为NULL；未经权益/成本调整 |
+| planned_open_return_candidate_v2 | 原T历史资格及两端保守报价规则通过时的报价收益；不是已核实可成交回报 |
+| delayed_open_return_candidate_v2 | 在有限延迟观察内首个可用报价候选，前序未知则NULL，不跳过未知认定可退出 |
+| entry_attempt_state_v2 / planned_exit_state_v2 | 可用报价、日停牌、逆向限价障碍、已知摘牌、身份冲突、证据未知；不回填特征 |
+| candidate_exit_date_v2 / candidate_exit_delay_market_days_v2 / exit_resolution_v2 | 市场日延迟候选及计划/延迟/未知/删失主因；无可信候选为NULL |
+| event_suspended_any_20_v2 / event_resumed_20_v2 | 持仓20市场日中明确停牌或连续已知True→False；缺状态保留NULL |
+| event_st_any_20_v2 / event_new_st_20_v2 | 明确ST或连续已知False→True；缺席不补正常，原T日is_st不变 |
+| event_exit_obstacle_20_v2 / event_plan_exit_obstacle_v2 | 列举的日线状态/保守限价政策范围内的障碍；不声称覆盖所有诉讼/监管/个人委托原因 |
+| event_delisted_before_exit_v2 | 官方已知摘牌日落在目标前为True；未列入现有证据集合不赋False |
+| actual_exit_return_v2 / terminal_valuation_return_v2 | 净现金及已验证终值/总投入−1；可信成交/完整权益与费用证据不足时NULL，二者区分已兑现和估值 |
+| final_recovery_state_v2 / settlement_evidence_id_v2 | 未知或已核验退出/终值类型及证据ID；凭证须另行留Raw，函数不能认证凭证真假 |
+| signal_calculated_at_v2 / entry_order_window_start_v2 / entry_auction_deadline_v2 | T日15:01及T+1的09:15/09:25假设，Asia/Shanghai；不能据此证明真实供应商到达或委托成交 |
+| planned_label_available_at_v2 / delayed_label_available_at_v2 | 相应退出候选日15:01后成熟；使用全日证据，不能当作09:31已知 |
+| event_label_available_at_v2 / final_return_available_at_v2 | 20日窗口收盘后或可信结算known_at；时间切分按各目标成熟时间purge |
+| actual_fills_verified_v2 / opening_auction_fill_verified_v2 / opening_price_timestamp_verified_v2 | 分别核实实际成交、集合竞价及open时点；声明普通成交不自动核实集合竞价 |
+| corporate_action_cashflows_verified_v2 / label_v2_source_bundle | 现金/权益完整核验标记及Core、V1版本、政策、日历和结算输入指纹；不参与特征 |
+| collection_calls / collection_budget_binding | 全局请求预留身份与月campaign持久绑定；失败、崩溃保守计数，重启不归零，非金融字段 |
+
+本轮既有真实数据没有可信成交/结算输入，actual_exit_return_v2和terminal_valuation_return_v2均NULL。合成现金流测试只验证公式与边界，不将模拟结果写成真实收益。

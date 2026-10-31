@@ -110,3 +110,18 @@ def choose_month_caches(settings,period,*,legacy_run=None,catalogs=()):
 def calendar_days(settings,reference,period):
     frame,meta=read_evidence(settings,reference)
     return calendar_from_cache([(frame,meta|{'evidence_id':evidence_id(reference)})],required_range=month_bounds(period))
+
+
+def combined_calendar(settings,references,periods):
+    """合并明确年度证据，验证完整自然日及重叠冲突；不按非缺失行情补交易日。"""
+    if not references or not periods:raise ValueError('跨年日历缺少明确证据/月份')
+    records=[];checks=[]
+    for reference in references:
+        frame,meta=read_evidence(settings,reference)
+        records.append((frame,meta|{'evidence_id':evidence_id(reference)}))
+        checks.append(pd.DataFrame({'date':pd.to_datetime(frame.nature_date.astype(str),format='mixed'),
+                                    'flag':frame.is_trade.astype(str)}))
+    if pd.concat(checks).groupby('date').flag.nunique().gt(1).any():
+        raise ValueError('跨年度日历来源存在交易状态冲突，禁止自动选较新版本')
+    first,last=min(periods),max(periods)
+    return calendar_from_cache(records,required_range=(month_bounds(first)[0],month_bounds(last)[1]))

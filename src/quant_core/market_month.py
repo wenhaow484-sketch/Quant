@@ -364,16 +364,18 @@ def load_market_price_plan(settings,path):
     return plan,pool
 
 
-def run_market_month(settings,path,*,max_new_calls=0,authorize_new_requests=False,allow_http=False,provider_factory=None,on_progress=None,lifecycle_evidence=None):
+def run_market_month(settings,path,*,max_new_calls=0,authorize_new_requests=False,allow_http=False,provider_factory=None,on_progress=None,lifecycle_evidence=None,pool_validator=None,on_discovery=None):
     plan=load_market_plan(settings,path)
     discovery=DiscoverySession(settings,plan,max_new_calls=max_new_calls,authorize_new_requests=authorize_new_requests,
         allow_http=allow_http,provider_factory=provider_factory,on_progress=on_progress).run()
+    if on_discovery is not None:on_discovery(discovery)
     result={'campaign':plan['campaign'],'discovery':discovery,'new_business_calls':discovery['new_business_calls'],
             'execution_authorized':False,'research_ready':False}
     if discovery['discovery_complete']:
         prices,pool=make_market_price_plan(settings,plan,discovery,path)
         price_path=immutable_report(settings,'market_month_prices',prices)
         result['price_plan_path']=str(price_path)
+        if pool_validator is not None:pool_validator(prices,pool)
         if read_pool_review(settings,prices['pool_review'],period=prices['period'])['confirmed_omitted_security_days']:
             result['stopped_reason']='confirmed_universe_omission'
         else:

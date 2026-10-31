@@ -178,3 +178,7 @@ Core质量报告使用 `structural_pass`、`structural_findings`、`financial_un
 下一阶段应先补证券历史主表、交易所日历、量额及复权证据，再估算分月分批下载成本、供应商许可和配额，确定失败恢复、修订回查及审计比例。财务与估值表应另外设计报告期、公告时间、修订版本和可用时间，不在本轮用当前值回填历史。
 
 通用月执行器实际五月/七月验收及六月跨月Mart见[执行记录](may_july_collection_acceptance.md)。新增cross_bridge沿用现有月台账、TaskStore、单请求Raw和统一网络控制，将两月独立post-close重叠证据绑定具体Core；cross_storage在多月构建和发布前核验证据。month_lifecycle只保存不可覆盖的官方增补及池外摘牌占位隔离，不改旧计划、分母或Raw。Core/Mart仍按显式清单查询；专属候选catalog更新前先备份验证，旧发布保留。
+
+历史调度层由history_plan/history_runner及collection_budget组成，独立history_*.duckdb只保存任务、明确版本和额度；现有月TaskStore在认证前预检、业务请求前同时保留全局额度。持久绑定阻止月CLI绕过预算，失败不退款。history_bridge复用已验证独立Raw，按缺键扩展完整两月并集，跨年日历及所有跨过的版本边界必须核验。旧Raw/Core结构不迁移。
+
+labels_v2仅在已有Core/V1锚点上生成独立`mart/candidate/labels_v2_YYYYMM`，使用明确selection临时挂载DuckDB的labels_v2.dataset，不替换V1 catalog。报价、保守成交障碍、最终实际回收分层表达；未知和困难行保留。实现、依赖与数据准入见[专题](history_scheduler_and_labels_v2.md)。

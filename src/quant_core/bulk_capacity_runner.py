@@ -132,6 +132,8 @@ class CapacitySession:
         if self.store.used()-self.started>=self.max_new_calls:
             raise StopCapacity('run_call_limit')
         self._before_request(task)
+        from .collection_budget import preflight
+        preflight(self.lake.con,self.campaign)
         if self.provider is None:
             self.provider = self.stack.enter_context(self._make_provider())
         if hasattr(self.provider,'approve'):

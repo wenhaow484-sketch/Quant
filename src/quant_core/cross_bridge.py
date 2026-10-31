@@ -144,23 +144,49 @@ def require_bridge(settings,report):
     if bundle.get('kind')!='adjusted_bridge_bundle_v1' or bundle.get('source_versions')!=refs:raise ValueError('跨月桥接来源不符')
     target=report['target_period'];wanted=set(report.get('bridge_target_symbols',[]))
     if not wanted:raise ValueError('跨月核验缺目标证券范围')
-    required={tuple(sorted((target,p))) for p in (str(pd.Period(target,freq='M')-1),str(pd.Period(target,freq='M')+1)) if p in {r['period'] for r in refs}}
+    periods=sorted(r['period'] for r in refs)
+    if any(pd.Period(a,freq='M')+1!=pd.Period(b,freq='M') for a,b in zip(periods,periods[1:])):
+        raise ValueError('跨月输入不连续，不能跳过中间版本核验')
+    required=set(zip(periods,periods[1:]))
     found=set()
     for reference in bundle['results']:
         evidence=read_json_reference(settings,reference);plan=evidence['plan']
         pair=tuple(sorted(r['period'] for r in plan['source_versions']))
+        union=plan.get('kind')=='adjusted_union_bridge_v2'
+        scope=set(plan['symbols'])
         if (pair in found or pair not in required or any(r not in refs for r in plan['source_versions']) or
-            set(plan['symbols'])!=wanted or evidence.get('pass') is not True or evidence.get('status')!='PASS'):
+            evidence.get('pass') is not True or evidence.get('status')!='PASS'):
             raise ValueError('跨月桥接未通过或范围不足')
-        calendar=calendar_days(settings,plan['calendar_reference'],target)
-        if fingerprint(calendar.strftime('%Y%m%d').tolist())!=report.get('calendar_version'):
+        if union:
+            # 外侧月份本来可能没有研究月IPO；只认这两个明确Core各自的完整并集。
+            from .cross_storage import read_core_reference
+            expected_scope=set().union(*(set(read_core_reference(settings,r)[0]['universe'].stock_code)
+                                         for r in plan['source_versions']))
+        else:expected_scope=wanted
+        if scope!=expected_scope:
+            raise ValueError('跨月桥接未通过或范围不足')
+        if union:
+            from .market_cache import combined_calendar
+            calendar=combined_calendar(settings,plan['calendar_references'],list(pair))
+        else:calendar=calendar_days(settings,plan['calendar_reference'],target)
+        if report.get('market_calendar'):
+            actual=pd.DatetimeIndex(pd.to_datetime(report['market_calendar']))
+            left,right=pd.Timestamp(plan['start']),pd.Timestamp(plan['end'])
+            if list(actual[(actual>=left)&(actual<=right)])!=list(calendar[(calendar>=left)&(calendar<=right)]):
+                raise ValueError('跨月窗口交易日历不一致')
+            calendar=actual
+        elif fingerprint(calendar.strftime('%Y%m%d').tolist())!=report.get('calendar_version'):
             raise ValueError('跨月桥接与Mart交易日历版本不符')
         from .cross_month import window_plan
         windows=window_plan(calendar,target)
-        target_days=calendar[calendar.strftime('%Y-%m')==target]
-        first=windows['required_first_trade_day'] if pair[0]!=target else target_days[0].strftime('%Y%m%d')
-        last=windows['required_last_trade_day'] if pair[1]!=target else target_days[-1].strftime('%Y%m%d')
+        first=max(windows['required_first_trade_day'],pd.Period(pair[0],freq='M').start_time.strftime('%Y%m%d'))
+        last=min(windows['required_last_trade_day'],pd.Period(pair[1],freq='M').end_time.strftime('%Y%m%d'))
         if plan['start']>first or plan['end']<last:raise ValueError('跨月独立核验没有覆盖完整研究窗口')
+        if union:
+            comparison=evidence.get('aggregate_comparison') or {}
+            if comparison.get('pass') is not True or comparison.get('stock_count')!=len(scope):raise ValueError('并集整体价格/收益验证未通过')
+            found.add(pair)
+            continue
         covered=set()
         for task in evidence['tasks']:
             quality=task.get('quality') or {}

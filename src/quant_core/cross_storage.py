@@ -79,6 +79,7 @@ def build_selected_mart(settings,references,calendar,*,target_period,bridge_refe
     target=combined['universe'].loc[combined['universe'].trade_date.dt.strftime('%Y-%m').eq(target_period)]
     verification={'source_versions':references,'target_period':target_period,
         'calendar_version':fingerprint(pd.DatetimeIndex(calendar).strftime('%Y%m%d').tolist()),
+        'market_calendar':pd.DatetimeIndex(calendar).strftime('%Y%m%d').tolist(),
         'bridge_target_symbols':sorted(set(target.stock_code)), 'adjustment_bridge_reference':bridge_reference}
     require_bridge(settings,verification)
     frame,report=build_cross_month(combined,calendar,target_period=target_period,
@@ -88,7 +89,7 @@ def build_selected_mart(settings,references,calendar,*,target_period,bridge_refe
     return frame,report
 
 
-def publish_cross_month(settings,frame,report,*,before_commit=None):
+def publish_cross_month(settings,frame,report,*,before_commit=None,backup_before_update=False):
     if report.get('structural_pass') is not True or report.get('research_ready') is not False:
         raise ValueError('Mart结构未通过或候选标记不符')
     period=report['target_period'].replace('-','')
@@ -100,7 +101,19 @@ def publish_cross_month(settings,frame,report,*,before_commit=None):
     require_bridge(settings,report)
     root=within_root(settings.mart,'candidate/cross_month_'+period)
     catalog=within_root(settings.state,'cross_month_'+period+'.duckdb')
+    backup=None
     with exclusive_file_lock(settings.state/('cross_month_'+period+'.lock')):
+        if backup_before_update and catalog.is_file():
+            import shutil
+            from .market_month import file_reference
+            digest=sha256(catalog)
+            destination=within_root(settings.warehouse,'backups/'+catalog.stem+'_'+digest+'.duckdb')
+            destination.parent.mkdir(parents=True,exist_ok=True)
+            if not destination.exists():
+                with catalog.open('rb') as source,destination.open('xb') as target:shutil.copyfileobj(source,target)
+            if sha256(destination)!=digest:raise ValueError('旧Mart catalog备份哈希不符')
+            with duckdb.connect(str(destination),read_only=True) as saved:saved.execute('SELECT count(*) FROM duckdb_tables()').fetchone()
+            backup=file_reference(settings,destination)
         snapshot=write_monthly_snapshot(settings,{'dataset':frame},report['source_versions'],root=root,
             allowed_tables=('dataset',),policy_version=POLICY,acquire_lock=False)
         identifier=fingerprint({'snapshot':snapshot['fingerprint'],'quality':report})
@@ -120,7 +133,7 @@ def publish_cross_month(settings,frame,report,*,before_commit=None):
                 con.execute('COMMIT')
             except BaseException:con.execute('ROLLBACK');raise
     return {'publication_id':identifier,'snapshot':snapshot,'new_publication':not bool(exists),
-            'quality_report':str(quality_path),'research_ready':False}
+            'quality_report':str(quality_path),'research_ready':False,'catalog_backup':backup}
 
 
 def query_cross_month(settings,period,sql,*,publication_id):

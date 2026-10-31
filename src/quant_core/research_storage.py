@@ -98,7 +98,7 @@ def query_monthly_snapshot(root,manifest,sql,*,table_names,schema):
 def attach_monthly_views(con,root,manifest,*,table_names,schema):
     """先逐文件验哈希，再建立只读Parquet视图；不混扫其他快照。"""
     import re
-    if not re.fullmatch(r'[a-z_]+',schema) or any(not re.fullmatch(r'[a-z_]+',n) for n in table_names):
+    if not re.fullmatch(r'[a-z_][a-z0-9_]*',schema) or any(not re.fullmatch(r'[a-z_]+',n) for n in table_names):
         raise ValueError('非法视图名称')
     root=Path(root).resolve()
     path=Path(manifest).resolve()
