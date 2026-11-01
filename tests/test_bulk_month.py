@@ -124,10 +124,11 @@ class MonthTests(unittest.TestCase):
             self.assertEqual(set(tasks[ids[0]]['params']['symbol']),set(self.plan['remaining_price_symbols']))
             self.assertFalse(set(tasks[ids[0]]['params']['symbol']) & set(self.plan['cached_price_symbols']))
 
-    def test_positive_calls_require_separate_authorization_before_authentication(self):
-        with self.assertRaises(ValueError):run_month(self.settings,self.plan,self.pool,max_new_calls=1)
-        self.assertFalse(month_settings(self.settings).catalog.exists())
-        for invalid in (-1,15,True):
+    def test_standing_authorization_and_optional_run_limit_validation(self):
+        provider=SyntheticProvider(self.pool)
+        result=run_month(self.settings,self.plan,self.pool,max_new_calls=1,provider_factory=lambda:provider)
+        self.assertEqual(result['new_business_calls'],1)  # 长期授权，无需额外开关。
+        for invalid in (-1,True):
             with self.subTest(invalid=invalid),self.assertRaises(ValueError):
                 run_month(self.settings,self.plan,self.pool,max_new_calls=invalid,authorize_new_requests=True)
 
@@ -351,19 +352,20 @@ class MonthTests(unittest.TestCase):
         self.assertTrue(report['structural_pass'])
         self.assertEqual(len(tables['daily_prices']),20040)
 
-    def test_campaign_budget_does_not_reset_or_expand(self):
+    def test_campaign_history_is_preserved_without_enforcing_old_budget(self):
         run_month(self.settings,self.plan,self.pool,max_new_calls=0)
         with Lake(month_settings(self.settings)) as lake:
             store=TaskStore(lake,campaign=MONTH_CAMPAIGN,budget=14)
             for i in range(7):
                 for identifier in self.plan['price_roots'][PRICE_METHODS[0]]+self.plan['price_roots'][PRICE_METHODS[1]]:
                     lake.con.execute("INSERT INTO api_attempts VALUES (?,?,?,NULL,NULL,NULL,'INTERRUPTED','synthetic',NULL)",[MONTH_CAMPAIGN,identifier,100+i])
-        def forbidden():raise AssertionError('exhausted budget must not authenticate')
-        result=run_month(self.settings,self.plan,self.pool,max_new_calls=14,authorize_new_requests=True,provider_factory=forbidden)
-        self.assertEqual(result['used_business_calls'],14)
-        self.assertEqual(result['stopped_reason'],'campaign_budget_exhausted')
+        provider=SyntheticProvider(self.pool)
+        result=run_month(self.settings,self.plan,self.pool,provider_factory=lambda:provider)
+        self.assertEqual(result['used_business_calls'],18)
+        self.assertEqual(result['new_business_calls'],4)
+        self.assertIsNone(result['stopped_reason']);self.assertFalse(result['budget_enforced'])
 
-    def test_extra_splits_stop_with_validation_budget_reserved(self):
+    def test_extra_splits_resume_past_old_budget_and_still_require_independent_checks(self):
         remaining=self.plan['remaining_price_symbols']
         optimized={'execution_authorized':False,'source':self.source,'state_inputs_reusable':True,'batch_size':1000,
             'cached_price_symbols':self.plan['cached_price_symbols'],'remaining_price_symbols':remaining,
@@ -375,14 +377,13 @@ class MonthTests(unittest.TestCase):
         provider=SyntheticProvider(self.pool,truncated_once)
         result=run_month(self.settings,plan,self.pool,max_new_calls=14,authorize_new_requests=True,
             provider_factory=lambda:provider,policy=AdaptiveBatchPolicy(minimum_size=1))
-        self.assertEqual(result['stopped_reason'],'budget_reserved_for_independent_checks')
-        self.assertEqual(result['used_business_calls'],12)
-        self.assertEqual(len(provider.calls),12)
+        self.assertEqual(result['stopped_reason'],'run_call_limit')
+        self.assertEqual(result['used_business_calls'],14)
+        self.assertEqual(len(provider.calls),14)
         self.assertFalse(build_month_candidate(self.settings,plan,self.pool)[1]['structural_pass'])
-        def forbidden():raise AssertionError('must not expand budget on resume')
-        again=run_month(self.settings,plan,self.pool,max_new_calls=14,authorize_new_requests=True,
-            provider_factory=forbidden,policy=AdaptiveBatchPolicy(minimum_size=1))
-        self.assertEqual(again['used_business_calls'],12)
+        again=run_month(self.settings,plan,self.pool,provider_factory=lambda:provider,policy=AdaptiveBatchPolicy(minimum_size=1))
+        self.assertGreater(again['used_business_calls'],14);self.assertIsNone(again['stopped_reason'])
+        self.assertTrue(build_month_candidate(self.settings,plan,self.pool)[1]['structural_pass'])
 
     def test_changed_plan_or_corrupt_cache_never_auto_redownloads(self):
         run_month(self.settings,self.plan,self.pool,max_new_calls=0)

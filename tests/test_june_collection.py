@@ -65,23 +65,24 @@ class CollectionBudgetTests(unittest.TestCase):
         self.assertEqual(again['used_business_calls'],4)
         self.assertEqual(again['new_business_calls'],0)
 
-    def test_cannot_enlarge_same_campaign_and_cannot_exceed_authorized_hundred(self):
+    def test_frozen_budget_metadata_cannot_change_in_place_but_new_plans_are_not_capped(self):
         plan=self.derive()
         run_month(self.settings,plan,self.pool,max_new_calls=0)
         with Lake(month_settings(self.settings,plan)) as lake:
             with self.assertRaises(ValueError):TaskStore(lake,campaign=plan['campaign'],budget=101)
-        with self.assertRaises(ValueError):self.derive(budget=101)
-        with self.assertRaises(ValueError):self.derive(budget=3)
+        self.assertEqual(self.derive(budget=101)['budget'],101)
+        self.assertEqual(self.derive(budget=3)['budget'],3)
         self.assertEqual(sha256(self.prior),self.prior_hash)
 
-    def test_provider_retains_64_call_session_guard_while_campaign_budget_is_100(self):
+    def test_provider_removes_64_call_guard_and_needs_no_extra_authorization(self):
         plan=self.derive()
         provider=MonthProvider(self.settings,plan,remaining=100)
-        self.assertEqual(provider.max_calls,64)
-        with self.assertRaises(ValueError):run_month(self.settings,plan,self.pool,max_new_calls=65,authorize_new_requests=True)
-        with self.assertRaises(ValueError):run_month(self.settings,plan,self.pool,max_new_calls=1)
+        self.assertIsNone(provider.max_calls)
+        fake=fixtures.SyntheticProvider(self.pool)
+        result=run_month(self.settings,plan,self.pool,max_new_calls=65,provider_factory=lambda:fake)
+        self.assertEqual(result['new_business_calls'],4)
 
-    def test_hundred_spent_attempts_cannot_be_reset_by_another_run(self):
+    def test_hundred_prior_attempts_are_kept_while_new_requests_continue(self):
         plan=self.derive()
         run_month(self.settings,plan,self.pool,max_new_calls=0)
         with Lake(month_settings(self.settings,plan)) as lake:
@@ -89,10 +90,10 @@ class CollectionBudgetTests(unittest.TestCase):
             for number in range(100):
                 lake.con.execute("INSERT INTO api_attempts VALUES (?,?,?,NULL,NULL,NULL,'INTERRUPTED','synthetic',NULL)",
                                  [plan['campaign'],task,number+1])
-        def forbidden():raise AssertionError('spent campaign cannot authenticate')
-        result=run_month(self.settings,plan,self.pool,max_new_calls=1,authorize_new_requests=True,provider_factory=forbidden)
-        self.assertEqual(result['used_business_calls'],100)
-        self.assertEqual(result['stopped_reason'],'campaign_budget_exhausted')
+        fake=fixtures.SyntheticProvider(self.pool)
+        result=run_month(self.settings,plan,self.pool,max_new_calls=1,provider_factory=lambda:fake)
+        self.assertEqual(result['used_business_calls'],101)
+        self.assertEqual(result['stopped_reason'],'run_call_limit')
 
     def test_successor_plan_load_checks_parent_hash_and_original_four_caches(self):
         plan=self.derive()

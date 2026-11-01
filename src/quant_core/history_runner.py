@@ -8,7 +8,7 @@ import pandas as pd
 from .bulk_month import load_month_plan,fingerprint
 from .bulk_month_dataset import build_month_candidate
 from .bulk_month_storage import publish_month_candidate
-from .collection_budget import CollectionBudget
+from .collection_budget import CollectionBudget,calls_remaining
 from .config import within_root
 from .cross_storage import core_reference,build_selected_mart,publish_cross_month
 from .history_bridge import make_union_bridge,UnionBridgeSession
@@ -72,7 +72,14 @@ class HistoryStore:
         if payload is None:payload=self.jobs()[job_id]['payload']
         self.con.execute('UPDATE history_jobs SET state=?,payload=?,reason=? WHERE job_id=?',[state,json.dumps(payload),reason,job_id])
     def event(self,value):self.con.execute('INSERT INTO history_events VALUES (?,?)',[utc_now(),json.dumps(value)])
-    def recover(self):self.con.execute("UPDATE history_jobs SET state='PENDING',reason='interrupted' WHERE state='RUNNING'")
+    def recover(self):
+        self.con.execute("UPDATE history_jobs SET state='PENDING',reason='interrupted' WHERE state='RUNNING'")
+        retired={'global_budget_exhausted','campaign_budget_exhausted',
+                 'budget_reserved_for_independent_checks','new_requests_not_authorized'}
+        for job,current in self.jobs().items():
+            if current['state']=='PAUSED' and current['reason'] in retired:
+                self.set_job(job,'PENDING')
+                self.event({'kind':'retired_call_gate_released','job':job,'previous_reason':current['reason']})
 
     def revise(self,period,selection,*,reason):
         if not reason or period not in self.selections():raise ValueError('修订需要明确原因及已有月份')
@@ -126,7 +133,7 @@ def execute_month(settings,store,job,guard,*,authorize,allow_http,provider_facto
         path=save_market_plan(settings,bootstrap);bootstrap_ref=file_reference(settings,path)
         payload=payload|{'bootstrap':bootstrap_ref};store.set_job(job['job_id'],'RUNNING',payload)
     with guard.activate([bootstrap['campaign']]):
-        result=run_market_month(settings,path,max_new_calls=min(64,guard.limit-guard.spent),authorize_new_requests=authorize,
+        result=run_market_month(settings,path,max_new_calls=calls_remaining(guard.limit,guard.spent),authorize_new_requests=authorize,
             allow_http=allow_http,provider_factory=provider_factory,pool_validator=lambda p,f:validate_pool(settings,p,f),
             identity_resolution=payload.get('identity_resolution'),
             on_discovery=lambda d:store.bind_calendar(period[:4],d['calendar_reference']) if d.get('calendar_reference') else None)
@@ -153,7 +160,7 @@ def execute_bridge(settings,store,job,guard,*,authorize,allow_http,provider_fact
     plan=make_union_bridge(settings,parent,references,calendars,prior_results=priors)
     plan_path=immutable_report(settings,'history_union_bridge_plan',plan)
     with guard.activate([parent['campaign']]):
-        result=UnionBridgeSession(settings,parent,plan,max_new_calls=guard.limit-guard.spent,
+        result=UnionBridgeSession(settings,parent,plan,max_new_calls=calls_remaining(guard.limit,guard.spent),
             authorize_new_requests=authorize,allow_http=allow_http,provider_factory=provider_factory).run()
     if not result['pass']:raise HistoryBlocked(result['stopped_reason'] or 'independent_price_conflict')
     return {'bridge_result':True,'report_reference':result['report_reference'],'plan':file_reference(settings,plan_path)}
@@ -179,8 +186,7 @@ def execute_mart(settings,store,job):
             'source_versions':references,'research_ready':False}
 
 
-def run_history(settings,plan,*,selected_jobs=None,max_new_calls=0,authorize_new_requests=False,allow_http=False,provider_factory=None,on_job=None,post_open=False):
-    if max_new_calls and not authorize_new_requests:raise ValueError('真实任务需要当轮范围授权和显式开关')
+def run_history(settings,plan,*,selected_jobs=None,max_new_calls=None,authorize_new_requests=True,allow_http=True,provider_factory=None,on_job=None,post_open=False):
     with open_history(settings,plan) as store:
         store.recover();guard=CollectionBudget(store.con,history_id=plan['history_id'],
             catalog=history_catalog(settings,plan).relative_to(settings.warehouse).as_posix(),total=plan['global_budget'],max_new_calls=max_new_calls)
@@ -197,7 +203,7 @@ def run_history(settings,plan,*,selected_jobs=None,max_new_calls=0,authorize_new
                 store.set_job(job['job_id'],'COMPLETED',store.selections()[job['period']]);done.append(job['job_id'])
                 continue
             if state=='PAUSED':stopped='paused_job:'+job['job_id']+':'+str(store.jobs()[job['job_id']]['reason']);break
-            if post_open and job['kind']=='month' and max_new_calls:
+            if post_open and job['kind']=='month' and max_new_calls!=0:
                 current=store.jobs()[job['job_id']]
                 if current['payload'].get('bootstrap'):
                     if not read_json_reference(settings,current['payload']['bootstrap']).get('post_fields'):
@@ -217,12 +223,12 @@ def run_history(settings,plan,*,selected_jobs=None,max_new_calls=0,authorize_new
                 reason=exc.category if isinstance(exc,ProviderError) else str(exc)
                 resumable=reason in ('global_run_call_limit','run_call_limit','client_daily_limit','client_rate_limit','client_cooldown','rate_limit','retry_window')
                 store.set_job(job['job_id'],'PENDING' if resumable else 'PAUSED',reason=reason);stopped=job['job_id']+':'+reason;break
-        return {'history_id':plan['history_id'],'global_used':guard.used(),'global_budget':plan['global_budget'],
+        return {'history_id':plan['history_id'],'global_used':guard.used(),'global_budget':plan['global_budget'],'budget_enforced':False,
                 'new_business_calls':guard.spent,'completed_this_run':done,'stopped_reason':stopped,'jobs':store.jobs(),'research_ready':False}
 
 
 def resume_history(settings,plan,job_id,*,retry_task=None,identity_resolution=None):
-    """人工确认后的有限恢复；保留全部已用额度、attempt次数与质量失败Raw。"""
+    """核实异常后的有限恢复；保留全部调用、attempt次数与质量失败Raw。"""
     from .bulk_month import month_settings
     from .bulk_tasks import TaskStore,MAX_TASK_ATTEMPTS
     from .lake import Lake

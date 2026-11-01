@@ -46,7 +46,7 @@ class Clock:
 class RequestControlTests(IsolatedCase):
     def controller(self,**kwargs):
         clock=getattr(self,'clock',None) or Clock();self.clock=clock
-        return RequestController(self.settings,RequestPolicy(external_reserve_bytes=0,**kwargs),clock=clock.time,sleep=clock.sleep)
+        return RequestController(self.settings,RequestPolicy(**({'external_reserve_bytes':0,'billing_multiplier':1.,'per_request_overhead_bytes':0}|kwargs)),clock=clock.time,sleep=clock.sleep)
 
     def test_config_cannot_reach_account_ceiling_or_disable_safety_margin(self):
         for kwargs in ({'requests_per_minute':300},{'daily_budget_bytes':5_000_000_000},{'response_cap_bytes':70_000_000}):

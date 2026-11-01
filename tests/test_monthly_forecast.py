@@ -43,9 +43,11 @@ class MonthlyForecastTests(unittest.TestCase):
         self.assertEqual(report['open_field_traffic_multiplier_assumption'],1.5)
         self.assertEqual(report['normal_new_business_calls_estimate'],23)
 
-    def test_forecast_rejects_budget_too_small_for_projected_body(self):
+    def test_forecast_keeps_old_reference_budget_without_blocking_projected_body(self):
         plan,_=self.fixture.plan(budget=20)
-        with self.assertRaises(ValueError):forecast_month(plan,self.measured)
+        report=forecast_month(plan,self.measured)
+        self.assertGreater(report['normal_new_business_calls_estimate'],20)
+        self.assertFalse(report['budget_enforced'])
 
 
 if __name__=='__main__':unittest.main()

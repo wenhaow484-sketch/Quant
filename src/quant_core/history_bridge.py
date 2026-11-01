@@ -77,10 +77,9 @@ def make_union_bridge(settings,parent,references,calendars,*,prior_results=()):
 
 
 class UnionBridgeSession(CapacitySession):
-    def __init__(self,settings,parent,plan,*,authorize_new_requests=False,**kwargs):
-        kwargs.setdefault('max_new_calls',0);kwargs['run_call_ceiling']=64
+    def __init__(self,settings,parent,plan,*,authorize_new_requests=True,**kwargs):
+        kwargs.setdefault('max_new_calls',None)
         super().__init__(settings,None,plan,**kwargs)
-        if self.max_new_calls and not authorize_new_requests:raise ValueError('独立核验新请求需当轮授权')
         if (plan['parent_price_plan_hash']!=parent['fingerprint'] or plan['campaign']!=parent['campaign'] or
             fingerprint({k:v for k,v in plan.items() if k!='fingerprint'})!=plan['fingerprint']):raise ValueError('并集计划不符')
         self.parent=parent;self.campaign=parent['campaign'];self.budget=parent['budget']
@@ -104,7 +103,7 @@ class UnionBridgeSession(CapacitySession):
 
     def _make_provider(self):
         return self.provider_factory() if self.provider_factory else BridgeProvider(self.settings,self.plan,
-            allow_http=self.allow_http,remaining=self.budget-self.store.used())
+            allow_http=self.allow_http)
 
     def _quality(self,task,frame):
         p=task['params'];part=self.pool.loc[self.pool.stock_code.isin(p['symbol'])&self.pool.trade_date.between(pd.Timestamp(p['start_date']),pd.Timestamp(p['end_date']))]

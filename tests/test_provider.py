@@ -124,7 +124,7 @@ class _FakeSDK:
 class ProviderTests(unittest.TestCase):
     def setUp(self):
         self.settings = SimpleNamespace(base_url="https://pandadata.pandaaiquant.com", config_path=Path("unused"))
-        self.provider = PandaDataProvider(self.settings)
+        self.provider = PandaDataProvider(self.settings,allow_http=False,max_calls=16)
         self.daily = {"symbol": ["000001.SZ"], "start_date": "2023-06-19", "end_date": "20230621"}
 
     def assertCategory(self, category, fn):
@@ -132,15 +132,16 @@ class ProviderTests(unittest.TestCase):
             fn()
         self.assertEqual(result.exception.category, category)
 
-    def test_default_https_and_explicit_one_time_http(self):
+    def test_standing_http_default_and_explicit_verified_https(self):
         self.assertEqual(self.provider._gateway(), "https://pandadata.pandaaiquant.com")
-        self.assertEqual(PandaDataProvider(self.settings, allow_http=True)._gateway(), "http://pandadata.pandaaiquant.com")
+        self.assertEqual(PandaDataProvider(self.settings)._gateway(), "http://pandadata.pandaaiquant.com")
+        self.assertIsNone(PandaDataProvider(self.settings).max_calls)
         self.assertEqual(self.settings.base_url, "https://pandadata.pandaaiquant.com")
 
     def test_http_requires_real_boolean_and_exact_official_gateway(self):
         self.assertCategory("invalid_http_authorization", lambda: PandaDataProvider(self.settings, allow_http="false")._gateway())
-        self.assertCategory("https_required", lambda: PandaDataProvider(SimpleNamespace(base_url="http://pandadata.pandaaiquant.com"))._gateway())
-        self.assertCategory("http_gateway_not_authorized", lambda: PandaDataProvider(SimpleNamespace(base_url="https://other.invalid"), allow_http=True)._gateway())
+        self.assertCategory("https_required", lambda: PandaDataProvider(SimpleNamespace(base_url="http://pandadata.pandaaiquant.com"),allow_http=False)._gateway())
+        self.assertCategory("request_origin_blocked", lambda: PandaDataProvider(SimpleNamespace(base_url="https://other.invalid"), allow_http=True)._gateway())
 
     def test_gateway_cannot_embed_private_credentials_or_paths(self):
         for url in ("https://user:password@other.invalid", "https://other.invalid/private", "https://other.invalid?token=x"):

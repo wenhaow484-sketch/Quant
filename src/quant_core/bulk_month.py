@@ -244,7 +244,7 @@ def load_month_plan(settings, path):
     identity = {k: v for k, v in plan.items() if k != 'fingerprint'}
     campaign = month_campaign(plan)
     legacy = campaign == MONTH_CAMPAIGN
-    budget_valid = type(plan['budget']) is int and (plan['budget'] == 14 if legacy else 1 <= plan['budget'] <= MONTH_LIVE_BUDGET)
+    budget_valid = type(plan['budget']) is int and (plan['budget'] == 14 if legacy else 1 <= plan['budget'] <= 1_000_000)
     if (fingerprint(identity) != plan['fingerprint'] or path.stem != 'june_month_plan_' + plan['fingerprint'] or
             not budget_valid or plan['period'] != '2023-06' or
             plan['execution_authorized'] is not False or plan['research_ready'] is not False):
@@ -289,9 +289,9 @@ def load_month_plan(settings, path):
 
 
 def supersede_month_plan(settings, prior_path, review_path, *, budget=100):
-    """创建本轮固定v2授权域；旧14次清单和台账均只读，不借用或重置旧计数。"""
-    if type(budget) is not int or not 1 <= budget <= MONTH_LIVE_BUDGET:
-        raise ValueError('本轮新campaign总预算不得超过明确授权的100次')
+    """保留旧v1→v2派生格式；budget只作历史规划记录，旧输入和计数不改。"""
+    if type(budget) is not int or not 1 <= budget <= 1_000_000:
+        raise ValueError('非法历史规划数值')
     prior, _ = load_month_plan(settings, prior_path)
     if prior['campaign'] != MONTH_CAMPAIGN:
         raise ValueError('本轮v2只能从已验收v1派生，不能另起循环预算')
@@ -308,10 +308,8 @@ def supersede_month_plan(settings, prior_path, review_path, *, budget=100):
                     'sha256': sha256(prior_path), 'fingerprint': prior['fingerprint'],
                     'campaign': prior['campaign'], 'budget': prior['budget']})
     minimum = plan['business_budget']['body'] + plan['business_budget']['validation']
-    if budget < minimum:
-        raise ValueError('新总预算不足以覆盖冻结主体及独立核验')
-    plan['business_budget']['failures_retries_or_split_extra'] = budget-minimum
-    plan.setdefault('traffic_plan',{})['maximum_extra_attempts'] = budget-minimum
+    plan['business_budget']['failures_retries_or_split_extra'] = max(0,budget-minimum)
+    plan.setdefault('traffic_plan',{})['maximum_extra_attempts'] = max(0,budget-minimum)
     plan['fingerprint'] = fingerprint({k:v for k,v in plan.items() if k != 'fingerprint'})
     return plan
 
@@ -336,14 +334,13 @@ def validate_month_scope(method, params, symbols, *, allow_status=False, plan=No
 
 
 class MonthProvider(PandaDataProbeProvider):
-    """只有显式执行授权之后创建；认证、TLS、速率和流量全部沿用共用路径。"""
-    def __init__(self, settings, plan, *, allow_http=False, remaining=14):
+    """项目长期授权下的冻结范围；认证、域名、速率和流量共用保护。"""
+    def __init__(self, settings, plan, *, allow_http=True, remaining=None):
         super().__init__(settings, allow_http=allow_http)
         self.symbols = set(plan['cached_price_symbols']) | set(plan['remaining_price_symbols'])
         self.plan = plan
         self.campaign = month_campaign(plan)
-        # 复用安全Provider的单会话64次边界；campaign可跨会话累计到100。
-        self.max_calls, self.timeout = max(1, min(64, plan['budget'], remaining)), 45
+        self.max_calls, self.timeout = None, 45
         self._approved = set()
 
     def approve(self, task):

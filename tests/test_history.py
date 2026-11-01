@@ -78,9 +78,12 @@ class HistoryTests(unittest.TestCase):
             self.assertEqual(restarted.used(),1)
             with restarted.activate(['market_202301_v1']):
                 self.assertEqual(store.reserve(task['task_id']),2);self.assertEqual(restarted.used(),2)
-                with self.assertRaises(ProviderError):preflight(lake.con,'market_202301_v1')
+                preflight(lake.con,'market_202301_v1')
                 with self.assertRaises(ProviderError):store.reserve(task['task_id'])
-            self.assertEqual(restarted.used(),2)
+                other=task_spec('get_trade_list',{'date':['20230104'],'exchange':'SH'});store.register([other])
+                store.reserve(other['task_id']);self.assertEqual(restarted.used(),3)
+                with self.assertRaises(ProviderError):preflight(lake.con,'market_202301_v1')
+            self.assertEqual(restarted.used(),3)
             with self.assertRaises(ValueError):CollectionBudget(con,history_id='synthetic',catalog='state/synthetic_global.duckdb',total=3,max_new_calls=1)
 
     def test_history_plan_budget_cannot_be_changed_in_place(self):
@@ -134,13 +137,35 @@ class HistoryTests(unittest.TestCase):
             self.assertEqual(next(t['attempts'] for t in tasks.tasks() if t['task_id']==failed['task_id']),2)
         with self.assertRaises(ValueError):resume_history(self.s,plan,job,retry_task=failed['task_id'])
 
-    def test_global_budget_stops_before_any_provider_authentication(self):
+    def test_old_global_budget_is_not_a_gate_but_identity_failures_still_pause(self):
         plan=self.seed_plan(start='2021-01',end='2021-01',global_budget=1)
         provider=fixtures.MonthProvider()
         first=run_history(self.s,plan,selected_jobs=['month:2021-01'],max_new_calls=40,authorize_new_requests=True,provider_factory=lambda:provider)
-        self.assertEqual(first['global_used'],1)
+        self.assertGreater(first['global_used'],1);self.assertFalse(first['budget_enforced'])
         replay=run_history(self.s,plan,selected_jobs=['month:2021-01'],max_new_calls=40,authorize_new_requests=True,provider_factory=lambda:self.fail('exhausted global budget must stop before auth'))
-        self.assertEqual(replay['global_used'],1);self.assertIn('global_budget_exhausted',replay['stopped_reason'])
+        self.assertEqual(replay['global_used'],first['global_used']);self.assertIn('confirmed_code_backfill',replay['stopped_reason'])
+
+    def test_new_history_reference_budgets_do_not_impose_monthly_minimum_call_counts(self):
+        plan=self.seed_plan(start='2021-01',end='2021-02',global_budget=1,month_budget=1)
+        validate_history_plan(self.s,plan)
+        self.assertEqual((plan['global_budget'],plan['month_budget']),(1,1))
+
+    def test_recovery_releases_only_retired_count_gates_not_quality_or_supplier_limits(self):
+        plan=self.seed_plan(start='2021-01',end='2021-02')
+        with open_history(self.s,plan) as store:
+            store.set_job('month:2021-01','PAUSED',reason='campaign_budget_exhausted')
+            store.set_job('month:2021-02','PAUSED',reason='confirmed_code_backfill')
+            store.set_job('bridge:2021-01:2021-02','PAUSED',reason='new_requests_not_authorized')
+            store.set_job('mart:2021-01','PAUSED',reason='client_daily_limit')
+            store.recover();jobs=store.jobs()
+            self.assertEqual(jobs['month:2021-01']['state'],'PENDING')
+            self.assertEqual(jobs['bridge:2021-01:2021-02']['state'],'PENDING')
+            self.assertEqual(jobs['month:2021-02']['state'],'PAUSED')
+            self.assertEqual(jobs['mart:2021-01']['state'],'PAUSED')
+            events=store.con.execute('SELECT count(*) FROM history_events').fetchone()[0]
+            self.assertEqual(events,2);store.recover()
+            self.assertEqual(store.con.execute('SELECT count(*) FROM history_events').fetchone()[0],events)
+            self.assertEqual(store.con.execute('SELECT count(*) FROM collection_calls').fetchone()[0],0)
 
     def test_known_lifecycle_and_obsolete_code_conflicts_are_blocking(self):
         seed,plan,pool,_,_=self.published(5)

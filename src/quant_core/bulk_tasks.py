@@ -116,7 +116,7 @@ def runner_lock(settings):
 class TaskStore:
     def __init__(self, lake, campaign=CAMPAIGN, budget=30):
         self.lake, self.con, self.campaign = lake, lake.con, campaign
-        # 预算属于冻结campaign；旧入口仍各自限定30，不能把供应商速率当总预算。
+        # 冻结预算保留作历史计划记录；实际请求由统一流量/速率及有限重试控制。
         if type(budget) is not int or not 1 <= budget <= 1_000_000:
             raise ValueError('campaign预算必须为正整数且不超过管理计数边界')
         self.con.execute('CREATE TABLE IF NOT EXISTS campaigns(campaign VARCHAR PRIMARY KEY,budget INTEGER)')
@@ -165,8 +165,6 @@ class TaskStore:
     def reserve(self, task_id):
         self.con.execute('BEGIN TRANSACTION')
         try:
-            if self.used() >= self.budget():
-                raise ProviderError('campaign_budget_exhausted')
             number = self.con.execute('SELECT attempts FROM download_tasks WHERE campaign=? AND task_id=?',[self.campaign,task_id]).fetchone()[0] + 1
             if number > MAX_TASK_ATTEMPTS:
                 raise ProviderError('task_attempt_limit')
@@ -189,5 +187,5 @@ class TaskStore:
         if guard:guard.finish(self.campaign,task_id,number,category)
 
     def summary(self):
-        return {'campaign':self.campaign,'budget':self.budget(),'used_business_calls':self.used(),
+        return {'campaign':self.campaign,'budget':self.budget(),'budget_enforced':False,'used_business_calls':self.used(),
                 'states':dict(self.con.execute('SELECT status,count(*) FROM download_tasks WHERE campaign=? GROUP BY status',[self.campaign]).fetchall())}

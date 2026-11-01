@@ -138,11 +138,11 @@ class MarketMonthTests(unittest.TestCase):
         self.assertTrue(result['discovery']['discovery_complete'])
         self.assertIsNone(result['prices']['stopped_reason'])
 
-    def test_authorization_and_month_scope_apply_before_network(self):
+    def test_standing_authorization_preserves_frozen_month_scope(self):
         plan,path=self.plan()
-        with self.assertRaises(ValueError):run_market_month(self.settings,path,max_new_calls=1)
-        with self.assertRaises(ValueError):run_market_month(self.settings,path,max_new_calls=65,authorize_new_requests=True)
-        self.assertEqual(self.provider.calls,[])
+        result=run_market_month(self.settings,path,max_new_calls=65,provider_factory=lambda:self.provider)
+        self.assertGreater(result['new_business_calls'],1)
+        self.assertIsNone(result['prices']['stopped_reason'])
         for method,params in [('get_stock_detail',{}),('get_trade_list',{'date':['20230703'],'exchange':'SH'}),
             ('get_suspended_list',{'start_date':'20230501','end_date':'20230531','is_suspended':True})]:
             with self.assertRaises(ProviderError):validate_discovery_scope(method,params,plan)

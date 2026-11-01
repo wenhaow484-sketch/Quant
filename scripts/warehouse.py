@@ -6,6 +6,7 @@ import _bootstrap
 from quant_core.config import load_settings
 from quant_core.pipeline import run_sample, sample_plan, validate_plan
 from quant_core.lake import query
+from quant_core.request_control import add_transport_arguments
 
 
 def main():
@@ -16,7 +17,7 @@ def main():
     sample.add_argument("--plan")
     sample.add_argument("--write",action="store_true")
     sample.add_argument("--refresh",action="store_true")
-    sample.add_argument("--allow-http-once",action="store_true",help="仅当用户明确批准本次HTTP传输风险时使用，不写配置")
+    add_transport_arguments(sample,legacy_flag='--allow-http-once',dest='allow_http_once')
     sql=sub.add_parser("query")
     sql.add_argument("--snapshot")
     sql.add_argument("--sql",default="SELECT count(*) AS candidate_rows FROM candidate.daily_prices")

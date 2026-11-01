@@ -40,15 +40,16 @@ class BulkStageTests(unittest.TestCase):
         config=self.root/'config.toml';config.write_text('[paths]\ndata_root='+json.dumps((self.root/'data').as_posix()),encoding='utf-8')
         self.settings=load_settings(config)
 
-    def test_persistent_thirty_call_budget_cannot_reset_on_reopen(self):
+    def test_old_thirty_call_metadata_is_preserved_and_task_retries_stay_finite(self):
         with Lake(bulk_settings(self.settings)) as lake:
             store=TaskStore(lake)
             tasks=[task_spec('get_trade_list',pool_task()['params'],revision='budget-'+str(i)) for i in range(30)]
             store.register(tasks)
             for task in tasks:store.reserve(task['task_id'])
+            self.assertEqual(store.reserve(tasks[0]['task_id']),2)
             with self.assertRaises(ProviderError):store.reserve(tasks[0]['task_id'])
         with Lake(bulk_settings(self.settings)) as lake:
-            store=TaskStore(lake);self.assertEqual(store.used(),30)
+            store=TaskStore(lake);self.assertEqual(store.used(),31)
             with self.assertRaises(ValueError):TaskStore(lake,budget=29)
         self.assertFalse(self.settings.catalog.exists())
 

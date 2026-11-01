@@ -19,6 +19,7 @@ from quant_core.bulk_month import (prepare_month_plan, save_month_plan, load_mon
 from quant_core.bulk_month_runner import run_month
 from quant_core.bulk_month_dataset import build_month_candidate
 from quant_core.bulk_month_storage import publish_month_candidate, query_month_candidate
+from quant_core.collection_budget import add_collection_arguments
 
 
 def cached_calendar(settings,legacy_run):
@@ -32,16 +33,14 @@ def main():
     parser.add_argument('--config');parser.add_argument('--legacy-run')
     sub=parser.add_subparsers(dest='command',required=True)
     sub.add_parser('plan')
-    run=sub.add_parser('run');run.add_argument('--write',action='store_true');run.add_argument('--allow-http-this-run',action='store_true')
-    run.add_argument('--max-new-calls',type=int,default=30)
+    run=sub.add_parser('run');run.add_argument('--write',action='store_true');add_collection_arguments(run)
     build=sub.add_parser('build');build.add_argument('--write',action='store_true');build.add_argument('--unit-evidence')
     query=sub.add_parser('query');query.add_argument('--sql',required=True);query.add_argument('--publication-id')
     capacity_plan_parser=sub.add_parser('capacity-plan')
     capacity_plan_parser.add_argument('--max-batch-size',type=int,choices=CAPACITY_SIZES,default=1000)
     capacity_run=sub.add_parser('capacity-run')
     capacity_run.add_argument('--write',action='store_true')
-    capacity_run.add_argument('--allow-http-this-run',action='store_true')
-    capacity_run.add_argument('--max-new-calls',type=int,default=30)
+    add_collection_arguments(capacity_run)
     capacity_run.add_argument('--max-batch-size',type=int,choices=CAPACITY_SIZES,default=1000)
     capacity_report=sub.add_parser('capacity-report')
     capacity_report.add_argument('--write',action='store_true')
@@ -51,9 +50,7 @@ def main():
     month_run = sub.add_parser('month-run')
     month_run.add_argument('--plan', required=True)
     month_run.add_argument('--write', action='store_true')
-    month_run.add_argument('--max-new-calls', type=int, default=0)
-    month_run.add_argument('--authorize-new-requests', action='store_true')
-    month_run.add_argument('--allow-http-this-run', action='store_true')
+    add_collection_arguments(month_run)
     month_build = sub.add_parser('month-build')
     month_build.add_argument('--plan', required=True)
     month_build.add_argument('--write-report', action='store_true')

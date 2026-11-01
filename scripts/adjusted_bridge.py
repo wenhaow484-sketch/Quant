@@ -1,4 +1,4 @@
-"""显式Core版本的独立后复权重叠核验；与指定月共用预算，默认不联网。"""
+"""显式Core版本的独立后复权重叠核验；沿用用量台账，默认不联网。"""
 import argparse
 import json
 from pathlib import Path
@@ -8,6 +8,7 @@ from quant_core.config import load_settings
 from quant_core.bulk_month import load_month_plan
 from quant_core.cross_bridge import BridgeSession,make_bridge_plan
 from quant_core.market_month import immutable_report,file_reference,read_json_reference
+from quant_core.collection_budget import add_collection_arguments
 
 
 def main():
@@ -17,8 +18,7 @@ def main():
     plan.add_argument('--start',required=True);plan.add_argument('--end',required=True)
     plan.add_argument('--target-period',required=True);plan.add_argument('--write',action='store_true')
     run=sub.add_parser('run');run.add_argument('--plan',required=True);run.add_argument('--write',action='store_true')
-    run.add_argument('--max-new-calls',type=int,default=0);run.add_argument('--authorize-new-requests',action='store_true')
-    run.add_argument('--allow-http-this-run',action='store_true')
+    add_collection_arguments(run)
     for child in (plan,run):child.add_argument('--parent-price-plan',required=True)
     args=parser.parse_args();settings=load_settings(args.config)
     parent,_=load_month_plan(settings,args.parent_price_plan)

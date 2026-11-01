@@ -44,7 +44,6 @@ def forecast_month(plan,measurements,*,stock_estimate=None):
         return 1+math.ceil(min(count,max(1,post_calls)*10+40)/POST_OPEN_VERIFIED_BATCH) if plan.get('post_fields') else 2
     validation=controls(stocks,call_counts['get_stock_daily_post'])
     normal=normal_discovery+sum(call_counts.values())+validation
-    if normal>plan['budget']:raise ValueError('规划预算不足以覆盖假设分母正常采集')
     full_keys=round(stocks*sessions*measurements['security_days']/(measurements['stocks']*measurements['sessions']))
     price_http=raw=0
     for method,codes in cache_symbols.items():
@@ -72,7 +71,7 @@ def forecast_month(plan,measurements,*,stock_estimate=None):
         'security_days_estimate':full_keys,'cached_price_code_counts':{k:len(v) for k,v in cache_symbols.items()},
         'new_discovery_calls_exact':normal_discovery,'body_calls_estimate':call_counts,'independent_checks':validation,
         'normal_new_business_calls_estimate':normal,'campaign_budget':plan['budget'],
-        'failure_split_and_retry_reserve_estimate':plan['budget']-normal,
+        'failure_split_and_retry_reserve_estimate':max(0,plan['budget']-normal),'budget_enforced':False,
         'http_body_bytes_estimate':price_http+state_http+trade_http+request_estimate,
         'raw_parquet_bytes_estimate':raw+state_raw+trade_raw,'core_parquet_bytes_estimate':core,
         'catalog_and_metadata_bytes_assumption':8*1024*1024,

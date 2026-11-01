@@ -52,7 +52,7 @@ class InterfaceProbeTests(unittest.TestCase):
             with self.assertRaises(ProviderError):
                 probe._params('get_suspended_list', params)
         self.assertEqual(len(probe_plan()), 13)
-        self.assertFalse(probe.allow_http)
+        self.assertTrue(probe.allow_http)
 
     def test_new_methods_do_not_expand_default_sample_or_core(self):
         item = probe_plan()[0]

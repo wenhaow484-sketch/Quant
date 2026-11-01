@@ -1,4 +1,4 @@
-"""下载→不可变Raw→质量检查→任务完成；预算在远程调用前持久化保留。"""
+"""下载→不可变Raw→质量检查→任务完成；调用尝试在请求前持久记账。"""
 from contextlib import ExitStack
 from datetime import datetime,timedelta,timezone
 import time
@@ -9,6 +9,7 @@ from .bulk_provider import BulkPilotProvider, validate_pilot_scope
 from .bulk_quality import validate_response
 from .lake import Lake,json_new,request_key,utc_now
 from .provider import ProviderError
+from .collection_budget import checked_call_limit,call_limit_reached
 from .research_dataset import is_shsz_ashare
 
 
@@ -27,8 +28,8 @@ def historical_members(lake,store):
     return members
 
 
-def run_pilot_tasks(settings, tasks, *, allow_http=False, max_new_calls=30, provider_factory=None, on_saved=None):
-    if type(max_new_calls) is not int or not 0<=max_new_calls<=30:raise ValueError('单次新增请求上限为0—30')
+def run_pilot_tasks(settings, tasks, *, allow_http=True, max_new_calls=None, provider_factory=None, on_saved=None):
+    checked_call_limit(max_new_calls)
     for task in tasks:
         validate_pilot_scope(task['method'],task['params'])
         if 'context' in task['expected']:
@@ -67,7 +68,7 @@ def run_pilot_tasks(settings, tasks, *, allow_http=False, max_new_calls=30, prov
             # 崩溃也已经消耗一次保守预算；先恢复已登记Raw，再阻止第三次远程尝试。
             if task['attempts'] >= MAX_TASK_ATTEMPTS:
                 store.mark(task['task_id'],'FAILED',category='task_attempt_limit');continue
-            if store.used()-started>=max_new_calls or store.used()>=store.budget():continue
+            if call_limit_reached(max_new_calls,store.used()-started):continue
             if task['method'] in ('get_stock_daily','get_stock_daily_post'):
                 if members is None:members=historical_members(lake,store)
                 if members is None:
@@ -80,7 +81,7 @@ def run_pilot_tasks(settings, tasks, *, allow_http=False, max_new_calls=30, prov
             if provider is None:
                 try:
                     provider=stack.enter_context(provider_factory() if provider_factory else
-                        BulkPilotProvider(settings,tasks,allow_http=allow_http,remaining=store.budget()-store.used()))
+                        BulkPilotProvider(settings,tasks,allow_http=allow_http))
                 except ProviderError as exc:
                     store.mark(task['task_id'],'FAILED',category=exc.category);report['stopped_category']=exc.category;break
             number=store.reserve(task['task_id']);tick=time.monotonic()

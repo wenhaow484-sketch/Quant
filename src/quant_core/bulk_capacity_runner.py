@@ -1,4 +1,4 @@
-"""冻结容量计划、持久预算、独立拆分对照及自适应回退；不发布Core/Mart。"""
+"""冻结容量计划、持久用量统计、独立拆分对照及回退；不发布Core/Mart。"""
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 import json
@@ -16,6 +16,7 @@ from .bulk_quality import validate_response
 from .bulk_tasks import MAX_TASK_ATTEMPTS, PILOT_SYMBOLS, TaskStore, bulk_settings, runner_lock
 from .lake import Lake, json_new, request_key, utc_now
 from .provider import ProviderError
+from .collection_budget import checked_call_limit,call_limit_reached
 
 
 class StopCapacity(RuntimeError):
@@ -44,12 +45,9 @@ def compare_frames(whole, pieces, fields, *, overlap_only=False):
 
 
 class CapacitySession:
-    def __init__(self, settings, pool, plan, *, allow_http=False, max_new_calls=30, provider_factory=None,
-                 on_progress=None, policy=None, on_saved=None, run_call_ceiling=30):
-        if type(run_call_ceiling) is not int or run_call_ceiling < 1:
-            raise ValueError('非法单次运行边界')
-        if type(max_new_calls) is not int or not 0<=max_new_calls<=run_call_ceiling:
-            raise ValueError('单次新增请求超出该入口运行边界')
+    def __init__(self, settings, pool, plan, *, allow_http=True, max_new_calls=None, provider_factory=None,
+                 on_progress=None, policy=None, on_saved=None, run_call_ceiling=None):
+        checked_call_limit(max_new_calls)
         self.settings,self.pool,self.plan = settings,pool,plan
         self.allow_http,self.max_new_calls = allow_http,max_new_calls
         self.provider_factory,self.on_progress,self.on_saved = provider_factory,on_progress,on_saved
@@ -61,10 +59,10 @@ class CapacitySession:
 
     def _make_provider(self):
         return (self.provider_factory() if self.provider_factory else
-                CapacityProvider(self.settings,self.plan,allow_http=self.allow_http,remaining=self.budget-self.store.used()))
+                CapacityProvider(self.settings,self.plan,allow_http=self.allow_http))
 
     def _before_request(self, task):
-        """月执行器在共用持久化请求路径之前加范围/授权及校验预算保护。"""
+        """月执行器在共用持久化请求路径之前核验冻结任务范围。"""
 
     def _raw_metadata(self, identifier, metrics):
         return {'bulk_task_id':identifier,'capacity_campaign':self.campaign,'network_metrics':metrics}
@@ -127,9 +125,7 @@ class CapacitySession:
         if task['attempts']>=MAX_TASK_ATTEMPTS:
             self.store.mark(identifier,'FAILED',category='task_attempt_limit')
             return None,False
-        if self.store.used()>=self.budget:
-            raise StopCapacity('campaign_budget_exhausted')
-        if self.store.used()-self.started>=self.max_new_calls:
+        if call_limit_reached(self.max_new_calls,self.store.used()-self.started):
             raise StopCapacity('run_call_limit')
         self._before_request(task)
         from .collection_budget import preflight

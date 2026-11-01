@@ -1,4 +1,4 @@
-"""跨月业务额度：请求前持久预留；崩溃不退款，月CLI不能绕过已绑定全局预算。"""
+"""跨月调用统计与可选运行限额；历史预算留存，不作为长期授权门槛。"""
 from contextlib import contextmanager
 from contextvars import ContextVar
 import json
@@ -7,6 +7,31 @@ from .provider import ProviderError
 from .lake import utc_now
 
 _ACTIVE=ContextVar('quant_collection_budget',default=None)
+
+
+def checked_call_limit(value):
+    """None表示不设调用次数上限；0明确禁止新增请求。"""
+    if value is not None and (type(value) is not int or value<0):
+        raise ValueError('运行次数控制须为非负整数或None')
+    return value
+
+
+def calls_remaining(limit,used=0):
+    checked_call_limit(limit)
+    return None if limit is None else max(0,limit-used)
+
+
+def call_limit_reached(limit,used):
+    return limit is not None and used>=limit
+
+
+def add_collection_arguments(parser):
+    from .request_control import add_transport_arguments
+    parser.add_argument('--max-new-calls',type=int,default=None,
+        help='可选运行控制；省略不限制次数，0仅复用缓存，正整数限制本次运行')
+    parser.add_argument('--authorize-new-requests',action='store_true',default=True,
+        help='旧命令兼容，项目范围内采集已长期授权')
+    add_transport_arguments(parser)
 
 
 def bind_scope(con,campaign):
@@ -44,8 +69,8 @@ def preflight(con,campaign):
 
 class CollectionBudget:
     def __init__(self,con,*,history_id,catalog,total,max_new_calls):
-        if type(total) is not int or total<1 or type(max_new_calls) is not int or not 0<=max_new_calls<=64:
-            raise ValueError('非法全局/本次业务额度')
+        if type(total) is not int or total<1:raise ValueError('非法历史预算记录')
+        checked_call_limit(max_new_calls)
         self.con,self.history_id,self.catalog,self.total=con,history_id,catalog,total
         self.limit,self.spent=max_new_calls,0
         con.execute('CREATE TABLE IF NOT EXISTS collection_budgets(history_id VARCHAR PRIMARY KEY,total BIGINT)')
@@ -57,14 +82,13 @@ class CollectionBudget:
     def used(self):return self.con.execute('SELECT count(*) FROM collection_calls WHERE history_id=?',[self.history_id]).fetchone()[0]
 
     def check(self):
-        if self.used()>=self.total:raise ProviderError('global_budget_exhausted')
-        if self.spent>=self.limit:raise ProviderError('global_run_call_limit')
+        if call_limit_reached(self.limit,self.spent):raise ProviderError('global_run_call_limit')
 
     def reserve(self,campaign,task_id,attempt):
         # 全局先落盘，月台账后提交，HTTP最后发送；跨库崩溃最多多占额度，绝不少计。
         key=[self.history_id,campaign,task_id,attempt]
         exists=self.con.execute('SELECT 1 FROM collection_calls WHERE history_id=? AND campaign=? AND task_id=? AND attempt=?',key).fetchone()
-        if self.spent>=self.limit:raise ProviderError('global_run_call_limit')
+        if call_limit_reached(self.limit,self.spent):raise ProviderError('global_run_call_limit')
         if not exists:
             self.check()
             self.con.execute("INSERT INTO collection_calls VALUES (?,?,?,?,?,'RESERVED',NULL)",key+[utc_now()])

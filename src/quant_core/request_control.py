@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import time
+import math
 import tomllib
 import uuid
 
@@ -14,6 +15,13 @@ from .locking import exclusive_file_lock
 CONTROL_CATEGORIES = ('client_daily_limit', 'client_rate_limit', 'client_cooldown', 'response_size_limit')
 
 
+def add_transport_arguments(parser,*,legacy_flag='--allow-http-this-run',dest='allow_http_this_run'):
+    group=parser.add_mutually_exclusive_group()
+    group.add_argument(legacy_flag,dest=dest,action='store_true',default=True,
+        help='旧命令兼容：项目已长期允许官方HTTP，无须逐次授权')
+    group.add_argument('--https-only',dest=dest,action='store_false',help='仅使用HTTPS并严格验证证书，不回退HTTP')
+
+
 class RequestControlError(RuntimeError):
     def __init__(self, category):
         self.category = category
@@ -22,20 +30,29 @@ class RequestControlError(RuntimeError):
 
 @dataclass(frozen=True)
 class RequestPolicy:
-    requests_per_minute: int = 120
+    requests_per_minute: int = 240
     daily_budget_bytes: int = 4_000_000_000
     external_reserve_bytes: int = 100_000_000
     response_cap_bytes: int = 64 * 1024 * 1024
     cooldown_seconds: int = 60
+    billing_multiplier: float = 2.0
+    per_request_overhead_bytes: int = 4096
 
     def __post_init__(self):
         limits = [(self.requests_per_minute, 1, 240), (self.daily_budget_bytes, 1, 4_000_000_000),
                   (self.external_reserve_bytes, 0, 4_000_000_000),
+                  (self.per_request_overhead_bytes, 0, 1_000_000),
                   (self.response_cap_bytes, 1, 64 * 1024 * 1024), (self.cooldown_seconds, 60, 3600)]
         if any(type(value) is not int or not low <= value <= high for value, low, high in limits):
             raise ValueError('客户端请求控制参数超过安全边界')
         if self.daily_budget_bytes <= self.external_reserve_bytes:
             raise ValueError('每日预算必须大于其他会话预留')
+        if (isinstance(self.billing_multiplier,bool) or not isinstance(self.billing_multiplier,(int,float)) or
+            not math.isfinite(self.billing_multiplier) or self.billing_multiplier<1):
+            raise ValueError('计费保守估算乘数至少为1且须有限')
+
+    def estimated_bytes(self,body_bytes,requests=1):
+        return math.ceil(body_bytes*self.billing_multiplier)+requests*self.per_request_overhead_bytes
 
 
 def load_request_policy(settings):
@@ -85,9 +102,10 @@ class RequestController:
                 count = con.execute('SELECT count(*) FROM network_attempts WHERE started_at>?', [now - 60.]).fetchone()[0]
                 if count >= self.policy.requests_per_minute:
                     raise RequestControlError('client_rate_limit')
-                charged = con.execute('SELECT coalesce(sum(request_bytes+CASE WHEN finished THEN response_bytes ELSE reserved_bytes END),0) FROM network_attempts WHERE day=?', [day]).fetchone()[0]
+                body,transfers = con.execute('SELECT coalesce(sum(request_bytes+CASE WHEN finished THEN response_bytes ELSE reserved_bytes END),0),count(*) FROM network_attempts WHERE day=?', [day]).fetchone()
+                charged = self.policy.estimated_bytes(body,transfers)
                 reserve = self.policy.response_cap_bytes + 1
-                if charged + request_bytes + reserve + self.policy.external_reserve_bytes > self.policy.daily_budget_bytes:
+                if charged + self.policy.estimated_bytes(request_bytes+reserve) + self.policy.external_reserve_bytes > self.policy.daily_budget_bytes:
                     raise RequestControlError('client_daily_limit')
                 wait = max(0., self._state(con, 'next_slot') - now)
                 if wait <= 0:
@@ -117,7 +135,11 @@ class RequestController:
 
     def summary(self):
         with self._connection() as con:
-            rows = con.execute('SELECT kind,count(*),sum(request_bytes),sum(response_bytes),sum(CASE WHEN finished THEN 0 ELSE reserved_bytes END) FROM network_attempts GROUP BY kind').fetchall()
-            return {'transfers': [dict(zip(['kind','count','request_body_bytes','response_body_bytes','unfinished_reserved_bytes'], row)) for row in rows],
+            rows = con.execute('SELECT kind,count(*),sum(request_bytes),sum(response_bytes),sum(CASE WHEN finished THEN 0 ELSE reserved_bytes END),sum(request_bytes+CASE WHEN finished THEN response_bytes ELSE reserved_bytes END) FROM network_attempts GROUP BY kind').fetchall()
+            return {'transfers': [dict(zip(['kind','count','request_body_bytes','response_body_bytes','unfinished_reserved_bytes','charged_body_bytes'], row)) for row in rows],
                     'cooldown_until': self._state(con, 'cooldown_until'),
+                    'policy':{'requests_per_minute':self.policy.requests_per_minute,'daily_budget_bytes':self.policy.daily_budget_bytes,
+                        'billing_multiplier':self.policy.billing_multiplier,'per_request_overhead_bytes':self.policy.per_request_overhead_bytes,
+                        'external_reserve_bytes':self.policy.external_reserve_bytes},
+                    'estimated_account_bytes':self.policy.estimated_bytes(sum(r[5] or 0 for r in rows),sum(r[1] for r in rows)),
                     'scope': 'HTTP_body_bytes_not_TCP_headers_or_confirmed_supplier_billing'}

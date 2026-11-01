@@ -9,6 +9,7 @@ from quant_core.lake import json_new, utc_now
 from quant_core.research_cache import build_cached_research
 from quant_core.research_sample import collect_research_sample, research_requests
 from quant_core.research_storage import query_research_snapshot, write_research_snapshot
+from quant_core.request_control import add_transport_arguments
 
 
 def main():
@@ -18,7 +19,7 @@ def main():
     sub.add_parser('plan')
     collect = sub.add_parser('collect')
     collect.add_argument('--write', action='store_true')
-    collect.add_argument('--allow-http-this-run', action='store_true')
+    add_transport_arguments(collect)
     build = sub.add_parser('build')
     build.add_argument('--legacy-run', required=True)
     build.add_argument('--write', action='store_true')

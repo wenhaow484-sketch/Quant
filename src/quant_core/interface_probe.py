@@ -1,4 +1,4 @@
-"""固定少量请求的接口调查；不标准化、不发布 Core、不隐含 HTTP 授权。"""
+"""固定请求的接口调查；使用项目长期采集权限，不标准化或发布Core。"""
 from contextlib import ExitStack
 from dataclasses import replace
 import math
@@ -44,8 +44,8 @@ def probe_plan():
 class PandaDataProbeProvider(PandaDataProvider):
     """复用认证和网络保护，仅接受上面逐项公开的请求。主适配器仍限两只股票。"""
 
-    def __init__(self, settings, allow_http=False):
-        super().__init__(settings, allow_http=allow_http, max_calls=len(probe_plan()), timeout=25)
+    def __init__(self, settings, allow_http=True):
+        super().__init__(settings, allow_http=allow_http, timeout=25)
         self._approved = {request_key(p['method'], p['params']) for p in probe_plan()}
 
     def _params(self, method, params):
@@ -82,7 +82,7 @@ def probe_settings(settings):
     return replace(settings, catalog=catalog)
 
 
-def run_probe(settings, allow_http=False, provider=None):
+def run_probe(settings, allow_http=True, provider=None):
     """幂等复用已核验 Raw；无 refresh，失败不重试，空响应作为证据保留。"""
     scoped = probe_settings(settings)
     result = {'run_id': uuid.uuid4().hex, 'started_at': utc_now(),

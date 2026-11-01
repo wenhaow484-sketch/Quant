@@ -22,6 +22,7 @@ from .lake import Lake,json_new,parquet_new,sha256,request_key
 from .market_cache import read_evidence,evidence_id,calendar_days
 from .market_period import month_period,month_bounds,market_days
 from .provider import ProviderError
+from .collection_budget import calls_remaining
 from .research_cache import _observations,calendar_from_cache
 from .research_dataset import build_universe
 
@@ -100,7 +101,7 @@ def make_market_plan(settings,year,month,*,caches,budget=100,version=1,unit_cont
         plan['calendar']=None;plan['batch_size']=None
         plan['discovery_tasks']=[calendar_task(plan)]
     new_discovery=sum(t['task_id'] not in discovery_cache_map(plan) for t in plan['discovery_tasks'])
-    if budget<new_discovery+2:raise ValueError('业务预算不足以保留独立核验余量')
+    # budget仅保留历史规划数，不限制当前发现或独立核验调用。
     return _seal(plan)
 
 
@@ -182,9 +183,9 @@ def validate_discovery_scope(method,params,plan):
 
 
 class DiscoveryProvider(PandaDataProbeProvider):
-    def __init__(self,settings,plan,*,allow_http=False,remaining=64):
+    def __init__(self,settings,plan,*,allow_http=True,remaining=None):
         super().__init__(settings,allow_http=allow_http)
-        self.plan=plan;self.max_calls=max(1,min(64,remaining));self.timeout=45;self._approved=set()
+        self.plan=plan;self.max_calls=None;self.timeout=45;self._approved=set()
 
     def approve(self,task):
         validate_discovery_scope(task['method'],task['params'],self.plan)
@@ -196,22 +197,19 @@ class DiscoveryProvider(PandaDataProbeProvider):
 
 
 class DiscoverySession(CapacitySession):
-    def __init__(self,settings,plan,*,authorize_new_requests=False,**kwargs):
+    def __init__(self,settings,plan,*,authorize_new_requests=True,**kwargs):
         super().__init__(settings,pd.DataFrame(columns=['stock_code','trade_date']),
-            plan|{'tasks':plan['discovery_tasks']},run_call_ceiling=min(64,plan['budget']),**kwargs)
+            plan|{'tasks':plan['discovery_tasks']},**kwargs)
         self.plan=plan;self.campaign=plan['campaign'];self.budget=plan['budget']
-        if self.max_new_calls and not authorize_new_requests:raise ValueError('新增真实请求需要本轮明确授权')
-        self.authorize_new_requests=authorize_new_requests
+        self.authorize_new_requests=True
         self.references=discovery_cache_map(plan)
 
     def _make_provider(self):
         return self.provider_factory() if self.provider_factory else DiscoveryProvider(self.settings,self.plan,
-            allow_http=self.allow_http,remaining=self.budget-self.store.used())
+            allow_http=self.allow_http)
 
     def _before_request(self,task):
-        if not self.authorize_new_requests:raise StopCapacity('new_requests_not_authorized')
         validate_discovery_scope(task['method'],task['params'],self.plan)
-        if self.budget-self.store.used()<=2:raise StopCapacity('budget_reserved_for_independent_checks')
 
     def _raw_metadata(self,identifier,metrics):
         return {'bulk_task_id':identifier,'market_campaign':self.campaign,
@@ -405,7 +403,7 @@ def load_market_price_plan(settings,path):
     return plan,pool
 
 
-def run_market_month(settings,path,*,max_new_calls=0,authorize_new_requests=False,allow_http=False,provider_factory=None,on_progress=None,lifecycle_evidence=None,pool_validator=None,on_discovery=None,identity_resolution=None):
+def run_market_month(settings,path,*,max_new_calls=None,authorize_new_requests=True,allow_http=True,provider_factory=None,on_progress=None,lifecycle_evidence=None,pool_validator=None,on_discovery=None,identity_resolution=None):
     plan=load_market_plan(settings,path)
     discovery=DiscoverySession(settings,plan,max_new_calls=max_new_calls,authorize_new_requests=authorize_new_requests,
         allow_http=allow_http,provider_factory=provider_factory,on_progress=on_progress).run()
@@ -420,7 +418,7 @@ def run_market_month(settings,path,*,max_new_calls=0,authorize_new_requests=Fals
         if read_pool_review(settings,prices['pool_review'],period=prices['period'])['confirmed_omitted_security_days']:
             result['stopped_reason']='confirmed_universe_omission'
         else:
-            remainder=max_new_calls-discovery['new_business_calls']
+            remainder=calls_remaining(max_new_calls,discovery['new_business_calls'])
             run=MonthSession(settings,pool,prices,max_new_calls=remainder,authorize_new_requests=authorize_new_requests,
                 allow_http=allow_http,provider_factory=provider_factory,on_progress=on_progress,
                 lifecycle_evidence=lifecycle_evidence,

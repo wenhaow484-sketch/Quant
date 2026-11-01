@@ -62,8 +62,8 @@ def month_estimate(sessions=None,*,reused=False):
 def make_history_plan(settings,seeds,*,start='2021-01',end='2026-10',global_budget=7000,month_budget=100,version=1):
     start,end=month_period(start),month_period(end)
     if start>end or type(version) is not int or version<1:raise ValueError('非法历史范围/版本')
-    if type(global_budget) is not int or global_budget<1 or type(month_budget) is not int or month_budget<50:
-        raise ValueError('预算应保留故障和独立核验空间；月预算至少50')
+    if type(global_budget) is not int or global_budget<1 or type(month_budget) is not int or month_budget<1:
+        raise ValueError('历史规划数值须为正整数；不作为运行调用上限')
     periods=[str(p) for p in pd.period_range(start,end,freq='M')]
     core_seeds=seeds.get('months',{});calendars=seeds.get('calendars',{})
     for period,seed in core_seeds.items():

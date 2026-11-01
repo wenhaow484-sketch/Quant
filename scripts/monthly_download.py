@@ -14,6 +14,7 @@ from quant_core.market_month import (make_market_plan,save_market_plan,load_mark
     read_json_reference,immutable_report,file_reference)
 from quant_core.market_period import month_period
 from quant_core.monthly_forecast import june_measurements,forecast_month
+from quant_core.collection_budget import add_collection_arguments
 
 
 def main():
@@ -26,8 +27,7 @@ def main():
     plan.add_argument('--write',action='store_true')
     plan.add_argument('--post-open',action='store_true',help='新计划同时获取后复权open和close')
     run=sub.add_parser('run');run.add_argument('--plan',required=True);run.add_argument('--write',action='store_true')
-    run.add_argument('--max-new-calls',type=int,default=0);run.add_argument('--authorize-new-requests',action='store_true')
-    run.add_argument('--allow-http-this-run',action='store_true')
+    add_collection_arguments(run)
     run.add_argument('--lifecycle-evidence',help='绑定本月价格计划的官方生命周期增补JSON；不改冻结分母')
     build=sub.add_parser('build');build.add_argument('--price-plan',required=True);build.add_argument('--write',action='store_true')
     query=sub.add_parser('query');query.add_argument('--price-plan',required=True);query.add_argument('--publication-id',required=True);query.add_argument('--sql',required=True)

@@ -1,4 +1,4 @@
-"""七只股票、2023年5—7月及六月名单的有界授权域；不放开原适配器。"""
+"""旧七股试点的固定业务参数契约；不改变通用月执行器的范围。"""
 from .bulk_tasks import PILOT_SYMBOLS
 from .interface_probe import PandaDataProbeProvider
 from .lake import request_key
@@ -27,10 +27,10 @@ def validate_pilot_scope(method, params):
 
 
 class BulkPilotProvider(PandaDataProbeProvider):
-    def __init__(self, settings, tasks, *, allow_http=False, remaining=30):
+    def __init__(self, settings, tasks, *, allow_http=True, remaining=None):
         for task in tasks:validate_pilot_scope(task['method'],task['params'])
         super().__init__(settings,allow_http=allow_http)
-        self.max_calls=max(1,min(remaining,30))
+        self.max_calls=None
         self.timeout=35
         self._approved={request_key(t['method'],t['params']) for t in tasks}
 

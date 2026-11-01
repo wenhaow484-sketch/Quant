@@ -36,7 +36,7 @@ def validate_plan(plan):
         raise ValueError("本次仅授权两只股票小样本")
 
 
-def run_sample(settings,plan=None,provider=None,refresh=False,allow_http=False):
+def run_sample(settings,plan=None,provider=None,refresh=False,allow_http=True):
     plan=sample_plan() if plan is None else plan
     validate_plan(plan)
     run_id=uuid.uuid4().hex
@@ -51,7 +51,7 @@ def run_sample(settings,plan=None,provider=None,refresh=False,allow_http=False):
                 record=None if refresh else lake.cached(method,params)
                 if record is None:
                     if active is None:
-                        active=stack.enter_context(provider if provider is not None else PandaDataProvider(settings,allow_http=allow_http,max_calls=16))
+                        active=stack.enter_context(provider if provider is not None else PandaDataProvider(settings,allow_http=allow_http))
                     frame=active.fetch(method,params)
                     record=lake.save_raw(method,params,frame,active.meta,getattr(active,"sensitive_values",()))
                     result["downloaded"]+=1

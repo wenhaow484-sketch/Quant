@@ -29,7 +29,7 @@ python scripts/warehouse.py sample
 
 被 Git 跟踪的文档和模板使用同一份通用版本，不保留手工维护的本机替代版。已有 `config/local.toml` 保留在本地且不纳管；实际配置优先级、数据根和新 catalog 的只读查询已在[清理与配置核验报告](cleanup_report.md)中验证。旧测试库位置重建为空库不影响新 warehouse 查询。
 
-认证信息只从 `PANDA_DATA_USERNAME` / `PANDA_DATA_PASSWORD`、兼容的 `DEFAULT_USERNAME` / `DEFAULT_PASSWORD` 或本地配置的 `[pandadata]` 节读取。密码和 Token 不得作为 CLI 参数、聊天内容、日志或 Git 文件保存。`PANDA_DATA_BASE_URL` 可以覆盖网关，但默认及长期配置应使用供应商确认、证书有效的 HTTPS 地址。
+认证信息只从`PANDA_DATA_USERNAME` / `PANDA_DATA_PASSWORD`、兼容的`DEFAULT_USERNAME` / `DEFAULT_PASSWORD`或本地配置的`[pandadata]`节读取。密码和Token不得作为CLI参数、聊天内容、日志或Git文件保存。网关配置即使被`PANDA_DATA_BASE_URL`覆盖，也必须通过官方固定域名、标准端口及无认证信息/路径/查询参数检查。
 
 真实小样本采集需要有效账号、接口权限及可用网关：
 
@@ -39,7 +39,7 @@ python scripts/warehouse.py sample --write
 
 首次调用逐个保存 Raw，后续默认重用哈希校验通过的已完成请求，实现中断恢复。`--refresh` 会重新请求并生成新批次，用于显式的历史修订；不会覆盖原始文件。真实 API 是否成功，以该次本地运行报告为准；本文不预先声明本轮采集成功。
 
-## HTTPS 检查与一次性 HTTP 授权
+## 官方HTTP长期权限与HTTPS模式
 
 2026-10-25 的匿名探测未携带账号、密码或 Token：
 
@@ -49,15 +49,20 @@ python scripts/warehouse.py sample --write
 | `https://pandadatamcp.pandaaiquant.com` | TLS 校验通过；根路径 HEAD 返回 404。它是官方 OAuth MCP 入口，不能据此当成 SDK REST 网关 |
 | `https://www.pandaaiquant.com` | TLS 校验通过，根路径 HEAD 返回 200 |
 
-没有因上述失败关闭 TLS 校验或自动降级。用户仅授权了本次两只股票、12 个有限业务请求使用官方 HTTP 网关；在此授权内的命令是：
+上表保留当时的匿名检查事实。2026-11-01用户明确授予项目长期HTTP/API权限：默认可使用官方固定HTTP origin，不再逐次确认请求次数。旧一次性HTTP开关继续兼容；当前普通命令无需额外许可参数：
 
 ```powershell
-python scripts/warehouse.py sample --write --allow-http-once
+python scripts/warehouse.py sample --write
+python scripts/warehouse.py sample --write --https-only
 ```
 
-该开关仅影响本次 Provider，会临时选用官方固定 HTTP origin，不改本地配置、环境变量或 SDK 安装文件。不能将本次授权当作以后运行的默认许可，也不要把 HTTP 地址永久写入配置。
+默认HTTP是明确的项目策略，不是发生TLS错误后的隐式回退；不改本地配置、环境变量或SDK安装。`--https-only`选择HTTPS并严格校验证书，失败正常报错，不改用HTTP或关闭证书校验。HTTP/HTTPS均只接受`pandadata.pandaaiquant.com`及对应标准端口，所有重定向均阻断，MCP入口和其他域名不能作为SDK凭据发送目标。
 
 适配器去掉 SDK 登录请求中冗余的 Basic Authorization，避免发送可还原原密码的 Basic 头；JSON 登录仍发送用户名和密码 MD5，业务接口仍发送 Token。HTTP 下这些信息缺少传输保护，MD5 和 Token 仍有被截获、重放的风险；去掉 Basic 头不等于获得 HTTPS 保护。若服务拒绝这种登录方式，应报告失败，不能静默恢复 Basic。
+
+网络控制默认240次/分钟、每日4GB上限，串行并统计认证、失败和重试。无法确认供应商计费口径时，按HTTP体×2＋每请求4096字节保守估算，另留100MB外部余量；崩溃或未知传输仍占完整响应预留。该估算不是已核实账单，其他客户端或数据根的用量仍需协调。默认取消单次/月度/全局业务调用次数门槛；旧计划预算和全部已用统计不变。`--max-new-calls 0`明确缓存重放，省略此参数则按所选任务和流量/速率门执行。
+
+此次权限调整完成317项全量离线回归及30项权限/计量专项回归，原测试保留并更新旧权限断言，新增9项测试。覆盖超过旧30/64/7000次门槛、统计跨重启、零请求重放、域名/重定向/Token保护、80%上限、未知传输预留，以及只释放旧次数门槛暂停而不放开质量/身份阻断。使用合成数据并禁止网络；实际新增业务/认证均0，1,517个既有数据文件和台账哈希未变，70个月/209任务冻结计划验证通过，SDK及本地配置未改。此结果仅验证权限和控制机制，不是新的金融数据验收。
 
 ## 查询入口
 

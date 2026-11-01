@@ -40,6 +40,10 @@ archive/              旧代码、数据和 Git 本地备份，不进入 Git
 
 ## 运行
 
+PandaData已获项目范围内的长期HTTP/API采集授权，普通下载、补采和验证不再逐次确认请求次数。仅允许固定官方网关`pandadata.pandaaiquant.com`，拒绝外部域名、异常端口和重定向；账号、密码及Token继续只在内存/安全本地配置中使用。默认可用官方HTTP；`--https-only`强制验证HTTPS且不回退，不关闭证书校验。
+
+统一网络上限为240次/分钟、每日4GB；认证、失败及重试也计数。未知计费流量按HTTP体×2＋每请求4096字节估算，再预留100MB；这不是供应商实际扣量。旧单次30/64次、月度100次及全局7000次只保留历史计划和用量记录，不再阻断运行。执行命令仍需`--write`和明确任务范围；省略`--max-new-calls`不设次数上限，显式0仅复用缓存，正整数为可选运行控制。旧授权参数仅作兼容，无须提供。
+
 复用 Conda `pandadata` 环境，先核对解释器。无需安装项目，可从项目目录执行：
 
 ```powershell
@@ -60,7 +64,7 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 
 新机器首次使用时，从 `config/settings.example.toml` 建立被忽略的 `config/local.toml`，仅在本地设置真实 `paths.data_root` 和必要凭据；已有本地配置应保留，不能用模板覆盖。配置不随 Git 分发，新聊天或独立工作树均须核验实际读取结果。不要使用 assume-unchanged 或 skip-worktree 隐藏文档差异。
 
-2026-10-25 实测默认 REST HTTPS 网关证书主机名不匹配。本次在用户明确授权下有限使用 HTTP，授权不延续至以后；默认配置仍为 HTTPS，不能通过关闭证书校验或永久改成 HTTP 解决。完全命中缓存时不再登录或联网。传输细节见 [环境说明](docs/environment.md)。
+2026-10-25实测REST HTTPS网关证书主机名不匹配；自2026-11-01起，依项目长期授权默认可使用官方HTTP，不修改SDK或本地配置。选择HTTPS时仍须正常校验证书。完全命中缓存时不登录或联网。传输细节见[环境说明](docs/environment.md)；旧验收记录中的一次性许可仅描述当时条件。
 
 ## 验收与研究边界
 
@@ -85,7 +89,7 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 - [通用月执行器、五月/七月计划与跨月Mart](docs/cross_month_pilot.md)
 - [尚未解决的问题](docs/open_issues.md)
 
-新增接口调查入口 `python scripts/probe_interfaces.py` 默认只展示固定的 13 项计划；`--write` 才可采集或复用审计 Raw，默认 HTTPS，不提供全市场下载。审计使用独立 catalog，不改变现有样本 Core。2026-10-25 实测表明停牌并集能补回样本遗漏，但北交所和全历史完整性未通过；后复权量、昨收与 OHLC 存在口径差异，因子含未来区间信息，仍不能直接投入正式模型训练。临时 HTTP 每轮须另获明确授权，不能沿用本次许可。
+新增接口调查入口`python scripts/probe_interfaces.py`默认展示固定13项计划；`--write`才采集或复用审计Raw，按上述长期权限使用官方HTTP，不提供全市场下载。审计使用独立catalog，不改变现有样本Core。2026-10-25实测表明停牌并集能补回样本遗漏，但北交所和全历史完整性未通过；后复权量、昨收与OHLC存在口径差异，因子含未来区间信息，仍不能直接投入正式模型训练。
 
 2026-10-27 沪深收益候选另见上方专题：同一后复权 close 计算动量与标签，不使用混口径昨收或后复权量，不把模型未使用的因子公告字段作为研究阻断项。候选数据保存在 `mart/candidate/sh_sz`，主 Core 不变。有限样本为 180 行，完整性、代码回填、量额单位及跨版本20日收益仍有明确限制。
 
@@ -96,7 +100,7 @@ python scripts/research_sample.py build --legacy-run CACHED_RUN_ID --write
 python scripts/research_sample.py query --manifest SAVED_MANIFEST --sql "SELECT label_status_20, count(*) FROM sample.dataset GROUP BY 1"
 ```
 
-将 CACHED_RUN_ID 替换为本地已保存的 PandaData 审计运行标识，SAVED_MANIFEST 使用构建返回路径。build 仅使用经过哈希核验的缓存，不联网；不加 `--write` 不写输出。独立 collect 入口默认 dry-run，采集与构建分开，未来真实 HTTP 仍须新授权。月度内容对象及快照保留旧版本，重复构建复用相同文件，不扫描所有历史快照。
+将CACHED_RUN_ID替换为本地已保存的PandaData审计运行标识，SAVED_MANIFEST使用构建返回路径。build仅使用经过哈希核验的缓存，不联网；不加`--write`不写输出。独立collect入口默认dry-run，采集与构建分开，真实采集使用项目长期权限。月度内容对象及快照保留旧版本，重复构建复用相同文件，不扫描所有历史快照。
 
 ## 月度批量试点
 
@@ -112,7 +116,7 @@ python scripts/bulk_download.py query --sql "SELECT label_status_20, count(*) FR
 
 此入口依赖本机已有、校验通过的2023年PandaData审计缓存，CACHED_RUN_ID须为实际本地运行标识；不随Git分发真实缓存。SAVED_UNIT_JSON为保存在本地reports中的独立HTTPS核验文件；省略它会保持标准量额未知。build和query均不联网；build不加 `--write` 只计算报告，整月计划只生成不执行。
 
-run不加 `--write` 也是dry-run；上例新增上限0仅验证缓存恢复，不调用供应商。新增采集需当轮授权，默认HTTPS；临时HTTP还须 `--allow-http-this-run`，不会改配置或延续为下轮许可。执行范围固定七股和本阶段日期，不能用此入口启动全市场下载。
+run不加`--write`也是dry-run；上例显式0仅验证缓存恢复，不调用供应商。新增采集使用长期权限，HTTP不再需要额外开关；执行范围仍固定七股及既定日期，不能用此入口代替通用月执行器。
 
 新任务管理位于 `warehouse_v1/state/bulk_stage1.duckdb`；Core与Mart分别位于 `core/bulk_candidate/pilot_202306` 和 `mart/candidate/bulk_202306`。只读查询入口校验选定清单及文件哈希；主catalog与旧数据不动。重复构建复用月分区，历史修订写新对象，失败不切换已发布候选指针。
 
@@ -127,15 +131,15 @@ python scripts/bulk_download.py capacity-run --write --max-new-calls 0
 python scripts/bulk_download.py capacity-report --write
 ```
 
-capacity-plan/report仅仅读取已有数据；report加--write才保存新证据报告。capacity-run需要--write，使用冻结的capacity_202306_v1独立预算，重启不重置；真实请求还须当轮授权及必要的--allow-http-this-run。本轮28/30次已用，不自动启用用户条件性100次扩展；已完成任务直接复用。
+capacity-plan/report只读已有数据；report加--write才保存新证据报告。capacity-run需要--write，保留冻结capacity_202306_v1及持久用量，原30次规划数不再作为运行上限；已完成任务直接复用。2026-10-28的28次实测及当时授权条件保留为历史记录。
 
-通用配置模板新增request_control和bulk_download；本地配置可覆盖较保守参数，不修改原凭据。月批次按显式日历限制在约2万证券日包络内，23天月份缩为869只；这是验证范围保护，不是服务端上限。共用网络台账按120次/分钟、每日4GB HTTP体及100MB外部余量控制，串行、含认证，429/日限额停止并持久化。字节不等于已确认账户计费流量。新任务/网络台账分别位于state/bulk_capacity_202306_v1.duckdb与api_control.duckdb，原台账不迁移。
+通用配置模板包含request_control和bulk_download；本地配置可采用更保守参数，不修改原凭据。月批次按显式日历限制在约2万证券日包络内，23天月份缩为869只；这是完整性验证包络，不是请求额度或服务端上限。共用网络台账执行上述240次/分钟、4GB保守流量及额外余量控制，串行、含认证，429/日限额暂停并持久化。任务/网络台账仍在原state目录，不迁移、不清零。
 
 优化月计划保存在本地容量证据JSON，明确execution_authorized=false。现有run继续只服务原七股试点，capacity执行器只服务固定容量范围；两者均不会因测试成功自动下载剩余全市场。
 
 ## 六月全市场月执行器
 
-独立month-plan/derive/run/build/query入口已接入既有缓存、任务恢复、统一节流和Parquet/DuckDB候选发布。详见[实际采集验收和查询命令](docs/june_collection_acceptance.md)。month-run默认dry-run；--write且--max-new-calls 0只复用缓存，不登录。2026-10-30的v2计划从旧14次计划派生，使用独立持久化100次业务总预算；单次运行另以--max-new-calls限制，仍保留每任务最多两次尝试和单会话64次保护。实际HTTP访问始终需要针对当前操作的明确授权及显式开关，不形成未来任务许可。
+独立month-plan/derive/run/build/query入口已接入既有缓存、恢复、统一节流和Parquet/DuckDB候选发布。详见[实际采集验收和查询命令](docs/june_collection_acceptance.md)。month-run默认dry-run；--write且--max-new-calls 0只复用缓存。旧14/100次计划数和哈希保留，但不再限制累计调用；单会话64次限制取消，每任务最多两次尝试、异常暂停和全部质量门保留。
 
 六月冻结5,028代码、100,160证券日的普通/后复权及两种状态均已完整覆盖，保留research_ready=false；20日窗口缺失不补五月/七月。状态分母外11,300键已经互斥分类，UNKNOWN不升级为历史在市。冻结分母覆盖不等于真实市场全集穷尽；旧Raw、catalog、计划及七股快照保留。
 
@@ -147,7 +151,7 @@ capacity-plan/report仅仅读取已有数据；report加--write才保存新证�
 
 ## 多年度计划与收益标签V2
 
-`scripts/history_download.py`在原月执行器之上提供2021-01—2026-10任务图、全局持久请求额度、暂停恢复、明确Core修订和相关边界/Mart失效处理。已有三个月Core和六月V1 Mart直接复用；开发阶段生成[70个月清单](docs/history_month_manifest.md)和代表月份独立授权方案，当时新增真实请求0，未启动67个月下载。
+`scripts/history_download.py`在原月执行器之上提供2021-01—2026-10任务图、全局持久用量统计、暂停恢复、明确Core修订和相关边界/Mart失效处理。已有三个月Core和六月V1 Mart直接复用；开发阶段生成[70个月清单](docs/history_month_manifest.md)和代表月份方案，当时新增真实请求0，未启动67个月下载。现行权限按上方长期规则执行，原计划数值只保留作历史参考。
 
 `scripts/labels_v2.py`新增独立开盘尝试/持仓事件候选：T+1开盘尝试、T+21计划退出，停牌不移动市场时钟；延迟退出、未知回收、ST和摘牌独立记录，V1的label_20及历史候选行不变。日线报价候选不当作真实成交，实际退出/终值须可信证据，当前六月实例两类真实回报均NULL。公式、字段、运行方式和准入限制见[调度及V2说明](docs/history_scheduler_and_labels_v2.md)。
 

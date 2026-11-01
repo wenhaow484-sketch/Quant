@@ -10,11 +10,14 @@ base_url = 'https://pandadata.pandaaiquant.com'
 
 [request_control]
 # T0页面额度由用户提供：300次/分钟、5GB/日。客户端保留余量；含认证请求。
-requests_per_minute = 120
+requests_per_minute = 240
 daily_budget_bytes = 4000000000
 external_reserve_bytes = 100000000
 response_cap_bytes = 67108864
 cooldown_seconds = 60
+# 无法确认实际计费时，以HTTP体的两倍另加每请求开销及外部余量估算。
+billing_multiplier = 2.0
+per_request_overhead_bytes = 4096
 
 [research_returns]
 # 一个参数化价格收益引擎；每次实验只选择其中一个主目标，不表示实际成交收益。

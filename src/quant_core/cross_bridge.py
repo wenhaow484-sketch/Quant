@@ -64,20 +64,19 @@ def make_bridge_plan(settings,parent,references,calendar_reference,*,start,end,t
 
 
 class BridgeProvider(PandaDataProbeProvider):
-    def __init__(self,settings,plan,*,allow_http,remaining):
+    def __init__(self,settings,plan,*,allow_http=True,remaining=None):
         super().__init__(settings,allow_http=allow_http)
         self._approved={request_key(t['method'],t['params']) for t in plan['tasks']}
-        self.max_calls=min(64,max(1,remaining));self.timeout=45;self.campaign=plan['campaign']
+        self.max_calls=None;self.timeout=45;self.campaign=plan['campaign']
 
     def __enter__(self):
         super().__enter__();self.meta['scope']=self.campaign+':independent-adjustment-bridge';return self
 
 
 class BridgeSession(CapacitySession):
-    def __init__(self,settings,parent,plan,*,authorize_new_requests=False,**kwargs):
-        kwargs.setdefault('max_new_calls',0);kwargs['run_call_ceiling']=64
+    def __init__(self,settings,parent,plan,*,authorize_new_requests=True,**kwargs):
+        kwargs.setdefault('max_new_calls',None)
         super().__init__(settings,None,plan,**kwargs)
-        if self.max_new_calls and not authorize_new_requests:raise ValueError('桥接真实请求需要显式授权')
         if fingerprint({k:v for k,v in plan.items() if k!='fingerprint'})!=plan['fingerprint']:raise ValueError('桥接计划指纹不符')
         if (parent['fingerprint']!=plan['parent_price_plan_hash'] or parent['campaign']!=plan['campaign'] or parent['budget']!=plan['budget']):
             raise ValueError('桥接预算必须沿用绑定月份的冻结计划')
@@ -90,7 +89,7 @@ class BridgeSession(CapacitySession):
 
     def _make_provider(self):
         return self.provider_factory() if self.provider_factory else BridgeProvider(self.settings,self.plan,
-            allow_http=self.allow_http,remaining=self.budget-self.store.used())
+            allow_http=self.allow_http)
 
     def _raw_metadata(self,identifier,metrics):
         return {'bulk_task_id':identifier,'month_campaign':self.campaign,'bridge_plan_hash':self.plan['fingerprint'],

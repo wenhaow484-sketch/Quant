@@ -147,12 +147,12 @@ class ResearchDatasetTests(unittest.TestCase):
         self.assertEqual(value.iloc[0].cash_weight, 1)
         self.assertEqual(value.iloc[0].research_return, 0)
 
-    def test_network_scope_is_fixed_and_default_does_not_allow_http(self):
+    def test_network_scope_stays_fixed_under_standing_http_authorization(self):
         provider = ResearchSampleProvider(SimpleNamespace(base_url='https://pandadata.pandaaiquant.com'))
         for item in research_requests():
             provider._params(item['method'], item['params'])
-        self.assertEqual(provider.max_calls, 5)
-        self.assertFalse(provider.allow_http)
+        self.assertIsNone(provider.max_calls)
+        self.assertTrue(provider.allow_http)
         with self.assertRaises(ProviderError):
             provider._params('get_stock_daily_post', {'symbol':'600000.SH','start_date':'20230101','end_date':'20231231'})
 

@@ -1,4 +1,4 @@
-"""有界 PandaData 1.0.4 采集；认证仅在进程内存中保留。"""
+"""PandaData 1.0.4 官方固定域采集；认证仅在进程内存中保留。"""
 
 from __future__ import annotations
 
@@ -133,7 +133,7 @@ class _BoundRequest(BaseHandler):
         authorization = request.get_header("Authorization", "")
         if isinstance(authorization, str) and authorization.lower().startswith("basic "):
             request.remove_header("Authorization")
-        if self.provider._network_calls >= self.provider.max_calls + 1:
+        if self.provider.max_calls is not None and self.provider._network_calls >= self.provider.max_calls + 1:
             raise ProviderError("request_budget_exhausted")
         self.provider._network_calls += 1
         return request
@@ -207,10 +207,10 @@ class PandaDataProvider:
     """单进程、单会话的小样本采集器；同一上下文最多两只显式股票。
 
     ``fetch`` 只接受四个 SDK 原方法名，返回 SDK DataFrame 原字段。
-    HTTP 仅在本次显式 ``allow_http=True`` 时选用官方固定网关，不改配置。
+    项目长期授权HTTP；始终绑定官方固定网关，HTTPS模式仍校验证书。
     """
 
-    def __init__(self, settings: Settings, allow_http=False, max_calls=16, timeout=15):
+    def __init__(self, settings: Settings, allow_http=True, max_calls=None, timeout=15):
         self.settings = settings
         self.allow_http = allow_http
         self.max_calls = max_calls
@@ -260,7 +260,7 @@ class PandaDataProvider:
     def _gateway(self):
         if type(self.allow_http) is not bool:
             raise ProviderError("invalid_http_authorization")
-        if type(self.max_calls) is not int or not 1 <= self.max_calls <= 64:
+        if self.max_calls is not None and (type(self.max_calls) is not int or self.max_calls<1):
             raise ProviderError("invalid_call_limit")
         if isinstance(self.timeout, bool) or not isinstance(self.timeout, (int, float)) or not 0 < self.timeout <= 120:
             raise ProviderError("invalid_timeout")
@@ -268,10 +268,11 @@ class PandaDataProvider:
         target = urlsplit(configured)
         if target.username or target.password or target.query or target.fragment or target.path not in ("", "/"):
             raise ProviderError("invalid_gateway")
+        if (target.scheme not in ("http","https") or target.hostname!=_OFFICIAL_HOST or
+            target.netloc not in (_OFFICIAL_HOST,_OFFICIAL_HOST+(':80' if target.scheme=='http' else ':443'))):
+            raise ProviderError("request_origin_blocked")
         if self.allow_http:
-            # 一次性授权只适用于官方 origin，不能由任意配置重定向凭据。
-            if target.scheme not in ("http", "https") or target.hostname != _OFFICIAL_HOST or target.port not in (None, 80, 443):
-                raise ProviderError("http_gateway_not_authorized")
+            # 长期许可仅适用于官方固定origin，不能由配置重定向凭据。
             gateway = f"http://{_OFFICIAL_HOST}"
         elif target.scheme == "https" and target.hostname:
             gateway = configured.rstrip("/")
@@ -424,7 +425,7 @@ class PandaDataProvider:
         try:
             if not self._entered:
                 raise ProviderError("provider_not_authenticated")
-            if self._fetch_calls >= self.max_calls:
+            if self.max_calls is not None and self._fetch_calls >= self.max_calls:
                 raise ProviderError("call_limit_reached")
             if self._cache_path.exists() or self._cache_path.is_symlink():
                 raise ProviderError("unexpected_sdk_cache")

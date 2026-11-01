@@ -1,4 +1,4 @@
-"""2023年6月有界容量试验计划；独立30次预算，不提供全市场月行情执行。"""
+"""2023年6月冻结容量试验；保留历史30次规划记录，不提供全市场月行情执行。"""
 from dataclasses import dataclass, replace
 import hashlib
 import json
@@ -183,9 +183,9 @@ def validate_capacity_scope(method, params, symbols):
 
 
 class CapacityProvider(PandaDataProbeProvider):
-    def __init__(self, settings, plan, *, allow_http=False, remaining=30):
+    def __init__(self, settings, plan, *, allow_http=True, remaining=None):
         super().__init__(settings, allow_http=allow_http)
-        self.max_calls = max(1,min(30,remaining))
+        self.max_calls = None
         self.timeout = 45
         self.symbols = set(plan['symbols'])
         self._approved = set()

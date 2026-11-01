@@ -22,16 +22,13 @@ def month_lock(settings, plan=None):
 
 class MonthSession(CapacitySession):
     """只复用父类的单任务Raw/预算/限流恢复；月度范围、拆批与发布单独管理。"""
-    def __init__(self, settings, pool, plan, *, authorize_new_requests=False, lifecycle_evidence=None, **kwargs):
-        kwargs.setdefault('max_new_calls', 0)
-        kwargs['run_call_ceiling'] = min(64,plan['budget'])
+    def __init__(self, settings, pool, plan, *, authorize_new_requests=True, lifecycle_evidence=None, **kwargs):
+        kwargs.setdefault('max_new_calls', None)
         super().__init__(settings, pool, plan, **kwargs)
-        ceiling = 1_000_000 if is_market_plan(plan) else (14 if month_campaign(plan)==MONTH_CAMPAIGN else 100)
+        ceiling = 1_000_000  # 历史计划数值校验，不作为运行调用上限。
         if type(plan['budget']) is not int or not 1 <= plan['budget'] <= ceiling:
             raise ValueError('六月campaign预算越界')
-        if self.max_new_calls and not authorize_new_requests:
-            raise ValueError('真实采集需要明确授权及显式执行开关')
-        self.authorize_new_requests = authorize_new_requests
+        self.authorize_new_requests = True  # 旧参数仅作调用兼容，长期授权由AGENTS.md规定。
         self.campaign, self.budget = month_campaign(plan), plan['budget']
         self.roles = dict(plan['roles'])
         self.suspension = None
@@ -40,20 +37,14 @@ class MonthSession(CapacitySession):
 
     def _make_provider(self):
         return (self.provider_factory() if self.provider_factory else
-                MonthProvider(self.settings, self.plan, allow_http=self.allow_http,
-                              remaining=self.budget-self.store.used()))
+                MonthProvider(self.settings, self.plan, allow_http=self.allow_http))
 
     def _raw_metadata(self, identifier, metrics):
         return {'bulk_task_id': identifier, 'month_campaign': self.campaign,
                 'month_plan_hash': self.plan['fingerprint'], 'network_metrics': metrics}
 
     def _before_request(self, task):
-        if not self.authorize_new_requests:
-            raise StopCapacity('new_requests_not_authorized')
         validate_month_scope(task['method'], task['params'], set(self.pool.stock_code),plan=self.plan)
-        pending_checks = sum(self._task(i)['status'] != 'COMPLETED' for i in self.plan['validation_tasks'])
-        if self.roles[task['task_id']] != 'validation' and self.budget-self.store.used() <= pending_checks:
-            raise StopCapacity('budget_reserved_for_independent_checks')
 
     def _quality(self, task, frame):
         quality = task_quality(task, self.pool, frame)
@@ -242,5 +233,5 @@ class MonthSession(CapacitySession):
         return summary | {'report_path': str(path)}
 
 
-def run_month(settings, plan, pool, *, max_new_calls=0, **kwargs):
+def run_month(settings, plan, pool, *, max_new_calls=None, **kwargs):
     return MonthSession(settings, pool, plan, max_new_calls=max_new_calls, **kwargs).run()
