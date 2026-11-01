@@ -145,7 +145,7 @@ capacity-plan/report只读已有数据；report加--write才保存新证据报�
 
 ## 通用历史月与跨月研究候选
 
-`scripts/monthly_download.py`支持显式year/month，先取得当月日历和历史T∪S(true)，再冻结分母并复用原月价格执行、断点恢复和独立Core发布。每月独立campaign/可配置持久预算，单次上限另设且默认0；`scripts/cross_month.py`只拼接显式Core版本，以市场日历计算过去5/10/20日与未来5/20日收益，保留特殊证券及缺失原因。
+`scripts/monthly_download.py`支持显式year/month，先取得当月日历和历史T∪S(true)，再冻结分母并复用原月价格执行、断点恢复和独立Core发布。每月独立campaign和持久用量统计，显式运行上限可另设，`--max-new-calls 0`仅重放缓存；`scripts/cross_month.py`只拼接显式Core版本，以市场日历计算过去5/10/20日与未来5/20日收益，保留特殊证券及缺失原因。
 
 五月、七月已真实采集并发布独立Core候选，分别99,704/105,458证券日；两个边界覆盖六月全部5,028代码的独立后复权核验通过。新六月Mart保留100,160行，mom_20和label_20分别98,341/98,903个非空值，全部特征＋20日标签＋当前历史入场规则通过95,661行。仍为candidate，未训练XGBoost，未验证真实成交或历史PIT。详见[实际采集、查询、预算与限制](docs/may_july_collection_acceptance.md)；[原开发准备记录](docs/cross_month_pilot.md)保留。
 
@@ -163,4 +163,10 @@ capacity-plan/report只读已有数据；report加--write才保存新证据报�
 
 `scripts/open_returns.py`以明确Raw和基础Core建立open_post增量版本，复用原mom_5/10/20，统一计算T+1开盘至T+h+1开盘的后复权价格收益。horizons由配置控制，默认5/10/20、主周期20；一次实验只选一个目标，模型特征不含未来状态或标签。原V1/V2及已发布文件保留，延迟退出/终值等不再扩展为预测目标。
 
-未来新月使用`history_download.py run --post-open`或`monthly_download.py plan --post-open`，在原持久预算中直接取得后复权open和close。旧字段计划不原地变更，已完成月份只补缺少的字段，旧快照不覆盖。字段验收、独立版本查询、迁移方式、样本和限制见[开盘收益与多周期验收](docs/post_open_returns.md)。本轮不采集其余63个月，不训练XGBoost。
+未来新月使用`history_download.py run --post-open`或`monthly_download.py plan --post-open`，在原持久账本中直接取得后复权open和close。旧字段计划不原地变更，已完成月份只补缺少的字段，旧快照不覆盖。字段验收、独立版本查询、迁移方式、样本和限制见[开盘收益与多周期验收](docs/post_open_returns.md)。该字段开发阶段未采集其余63个月，未训练XGBoost。
+
+## 跨年真实采集与后续分批推进
+
+2026-11-01已新增完成2025年2月、11月、12月及2026年1月、2月五个Core候选，共490,910证券日，普通/后复权/ST/停牌相对各自冻结候选池均100%覆盖。新请求直接含后复权open、close，增量open层复用同批Raw。2025年2月官方变码单例保留旧代码8日、新代码10日，仅吸收8个已证实的未来别名重复键；Raw及旧池不改。
+
+已从原7个月扩展到12个月Core，余58个月按质量门分批推进，不全量无人值守启动。明确版本、独立open/close边界、请求/磁盘、零请求重放、历史保护及下一批安排见[历史跨年与代码切换验收](docs/history_boundary_collection.md)。当前仍为candidate，未新建Mart或训练模型，候选覆盖不证明历史市场全集穷尽。

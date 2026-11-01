@@ -70,7 +70,11 @@ V2保留T日15:01的特征时间假设，另列T+1申报窗口/截止；报价�
 
 300114.SZ→302132.SZ自2025-02-17开市生效。仅对有当月完整独立价格与状态证据、且全月早于生效日的原始冻结池，允许生成新的派生版本：保留当时有效代码300114.SZ，将经证实相同证券的未来别名302132.SZ行吸收到同一身份。普通全部已用量价字段、后复权close和两类状态须逐日完全一致；比例变化、缺键、其他身份警报或证据不匹配仍阻断。不得按相似价格自动推断其他证券关系。
 
-派生universe、daily_prices、adjusted_close、status_daily增加可选的security_id、identity_source_symbols、identity_resolution_id。此单例稳定身份为SZSE:300114，其余证券暂以原stock_code作为身份标识，不表示完成全市场主数据核验。identity_source_symbols保存原代码集合，identity_resolution_id绑定不可变证据SHA；原始T/S/ST、两个代码的价格Raw及旧池全部保留。主业务键仍为(stock_code,trade_date)，派生版本另查(security_id,trade_date)不得重复。规则不迁移旧Core，不跨生效月拼接，不改V1/V2标签；详见[单例恢复验收](identity_alias_recovery.md)。
+派生universe、daily_prices、adjusted_close、status_daily增加可选的security_id、identity_source_symbols、identity_resolution_id。此单例稳定身份为SZSE:300114，其余证券暂以原stock_code作为身份标识，不表示完成全市场主数据核验。identity_source_symbols保存原代码集合，identity_resolution_id绑定不可变证据SHA；原始T/S/ST、两个代码的价格Raw及旧池全部保留。主业务键仍为(stock_code,trade_date)，派生版本另查(security_id,trade_date)不得重复。生效前v1及其历史结果不迁移，不改变旧V1/V2标签；详见[单例恢复验收](identity_alias_recovery.md)。
+
+新增`verified-300114-302132-transition-v2`只处理已确认的2025年2月切换形状：旧代码仅存在于生效前8个市场日，新代码回填全部18日。官方原文、两代码各自独立的普通及后复权open/close、两类整月状态缺一不可；前8日所有已用普通量价及后复权open/close须完全一致，两类整月状态也须一致，2月17日普通pre_close须衔接旧代码最后close，跨切换的后复权open/close共同乘数须通过既有精度区间核验。缺价、状态冲突、非统一尺度或其他身份警报仍阻断。
+
+派生池仅吸收新代码生效前8个重复身份键，保留旧代码8日及新代码10日，二者security_id均为SZSE:300114；身份来源集合按原池当日实际代码记录。原26个代码日对应18个证券身份日，不能把两代码当成两家公司或把此处理解释为删除困难证券。原池、Raw和旧版本不改，通用质量规则不变；正常整月请求中多出的已证实别名行留在Raw及outside_candidate_keys诊断中，Core只连接新派生池的有效业务键。该单例不自动生成跨代码动量/标签，也不扩展为通用证券主数据系统。
 
 ## 参数化后复权开盘收益
 

@@ -185,7 +185,7 @@ Core质量报告使用 `structural_pass`、`structural_findings`、`financial_un
 
 labels_v2仅在已有Core/V1锚点上生成独立`mart/candidate/labels_v2_YYYYMM`，使用明确selection临时挂载DuckDB的labels_v2.dataset，不替换V1 catalog。报价、保守成交障碍、最终实际回收分层表达；未知和困难行保留。实现、依赖与数据准入见[专题](history_scheduler_and_labels_v2.md)。
 
-identity_alias只处理已有官方公告及逐月独立量价/状态证据的300114.SZ/302132.SZ生效前单例。显式resolution同时绑定旧价格计划、原池、官方PDF、四份独立价格Raw和原状态Raw；读取时重新校验，不以pass标志代替证据。market_month写新派生池/差异审查/价格计划，history_runner.resume在同一暂停月任务中绑定该证据，复用旧campaign和预算。未冻结价格计划才允许首次绑定，已发布版本须另走显式修订。旧计划、Raw和快照不改；没有证据的月份或其他身份问题继续阻断，见[恢复验收](identity_alias_recovery.md)。
+identity_alias只处理已有官方公告及逐月独立量价/状态证据的300114.SZ/302132.SZ单例。生效前v1保留；新增切换月v2在同一验证路径中检查两代码重叠价态及切换前收/复权尺度，派生池保留生效前旧代码、生效后新代码，同一security_id每日唯一。显式resolution同时绑定旧价格计划、原池、官方PDF、四份独立价格Raw和原状态Raw；读取时重新校验，不以pass标志代替证据。market_month写新派生池/差异审查/价格计划，history_runner.resume在同一暂停月任务中绑定该证据，复用旧campaign和统计。未冻结价格计划才允许首次绑定，已发布版本须另走显式修订。旧计划、Raw和快照不改；没有证据的月份或其他身份问题继续阻断，见[生效前恢复](identity_alias_recovery.md)及[切换月与跨年验收](history_boundary_collection.md)。
 
 post_open_core在明确基础Core上追加一张open字段表，以新selection引用旧文件；不重建Parquet/DuckDB或切换旧视图。独立跨月open/close证据绑定两个增量版本和日历，只对实际核验的代码生效。open_returns用单一参数化市场时钟计算所有h；open_returns_storage复用明确动量版本并保存独立候选Mart。V1/V2维持历史复现兼容，不再扩展延迟/终值预测；交易处置仍属回测职责。
 

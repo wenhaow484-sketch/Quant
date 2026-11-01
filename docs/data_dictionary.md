@@ -322,11 +322,11 @@ V2粒度仍为历史stock_code＋trade_date，旧特征、entry_candidate与labe
 
 | 字段 | 类型与来源 | 含义及边界 |
 | --- | --- | --- |
-| security_id | STRING；原stock_code或单例官方身份 | 300114.SZ/302132.SZ的已验证生效前身份为SZSE:300114；其他证券仍用stock_code，不声称完成跨代码身份核验 |
-| identity_source_symbols | STRING；原始代码集合以竖线连接 | 单例为300114.SZ和302132.SZ，其他为原stock_code；供审计，不能作特征 |
+| security_id | STRING；原stock_code或单例官方身份 | 300114.SZ/302132.SZ的已验证单例（生效前及切换月）身份为SZSE:300114；其他证券仍用stock_code，不声称完成跨代码身份核验 |
+| identity_source_symbols | STRING；原始代码集合以竖线连接 | 生效前v1单例为300114.SZ和302132.SZ；切换月v2按原池当日代码集合记录，切换后仅302132.SZ；其他为原stock_code。供审计，不能作特征 |
 | identity_resolution_id | STRING/NULL；不可变证据文件SHA256 | 只在已验证身份行非空；绑定原始池、官方PDF、当月四份独立价格和两类状态证据，非未来收益或当时可得因子 |
 
-stock_code保留当月有效的300114.SZ，不用2025年生效后的代码回写2021/2024年的业务标识。精确量价/状态相等及官方身份缺一不可；跨生效月与其他证券继续报错。实际验证范围和预算见[恢复验收](identity_alias_recovery.md)。
+stock_code保留当时有效代码，不用2025年生效后的代码回写2021/2024年的业务标识。生效前v1保留；新增切换月v2保留2025年2月前8日300114.SZ、后10日302132.SZ，同一security_id每日唯一，原26个代码日中的8个未来别名键仅从派生池吸收，Raw及原池不改。独立普通量价、后复权open/close、完整状态、官方日期及切换前收/尺度连续性缺一不可，其他证券继续报错。具体规则见[数据契约](data_contract.md)，旧范围见[恢复验收](identity_alias_recovery.md)。
 
 ## 后复权open增量Core与统一收益Mart
 
