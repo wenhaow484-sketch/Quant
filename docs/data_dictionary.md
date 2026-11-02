@@ -287,6 +287,8 @@ universe刷新状态时，is_st/is_suspended与对应evidence_id/observed_at一�
 | 桥接任务quality.bridge | 同键覆盖、逐证券probe/Core比率、统一乘数检验及完整市场窗口跨月5/10/20日收益差；不修改Raw，不将无适用窗口的证券伪报为收益验证通过 |
 | 桥接Raw.provider.bridge_plan_hash/parent_month_plan_hash | 独立核验冻结计划及所属价格计划指纹；bulk_task_id和month_campaign沿用现有追溯/预算机制 |
 
+2026年6月的官方摘牌日修订只新增版本追溯元数据，不改变价格字段或旧文件：新计划`source.original_source`保留原候选来源；`source.lifecycle_revision`和计划`lifecycle_revision`为不可变修订报告的path/sha256；`source.expected_rule=historical_T_union_S_true_with_official_delisting_constraint_v1`说明新分母有官方日期约束。修订报告列出官方原文哈希、原/新证券日、逐键差异及旧行保留检查；`parent_price_plan`和`parent_bootstrap`连接旧版本。首次Core选择记录`superseded_unpublished_bootstrap`，追加调度事件保留旧暂停原因，不将旧失败任务改写成功。这些均为来源管理字段，禁止进入模型特征。具体差异与验收见[连续采集记录](december_mart_and_continuous_history.md)。
+
 ## 交易尝试标签V2与历史调度元数据
 
 V2粒度仍为历史stock_code＋trade_date，旧特征、entry_candidate与label_20全部保留。下列新字段只存在独立V2候选；公式和验收见[专题](history_scheduler_and_labels_v2.md)。
