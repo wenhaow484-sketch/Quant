@@ -188,3 +188,5 @@ capacity-plan/report只读已有数据；report加--write才保存新证据报�
 ## 机器学习价格预测基线
 
 `scripts/ml_baseline.py build` 从明确验收版本构建70个月的候选Mart，`train` 使用固定时序切分训练20日开盘价格收益回归，并与20日动量排序比较。实验使用独立的本地模型目录。复现命令、数据限制与样本外结果见[20日开盘价格收益预测基线](docs/xgboost_open20_baseline.md)。
+
+`scripts/top4_review.py` 使用显式的既有实验清单及SHA重放冻结模型，与正向、反向、等权动量和无信号等权四股对照。回测输出为基于后复权价格的候选经济收益。运行方式、成交限制和结果见[Top4组合复核](docs/top4_economic_review.md)。

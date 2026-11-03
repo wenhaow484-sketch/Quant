@@ -1,0 +1,213 @@
+"""固定周期候选组合。普通价格用于订单，后复权价格用于经济价值。"""
+from collections import Counter
+from dataclasses import dataclass
+import math
+
+import numpy as np
+import pandas as pd
+
+INITIAL = 1_000_000.
+HOLD = 20
+CYCLE = HOLD + 1
+
+
+@dataclass(frozen=True)
+class Execution:
+    commission: float
+    minimum: float
+    stamp: float
+    slippage: float
+    liquidity: float = .01
+    limit_buffer: float = 0.
+
+    def fee(self, gross, sell):
+        return max(self.minimum, self.commission * gross) + (self.stamp * gross if sell else 0)
+
+
+SCENARIOS = {
+    'gross': Execution(0, 0, 0, 0),
+    'base': Execution(.0003, 5, .0005, .001),
+    'higher_cost': Execution(.0006, 5, .0005, .003),
+    'strict_fill': Execution(.0003, 5, .0005, .001, .001, .01),
+}
+
+
+@dataclass
+class Position:
+    code: str
+    entry: int
+    due: int
+    shares: int
+    basis: float
+    adjusted_entry: float
+    mark: float
+    mark_index: int
+
+    def economic_value(self, post):
+        return self.basis * post / self.adjusted_entry
+
+
+def positive(value):
+    return pd.notna(value) and math.isfinite(value) and value > 0
+
+
+def blocked(bar, execution, *, sell, quantity=None, buy_cap=None):
+    if bar is None:
+        return 'missing_membership_or_bar'
+    if pd.isna(bar.identity_warning) or bar.identity_warning:
+        return 'identity_conflict'
+    if pd.isna(bar.is_suspended):
+        return 'unknown_suspension'
+    if bar.is_suspended:
+        return 'suspended'
+    if bar.trade_status_native != '0':
+        return 'unverified_trade_status'
+    if not sell and (pd.isna(bar.is_st) or bar.is_st):
+        return 'st_or_unknown_at_entry'
+    if not positive(bar.open) or not positive(bar.open_post) or pd.isna(bar.open_post_verified) or not bar.open_post_verified:
+        return 'missing_or_unverified_open'
+    limit = bar.limit_down if sell else bar.limit_up
+    if not positive(limit):
+        return 'unknown_limit'
+    # 滑点若会穿过当日限价，也不计作可执行报价。
+    if sell and bar.open * (1 - max(execution.limit_buffer, execution.slippage)) <= limit + 1e-8:
+        return 'at_or_near_down_limit'
+    if not sell and bar.open * (1 + max(execution.limit_buffer, execution.slippage)) >= limit - 1e-8:
+        return 'at_or_near_up_limit'
+    if not sell and bar.open * (1 + execution.slippage) > buy_cap + 1e-8:
+        return 'buy_cap'
+    if not positive(bar.volume_shares):
+        return 'unverified_or_zero_day_volume'
+    if quantity is None:
+        return 'unverified_equivalent_units'
+    if quantity > execution.liquidity * bar.volume_shares:
+        return 'daily_volume_sanity_veto'
+    return None
+
+
+def buy_quantity(budget, cap, code, execution):
+    # 按上一收盘确定最高买价与数量，避免用开盘成交价倒推订单。
+    if not positive(cap):
+        return 0
+    minimum, step = (200, 1) if code.startswith(('688', '689')) and code.endswith('.SH') else (100, 100)
+    order_maximum = 100_000 if minimum == 200 else 1_000_000
+    gross_cap = min(budget - execution.minimum, budget / (1 + execution.commission))
+    quantity = min(order_maximum, math.floor(gross_cap / cap / step) * step)
+    return quantity if quantity >= minimum else 0
+
+
+def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, delisted):
+    execution = SCENARIOS[scenario]
+    cash = INITIAL
+    paid = 0.
+    holdings = {}
+    actions, nav, positions = [], [], []
+    for i, day in enumerate(calendar):
+        available_before_open = cash
+        held_before_open = set(holdings)
+        volume = fees = 0.
+        today = bars.get(day, {})
+        for identity, holding in list(holdings.items()):
+            if i < holding.due:
+                continue
+            bar = today.get(identity)
+            gross = holding.economic_value(bar.open_post) if bar and positive(bar.open_post) else None
+            # 权益现金流与实际股数未知。此处折算为经济敞口对应的普通价格股数，仅作流动性压力代理。
+            units = gross / bar.open if gross is not None and positive(bar.open) else None
+            reason = ('confirmed_delisted_recovery_unknown' if identity in delisted and day >= delisted[identity]
+                      else blocked(bar, execution, sell=True, quantity=units))
+            fee = slip = 0.
+            if reason is None:
+                fee = execution.fee(gross, True)
+                slip = gross * execution.slippage
+                cash += gross - fee - slip
+                volume += gross
+                fees += fee + slip
+                del holdings[identity]
+            actions.append(dict(date=day, signal_date=calendar[holding.entry - 1], due_date=calendar[holding.due],
+                security_id=identity, stock_code=bar.stock_code if bar else holding.code,
+                side='sell', status=reason or 'simulated', ordinary_open=bar.open if bar else None,
+                post_open=bar.open_post if bar else None, units=units, gross=gross if reason is None else None,
+                fee=fee, slippage=slip, cash_after=cash, rank=None, buy_cap=None,
+                side_limit=bar.limit_down if bar else None, day_volume=bar.volume_shares if bar else None))
+
+        if i >= phase and (i - phase) % CYCLE == 0 and i + HOLD < len(calendar):
+            signal_date = calendar[i - 1] if i else prior_day
+            picks = signals.get(signal_date, [])
+            budget = available_before_open / 4
+            free_slots = 4 - len(held_before_open)
+            for rank, identity, code, prior_close in picks:
+                bar = today.get(identity)
+                cap = math.floor(prior_close * 103 + 1e-8) / 100 if positive(prior_close) else None
+                shares = buy_quantity(budget, cap, code, execution)
+                reason = ('already_held_at_order_time' if identity in held_before_open else
+                          'slot_occupied' if rank > free_slots else
+                          'missing_prior_close_or_lot_budget' if not shares else
+                          blocked(bar, execution, sell=False, quantity=shares, buy_cap=cap))
+                gross = fee = slip = 0.
+                if reason is None:
+                    gross = shares * bar.open
+                    fee = execution.fee(gross, False)
+                    slip = gross * execution.slippage
+                    cash -= gross + fee + slip
+                    volume += gross
+                    fees += fee + slip
+                    holdings[identity] = Position(bar.stock_code, i, i + HOLD, shares, gross, bar.open_post, gross, i)
+                actions.append(dict(date=day, signal_date=signal_date,
+                    due_date=calendar[i+HOLD], security_id=identity, stock_code=bar.stock_code if bar else code,
+                    side='buy', status=reason or 'simulated', ordinary_open=bar.open if bar else None,
+                    post_open=bar.open_post if bar else None, units=shares, gross=gross if reason is None else None,
+                    fee=fee, slippage=slip, cash_after=cash, rank=rank, buy_cap=cap,
+                    side_limit=bar.limit_up if bar else None, day_volume=bar.volume_shares if bar else None))
+
+        stale = overdue = locked = largest = 0.
+        for identity, holding in holdings.items():
+            bar = today.get(identity)
+            if (bar and pd.notna(bar.is_suspended) and not bar.is_suspended and pd.notna(bar.identity_warning)
+                    and not bar.identity_warning and bar.trade_status_native == '0' and positive(bar.close_post)
+                    and (identity not in delisted or day < delisted[identity])):
+                holding.mark = holding.economic_value(bar.close_post)
+                holding.mark_index = i
+                holding.code = bar.stock_code
+            is_stale = holding.mark_index != i
+            is_overdue = i >= holding.due
+            stale += holding.mark if is_stale else 0.
+            overdue += holding.mark if is_overdue else 0.
+            locked += holding.mark if is_stale or is_overdue else 0.
+            largest = max(largest, holding.mark)
+            positions.append(dict(date=day, security_id=identity, stock_code=holding.code,
+                entry_date=calendar[holding.entry], due_date=calendar[holding.due], mark_date=calendar[holding.mark_index],
+                value=holding.mark, stale=is_stale, overdue=is_overdue, entry_units=holding.shares,
+                entry_post=holding.adjusted_entry, entry_basis=holding.basis))
+        equity = cash + sum(h.mark for h in holdings.values())
+        paid += fees
+        if cash < -1e-7 or len(holdings) > 4 or equity <= 0:
+            raise ValueError('组合现金、持仓上限或净值违反约束')
+        nav.append(dict(date=day, cash=cash, equity=equity, same_fills_before_cost=equity + paid,
+            gross_traded=volume, costs=fees,
+            positions=len(holdings), max_weight=largest / equity, stale_value=stale,
+            overdue_value=overdue, locked_value=locked, stress_equity=equity - locked))
+    key = dict(strategy=strategy, phase=phase, scenario=scenario)
+    return tuple(pd.DataFrame(rows).assign(**key) for rows in (nav, actions, positions))
+
+
+def portfolio_metrics(nav, actions, start_equity):
+    values = np.r_[start_equity, nav.equity.to_numpy()]
+    returns = values[1:] / values[:-1] - 1
+    traded = actions.loc[actions.status.eq('simulated')]
+    last = nav.iloc[-1]
+    counts = Counter(f'{row.side}:{row.status}' for row in actions.itertuples(index=False))
+    sells = traded.loc[traded.side.eq('sell')]
+    blocked_sells = actions.loc[actions.side.eq('sell') & actions.status.ne('simulated')]
+    vol = returns.std(ddof=1) if len(returns) > 1 else 0.
+    return dict(total_return=values[-1]/start_equity-1, annualized_return=(values[-1]/start_equity)**(252/len(nav))-1,
+        max_drawdown=float((values/np.maximum.accumulate(values)-1).min()),
+        sharpe=float(np.sqrt(252)*returns.mean()/vol) if vol else None,
+        turnover=float((nav.gross_traded.to_numpy()/values[:-1]).sum()/2),
+        max_weight=float(nav.max_weight.max()), mean_invested_weight=float((1-nav.cash/nav.equity).mean()),
+        costs=float(nav.costs.sum()), fees=float(traded.fee.sum()), slippage=float(traded.slippage.sum()),
+        delayed_sales=int(sells.date.gt(sells.due_date).sum()),
+        positions_with_blocked_sale=int(len(blocked_sells[['security_id', 'due_date']].drop_duplicates())),
+        last_positions=int(last.positions), last_stale_value=float(last.stale_value), last_overdue_value=float(last.overdue_value),
+        last_locked_value=float(last.locked_value), zero_locked_value_terminal_stress=float(last.stress_equity/start_equity-1),
+        attempts=dict(counts))
