@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 from quant_core.ml_experiment import TARGET
+from quant_core.top4_attribution import reconcile
 from quant_core.top4_portfolio import INITIAL, simulate
 from quant_core.top4_research import STATUS, STRATEGIES, rank_day
 
@@ -32,11 +33,18 @@ class Top4ReviewTests(unittest.TestCase):
         self.assertEqual(blocked_sell.status, 'suspended')
         self.assertEqual(sell.stock_code, '000002.SZ')
         self.assertEqual(sell.date, self.days[21])
+        self.assertEqual(sell.signal_date, self.prior)
+        self.assertEqual(blocked_sell.signal_date, self.prior)
         self.assertAlmostEqual(sell.gross, buy.gross * 1.2)
         self.assertAlmostEqual(nav.iloc[20].locked_value, buy.gross)
         self.assertTrue(holdings.iloc[-1].overdue)
         self.assertAlmostEqual(nav.equity.iloc[-1], INITIAL + buy.gross*.2 - nav.costs.sum())
         self.assertAlmostEqual(nav.same_fills_before_cost.iloc[-1], INITIAL + buy.gross*.2)
+        original = orders.copy()
+        original.loc[original.side.eq('sell'), 'signal_date'] = self.days[-1]
+        lots, _, _, errors = reconcile(nav, original, holdings, {})
+        self.assertAlmostEqual(lots.net_pnl.item(), nav.equity.iloc[-1] - INITIAL)
+        self.assertEqual(errors['known_phase0_sale_signal_rows'], 2)
 
     def test_limits_and_unknown_do_not_create_cash_or_remove_holdings(self):
         self.bars[self.days[0]]['stable'] = bar(open=11.)

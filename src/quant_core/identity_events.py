@@ -127,11 +127,15 @@ def load_interval_event(settings, reference):
     return [item | {'evidence_id': reference['sha256']} for item in (old, new)]
 
 
+def within_interval(date, interval):
+    return (date >= pd.Timestamp(interval['start'])) & (date < pd.Timestamp(interval['end']))
+
+
 def apply_intervals(universe, intervals):
     validate_intervals(intervals)
     for item in intervals:
         code = universe.stock_code.eq(item['stock_code'])
-        valid = code & universe.trade_date.ge(item['start']) & universe.trade_date.lt(item['end'])
+        valid = code & within_interval(universe.trade_date, item)
         if valid.any() and (
                 universe.loc[valid, 'identity_warning'].fillna(True).any()
                 or not {'security_id', 'identity_resolution_id'}.issubset(universe.columns)

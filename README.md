@@ -192,3 +192,5 @@ capacity-plan/report只读已有数据；report加--write才保存新证据报�
 `scripts/top4_review.py` 使用显式的既有实验清单及SHA重放冻结模型，与正向、反向、等权动量和无信号等权四股对照。回测输出为基于后复权价格的候选经济收益。运行方式、成交限制和结果见[Top4组合复核](docs/top4_economic_review.md)。
 
 `scripts/identity_audit.py` 按冻结清单扫描70个月证券身份并独立复算已知变码窗口。另可指定有证据的生命周期文件，生成只修订NULL标签原因的独立补丁。 [历史证券身份完整性审计](docs/history_security_identity_audit.md)
+
+`scripts/top4_attribution.py` 从冻结回测和官方生命周期证据重建逐笔损益，并检查排名尾部和候选量价因子。 [Top4逐笔亏损归因](docs/top4_loss_attribution.md)

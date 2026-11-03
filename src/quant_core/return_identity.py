@@ -80,10 +80,12 @@ def identity_bridge_ids(universe,periods,symbols):
 
 def identity_dates(values,evidence):
     if not evidence:return values or {}
+    from .identity_events import within_interval
     result={}
     for code,date in (values or {}).items():
+        day=pd.Timestamp(date)
         candidates={i['security_id'] for i in evidence.get('intervals',()) if i['stock_code']==code
-                    and pd.Timestamp(i['start'])<=pd.Timestamp(date)<=pd.Timestamp(i['end'])}
+                    and within_interval(day,i)}
         if code in (evidence.get('old_code'),evidence.get('new_code')):
             candidates.add(evidence['security_id'])
         if len(candidates)>1:raise ValueError('生命周期日期存在多重身份')

@@ -124,7 +124,8 @@ def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, deli
                 volume += gross
                 fees += fee + slip
                 del holdings[identity]
-            actions.append(dict(date=day, signal_date=calendar[holding.entry - 1], due_date=calendar[holding.due],
+            actions.append(dict(date=day, signal_date=calendar[holding.entry - 1] if holding.entry else prior_day,
+                due_date=calendar[holding.due],
                 security_id=identity, stock_code=bar.stock_code if bar else holding.code,
                 side='sell', status=reason or 'simulated', ordinary_open=bar.open if bar else None,
                 post_open=bar.open_post if bar else None, units=units, gross=gross if reason is None else None,

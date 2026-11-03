@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from .config import within_root
+from .frozen_source import verify_frozen_source
 from .lake import json_new, parquet_new, sha256
 from .market_month import file_reference, read_json_reference
 from .ml_experiment import BOUNDARIES, MATURITY, PARAMETERS, ROUNDS, TARGET, classify
@@ -221,12 +222,7 @@ def run_review(settings, reference, *, progress=lambda _: None):
                      ('train_start', 'validation_start', 'test_start', 'test_end')) != BOUNDARIES
             or xgb.__version__ != baseline['versions']['xgboost'] or not baseline['repeat_model_and_predictions_exact']):
         raise ValueError('模型版本、切分或训练配置与冻结基线不符')
-    for name, digest in baseline['implementation_sha256'].items():
-        # 收益构建器属于冻结Mart的来源。回放仅使用已验哈希的分区，并逐日对账旧指标。
-        if name == 'return_identity.py' and digest == '757b47b655df466a5990fce10b7b3c5cdf8b94fdc6e5037df7c7fd8681d7a433':
-            continue
-        if sha256(Path(__file__).with_name(name)) != digest:
-            raise ValueError(f'冻结模型实现哈希不符 {name}')
+    frozen_source = verify_frozen_source(baseline)
     baseline_dir = within_root(settings.warehouse, reference['path']).parent
     for name, digest in [('model.ubj', baseline['model_sha256']), ('daily_metrics.parquet', baseline['daily_metrics_sha256']),
                          ('daily_coverage.parquet', baseline['daily_coverage_sha256'])]:
@@ -294,6 +290,7 @@ def run_review(settings, reference, *, progress=lambda _: None):
         outputs=outputs, output_bytes=sum((directory / name).stat().st_size for name in outputs),
         implementation_sha256={name: sha256(Path(__file__).with_name(name)) for name in
                                ('top4_research.py', 'top4_portfolio.py')},
+        frozen_model_source=frozen_source,
         versions={'pandas': pd.__version__, 'duckdb': duckdb.__version__, 'numpy': np.__version__, 'xgboost': xgb.__version__},
         elapsed_seconds=time.monotonic()-start)
     # JSON中保留未定义指标为NULL，例如无因子对照的IC。

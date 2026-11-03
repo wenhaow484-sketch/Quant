@@ -8,7 +8,7 @@ import pandas as pd
 from quant_core.bulk_capacity import PLAIN_FIELDS, PRICE_METHODS
 from quant_core.identity_events import POLICY, apply_intervals, load_interval_event, validate_intervals, verify_switch_prices
 from quant_core.identity_lifecycle_audit import apply_status_patch, delisting_status_changes
-from quant_core.return_identity import identity_tables
+from quant_core.return_identity import identity_dates, identity_tables
 
 
 class IdentityEventsTests(unittest.TestCase):
@@ -130,6 +130,18 @@ class IdentityEventsTests(unittest.TestCase):
         events[-1]['start'] = '2024-12-23'
         with self.assertRaisesRegex(ValueError,'重叠'):
             validate_intervals(events)
+
+    def test_lifecycle_dates_include_start_exclude_end_and_resolve_adjacent_reuse(self):
+        first, second = self.intervals
+        start, end = first['start'], first['end']
+        evidence = {'intervals':self.intervals}
+        for day, expected in ((start, first['security_id']), ('2024-12-01', self.old), (end, self.old)):
+            self.assertEqual(identity_dates({self.old:day}, evidence), {expected:day})
+        self.assertEqual(identity_dates({self.new:end}, evidence), {second['security_id']:end})
+        reuse = first | {'start':end, 'end':'2025-04-01', 'security_id':'SZSE:reuse'}
+        evidence['intervals'] = [first, second, reuse]
+        self.assertEqual(identity_dates({self.old:end}, evidence), {reuse['security_id']:end})
+        self.assertEqual(identity_dates({self.old:reuse['end']}, evidence), {self.old:reuse['end']})
 
     def test_same_code_rename_does_not_trigger_mapping(self):
         rows = pd.DataFrame({'stock_code':['000001.SZ']*2, 'trade_date':self.days[:2], 'short_name':['旧名','新名']})
