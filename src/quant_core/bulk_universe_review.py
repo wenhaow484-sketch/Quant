@@ -8,7 +8,7 @@ CATEGORIES = ('BEFORE_LISTING','AFTER_DELISTING','IDENTITY_CONFLICT','OUTSIDE_ST
 KEY = ['stock_code','trade_date']
 
 
-def review_status_matrices(pool, suspended, st, facts, *, period=None):
+def review_status_matrices(pool, suspended, st, facts, *, period=None,allow_outside_key_differences=False):
     """facts仅取已留证官方资料；不由False、True或首末bar反推生命周期。"""
     expected = pd.MultiIndex.from_frame(pool[KEY])
     periods=set(pool.trade_date.dt.strftime('%Y-%m'))
@@ -43,9 +43,16 @@ def review_status_matrices(pool, suspended, st, facts, *, period=None):
         normalized[name] = data
     merged = normalized['suspended'].merge(normalized['st'],on=KEY,how='outer',indicator=True,validate='one_to_one')
     same = bool(merged._merge.eq('both').all())
-    if not same:
+    if allow_outside_key_differences and any(v['missing_frozen_keys'] for v in summaries.values()):
+        raise ValueError('市场状态缺少冻结候选键，池外差异政策不能豁免')
+    if not same and not allow_outside_key_differences:
         raise ValueError('两类状态的键集合不一致，不能合并归因')
     extra = merged.loc[~pd.MultiIndex.from_frame(merged[KEY]).isin(expected)].drop(columns='_merge').copy()
+    if not same:
+        # 仅池外可保留单侧记录；缺席一侧仍NULL，不能由另一侧False或True补值/扩池。
+        extra['is_suspended']=extra.is_suspended.astype('boolean')
+        extra['is_st']=extra.is_st.astype('boolean')
+        extra['state_key_match']=merged.loc[extra.index,'_merge'].astype(str)
     extra['category'] = 'UNKNOWN'
     extra['evidence_ids'] = ''
     by_code = {}
@@ -94,4 +101,9 @@ def review_status_matrices(pool, suspended, st, facts, *, period=None):
         'classification_precedence':['OUTSIDE_STRATEGY','IDENTITY_CONFLICT','single_supported_lifecycle_category','UNKNOWN'],
         'codes_not_additive_across_categories':True,
         'facts_used':facts}
+    if not same:
+        report['state_key_difference']={'policy':'outside_frozen_unknown_v2','outside_frozen_only':True,
+            'suspended_only_keys':int(merged._merge.eq('left_only').sum()),'st_only_keys':int(merged._merge.eq('right_only').sum()),
+            'unknown_extra_suspension_days':int(extra.is_suspended.isna().sum()),'unknown_extra_st_days':int(extra.is_st.isna().sum()),
+            'missing_fields_remain_unknown':True}
     return extra.sort_values(KEY).reset_index(drop=True),report

@@ -75,7 +75,7 @@ def _seal(value):
 
 
 def make_market_plan(settings,year,month,*,caches,budget=100,version=1,unit_contract,
-                     evidence_refs=(),measurement=None,batch_policy=None,post_open=False):
+                     evidence_refs=(),measurement=None,batch_policy=None,post_open=False,reuse_identity_alias_cache=False):
     period=month_period(year,month)
     if type(budget) is not int or not 1<=budget<=1_000_000 or type(version) is not int or version<1:
         raise ValueError('非法campaign版本/业务总预算')
@@ -90,6 +90,8 @@ def make_market_plan(settings,year,month,*,caches,budget=100,version=1,unit_cont
         'measurement':measurement,'execution_authorized':False,'research_ready':False}
     if type(post_open) is not bool:raise ValueError('post_open须为明确布尔配置')
     if post_open:plan['post_fields']=list(POST_OPEN_FIELDS)
+    if type(reuse_identity_alias_cache) is not bool:raise ValueError('身份别名缓存选项须为布尔')
+    if reuse_identity_alias_cache:plan['reuse_identity_alias_cache']=True
     reference=caches.get('calendar')
     if reference:
         days=market_days(calendar_days(settings,reference,period),period)
@@ -156,6 +158,7 @@ def load_market_plan(settings,path):
         raise ValueError('通用月发现计划身份不符')
     month_campaign(plan);month_period(plan['period']);AdaptiveBatchPolicy(**plan['batch_policy'])
     if 'post_fields' in plan and plan['post_fields']!=POST_OPEN_FIELDS:raise ValueError('未声明的后复权字段契约')
+    if 'reuse_identity_alias_cache' in plan and plan['reuse_identity_alias_cache'] is not True:raise ValueError('未声明的身份别名缓存政策')
     if type(plan['budget']) is not int or not 1<=plan['budget']<=1_000_000:raise ValueError('非法总预算')
     for reference in plan['lifecycle_evidence']:read_json_reference(settings,reference)
     for name in ('trade','prices','states'):
@@ -294,7 +297,7 @@ def freeze_market_pool(settings,bootstrap,discovery):
     if set(pool.trade_date)!=set(days) or pool.empty:raise ValueError('历史T∪S分母没有覆盖全部市场交易日')
     facts=[]
     for ref in bootstrap['lifecycle_evidence']:facts.extend(read_lifecycle_facts(settings,ref))
-    extra,review=review_status_matrices(pool,states['get_suspended_list'],states['get_st_list'],facts,period=bootstrap['period'])
+    extra,review=review_status_matrices(pool,states['get_suspended_list'],states['get_st_list'],facts,period=bootstrap['period'],allow_outside_key_differences=True)
     if any(v['missing_frozen_keys'] for v in review['matrices'].values()) or pool.membership_overlap.any():
         raise ValueError('市场状态缺候选键或T与停牌冲突')
     folder=within_root(settings.reports,'market_pool/'+bootstrap['campaign'])
@@ -328,7 +331,12 @@ def make_market_price_plan(settings,bootstrap,discovery,bootstrap_path,*,identit
         if method==PRICE_METHODS[1] and bootstrap.get('post_fields') and (ref['params'].get('fields')!=bootstrap['post_fields'] or 'open' not in frame):continue
         if method in PRICE_METHODS:
             symbols=set(task['params']['symbol'])
-            if not symbols.issubset(set(pool.stock_code)):continue
+            pool_symbols=set(pool.stock_code);extra=symbols-pool_symbols
+            if extra:
+                from .identity_alias import OLD,ALIAS
+                if not (bootstrap.get('reuse_identity_alias_cache') and identity_resolution and extra=={ALIAS} and OLD in pool_symbols):continue
+            symbols&=pool_symbols
+            if not symbols:continue
             if symbols & cached_by_method[method]:continue
             if not task_quality(task,pool,frame)['pass']:raise ValueError('既有月价格缓存与新历史分母不符')
             cached_by_method[method].update(symbols)
@@ -356,6 +364,7 @@ def make_market_price_plan(settings,bootstrap,discovery,bootstrap_path,*,identit
             tasks.append(check);roles[check['task_id']]='validation';validation.append(check['task_id'])
     plan={k:bootstrap[k] for k in ('campaign','period','budget','policy_version','batch_policy','unit_contract','identity_alerts','known_delistings')}
     if bootstrap.get('post_fields'):plan['post_fields']=bootstrap['post_fields']
+    if bootstrap.get('reuse_identity_alias_cache'):plan['reuse_identity_alias_cache']=True
     plan.update(kind='market_month_prices_v1',source=source,pool_review=review_ref,
         bootstrap=file_reference(settings,bootstrap_path),calendar=discovery['calendar'],
         calendar_reference=discovery['calendar_reference'],calendar_source={'reference':discovery['calendar_reference']},
@@ -378,6 +387,8 @@ def load_market_price_plan(settings,path):
     month_campaign(plan);bootstrap=read_json_reference(settings,plan['bootstrap'])
     if any(plan[k]!=bootstrap[k] for k in ('campaign','period','budget','batch_policy','unit_contract')):
         raise ValueError('价格计划越出发现计划边界')
+    if plan.get('reuse_identity_alias_cache')!=bootstrap.get('reuse_identity_alias_cache'):
+        raise ValueError('只读身份缓存政策与冻结发现计划不符')
     days=market_days(calendar_days(settings,plan['calendar_reference'],plan['period']),plan['period'])
     if plan['calendar']!=[d.strftime('%Y%m%d') for d in days]:raise ValueError('价格计划日历不符')
     source=plan['source'];pool_path=within_root(settings.warehouse,source['pool_path'])
@@ -397,7 +408,8 @@ def load_market_price_plan(settings,path):
     review=read_pool_review(settings,plan['pool_review'],period=plan['period'])
     if review['source']!=source:raise ValueError('差异审查属于其他历史池')
     for task in plan['tasks']:
-        validate_month_scope(task['method'],task['params'],set(pool.stock_code),allow_status=plan['roles'][task['task_id']]=='cache',plan=plan)
+        validate_month_scope(task['method'],task['params'],set(pool.stock_code),allow_status=plan['roles'][task['task_id']]=='cache',plan=plan,
+            cached_identity_alias=plan['roles'][task['task_id']]=='cache')
         if task!=task_spec(task['method'],task['params'],expected_context=source,priority=task['priority'],revision=task['revision']):
             raise ValueError('价格任务身份不符')
     return plan,pool

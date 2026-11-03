@@ -5,8 +5,10 @@ import pandas as pd
 from .bulk_month import fingerprint
 from .market_period import month_period,market_days
 from .research_dataset import KEY,_calendar,is_shsz_ashare
+from .return_identity import identity_tables,identity_dates
 
 POLICY='shsz-cross-month-research-v1'
+IDENTITY_POLICY='shsz-cross-month-research-identity-v2'
 FEATURE_COLUMNS=('mom_5','mom_10','mom_20','is_st','is_suspended')
 
 
@@ -35,13 +37,15 @@ def _checked(frame,name):
     return frame
 
 
-def build_cross_month(tables,calendar,*,target_period,source_versions,listed=None,delisted=None):
+def build_cross_month(tables,calendar,*,target_period,source_versions,listed=None,delisted=None,identity_evidence=None):
     period=month_period(target_period);days=_calendar(calendar);plan=window_plan(days,period)
     versions=[v['period'] for v in source_versions]
     if len(versions)!=len(set(versions)):raise ValueError('同月只能显式选择一个快照版本')
     required={'universe','daily_prices','adjusted_close','status_daily'}
     if not required.issubset(tables):raise ValueError('跨月缺少必要Core表')
     tables={name:_checked(tables[name],name) for name in required}
+    tables=identity_tables(tables,identity_evidence)
+    window_key='_return_id' if identity_evidence else 'stock_code'
     if any(set(f.trade_date.dt.strftime('%Y-%m'))-set(versions) for f in tables.values()):
         raise ValueError('输入行不属于显式选定的月版本')
     anchor=tables['universe'].loc[tables['universe'].trade_date.dt.strftime('%Y-%m').eq(period)].copy()
@@ -49,12 +53,12 @@ def build_cross_month(tables,calendar,*,target_period,source_versions,listed=Non
     if not len(anchor) or set(anchor.trade_date)!=set(market_days(days,period)):
         raise ValueError('目标历史池没有覆盖目标月全部交易日')
     if not anchor.trade_date.isin(days).all():raise ValueError('目标样本不在市场日历')
-    codes=pd.Index(sorted(set(anchor.stock_code)));rows=codes.get_indexer(anchor.stock_code)
+    codes=pd.Index(sorted(set(anchor[window_key])));rows=codes.get_indexer(anchor[window_key])
     positions=days.get_indexer(anchor.trade_date);shape=(len(codes),len(days))
     def matrix(frame,column=None,default=np.nan,dtype=float):
         result=np.full(shape,default,dtype=dtype)
-        part=frame.loc[frame.stock_code.isin(codes)&frame.trade_date.isin(days)]
-        r=codes.get_indexer(part.stock_code);c=days.get_indexer(part.trade_date)
+        part=frame.loc[frame[window_key].isin(codes)&frame.trade_date.isin(days)]
+        r=codes.get_indexer(part[window_key]);c=days.get_indexer(part.trade_date)
         if column is None:values=np.ones(len(part),dtype=dtype)
         elif dtype is float:values=pd.to_numeric(part[column],errors='coerce').to_numpy(dtype=float,na_value=np.nan)
         else:values=part[column].fillna(default).to_numpy(dtype=dtype)
@@ -68,6 +72,10 @@ def build_cross_month(tables,calendar,*,target_period,source_versions,listed=Non
     origin_identity=identity[rows,positions]
     dates=anchor.trade_date
     result=anchor[KEY].copy()
+    policy=IDENTITY_POLICY if identity_evidence else POLICY
+    if identity_evidence:
+        result['security_id']=anchor[window_key]
+        result['return_identity_evidence_id']=anchor['_return_identity_evidence']
     result['is_st']=pd.Series(current_st).map({0.:False,1.:True}).astype('boolean')
     result['is_suspended']=pd.Series(current_suspended).map({0.:False,1.:True}).astype('boolean')
     result['identity_warning']=origin_identity
@@ -84,11 +92,12 @@ def build_cross_month(tables,calendar,*,target_period,source_versions,listed=Non
     entry_reason[origin_identity]='historical_identity_conflict'
     result['entry_status']=entry_reason
     result['keep_existing_position']=True
-    listed=listed or {};delisted=delisted or {}
-    listed_dates=pd.to_datetime(anchor.stock_code.map(listed));delisted_dates=pd.to_datetime(anchor.stock_code.map(delisted))
+    listed=identity_dates(listed,identity_evidence);delisted=identity_dates(delisted,identity_evidence)
+    listed_dates=pd.to_datetime(anchor[window_key].map(listed));delisted_dates=pd.to_datetime(anchor[window_key].map(delisted))
     available_months=np.isin(days.strftime('%Y-%m'),versions)
     calendar_version=fingerprint(days.strftime('%Y%m%d').tolist())
-    source_bundle=fingerprint({'core':source_versions,'calendar':calendar_version})
+    source_bundle=fingerprint({'core':source_versions,'calendar':calendar_version,'identity':identity_evidence,'policy':policy}
+        if identity_evidence else {'core':source_versions,'calendar':calendar_version})
     result['source_bundle_id']=source_bundle
     result['calendar_version']=calendar_version
     # 原点Raw键 + 显式Core清单中的全部Raw lineage，可复现每一个窗口。
@@ -147,9 +156,9 @@ def build_cross_month(tables,calendar,*,target_period,source_versions,listed=Non
     result['feature_time_verified']=False
     result['label_kind']='post_close_to_close_valuation'
     result['executable_label_verified']=False
-    result['policy_version']=POLICY;result['research_ready']=False
-    report={'policy_version':POLICY,'target_period':period,'rows':len(result),
-        'historical_stock_count':len(codes),'source_versions':source_versions,'source_bundle_id':source_bundle,
+    result['policy_version']=policy;result['research_ready']=False
+    report={'policy_version':policy,'target_period':period,'rows':len(result),
+        'historical_stock_count':int(anchor.stock_code.nunique()),'source_versions':source_versions,'source_bundle_id':source_bundle,
         'feature_columns':list(FEATURE_COLUMNS),'window_plan':plan,'calendar_version':calendar_version,
         'market_calendar':days.strftime('%Y%m%d').tolist(),
         'missing_context_months':sorted(set(plan['required_months'])-set(versions)),
@@ -161,6 +170,7 @@ def build_cross_month(tables,calendar,*,target_period,source_versions,listed=Non
         'limitations':['candidate_core_not_research_admission','historical_availability_assumed_not_PIT_proved',
             'future_labels_are_valuation_not_executable_returns','no_imputation_or_sample_deletion',
             'strict_suspension_window_null_policy','no_xgboost_training']}
+    if identity_evidence:report['return_identity_evidence']=identity_evidence
     return result,report
 
 

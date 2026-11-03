@@ -151,13 +151,13 @@ def execute_month(settings,store,job,guard,*,authorize,allow_http,provider_facto
     return selection
 
 
-def execute_bridge(settings,store,job,guard,*,authorize,allow_http,provider_factory):
+def execute_bridge(settings,store,job,guard,*,authorize,allow_http,provider_factory,post_open=False):
     selected=store.selections();left,right=job['left'],job['right'];owner=selected[right]
     parent=read_json_reference(settings,owner['price_plan']);references=[selected[p]['core_reference'] for p in (left,right)]
     calendars=list({fingerprint(store.calendars()[p[:4]]):store.calendars()[p[:4]] for p in (left,right)}.values())
     priors=list(store.plan['seeds'].get('bridge_results',[]))
     priors += [v['payload']['report_reference'] for v in store.jobs().values() if v['payload'].get('report_reference') and v['payload'].get('bridge_result')]
-    plan=make_union_bridge(settings,parent,references,calendars,prior_results=priors)
+    plan=make_union_bridge(settings,parent,references,calendars,prior_results=priors,post_open=post_open)
     plan_path=immutable_report(settings,'history_union_bridge_plan',plan)
     with guard.activate([parent['campaign']]):
         result=UnionBridgeSession(settings,parent,plan,max_new_calls=calls_remaining(guard.limit,guard.spent),
@@ -215,7 +215,7 @@ def run_history(settings,plan,*,selected_jobs=None,max_new_calls=None,authorize_
             store.set_job(job['job_id'],'RUNNING')
             try:
                 if job['kind']=='month':payload=execute_month(settings,store,job,guard,authorize=authorize_new_requests,allow_http=allow_http,provider_factory=provider_factory)
-                elif job['kind']=='bridge':payload=execute_bridge(settings,store,job,guard,authorize=authorize_new_requests,allow_http=allow_http,provider_factory=provider_factory)
+                elif job['kind']=='bridge':payload=execute_bridge(settings,store,job,guard,authorize=authorize_new_requests,allow_http=allow_http,provider_factory=provider_factory,post_open=post_open)
                 else:payload=execute_mart(settings,store,job)
                 if on_job:on_job(job,payload)
                 store.set_job(job['job_id'],'COMPLETED',payload);done.append(job['job_id'])

@@ -54,6 +54,21 @@ class HistoryTests(unittest.TestCase):
         changed=copy.deepcopy(plan);changed['global_budget']+=1
         with self.assertRaises(ValueError):validate_history_plan(self.s,changed)
 
+    def test_open_bridge_can_use_old_close_only_parent_without_rewriting_its_plan(self):
+        left,_,_,_,_=self.published(5);right,parent,_,_,_=self.published(6)
+        original=copy.deepcopy(parent);calendars=[self.f.caches['calendar']]
+        plan=make_union_bridge(self.s,parent,[left['core_reference'],right['core_reference']],calendars,post_open=True)
+        self.assertEqual(parent,original);self.assertNotIn('post_fields',parent)
+        self.assertEqual(plan['post_fields'],['symbol','date','open','close'])
+        self.assertTrue(all(t['params']['fields']==plan['post_fields'] for t in plan['tasks']))
+        base=fixtures.MonthProvider()
+        class OpenProvider(fixtures.MonthProvider):
+            def fetch(self,method,params):
+                frame=super().fetch(method,params)
+                return frame.assign(open=frame.close) if method=='get_stock_daily_post' else frame
+        result=UnionBridgeSession(self.s,parent,plan,provider_factory=OpenProvider).run()
+        self.assertTrue(result['pass']);self.assertEqual(parent,original)
+
     def test_zero_request_initialization_does_not_create_month_catalogs(self):
         plan=self.seed_plan(start='2021-01',end='2021-02')
         result=run_history(self.s,plan,max_new_calls=0)

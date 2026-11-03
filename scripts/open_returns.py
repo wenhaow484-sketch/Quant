@@ -45,7 +45,8 @@ def main():
             periods=[read_json_reference(settings,r)['period'] for r in selection['core_references']]
             calendar=combined_calendar(settings,selection['calendar_references'],periods)
             frame,report=build_open_mart(settings,core_references=selection['core_references'],feature_selection=selection['feature_selection'],
-                calendar=calendar,bridge_references=selection.get('bridge_references',[]),horizons=horizons,default_horizon=default)
+                calendar=calendar,bridge_references=selection.get('bridge_references',[]),horizons=horizons,default_horizon=default,
+                identity_resolution_references=selection.get('identity_resolution_references'))
             if args.write:result['selection']=publish_open_mart(settings,frame,report)
     result['report']=report
     print(json.dumps(result,ensure_ascii=False,indent=2))

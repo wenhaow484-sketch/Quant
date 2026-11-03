@@ -92,6 +92,30 @@ class MarketMonthTests(unittest.TestCase):
         self.assertNotEqual(may['campaign'],july['campaign'])
         self.assertEqual(month_bounds('2024-02'),('20240201','20240229'))
 
+    def test_outside_state_key_difference_preserves_null_and_passes_complete_candidate_core(self):
+        def mutate(method,params,frame,number):
+            if method=='get_st_list':
+                extra=frame.loc[frame.symbol.eq('000001.SZ')].copy()
+                extra['symbol']='001381.SZ';extra['is_st']=False
+                return pd.concat([frame,extra],ignore_index=True)
+            return frame
+        _,path=self.plan();result=self.execute(path,provider=MonthProvider(mutate=mutate))
+        self.assertIsNone(result['prices']['stopped_reason'])
+        plan,pool=load_month_plan(self.settings,result['price_plan_path'])
+        tables,quality=build_month_candidate(self.settings,plan,pool)
+        self.assertTrue(quality['structural_pass']);self.assertFalse(any(quality['missing_key_counts'].values()))
+        self.assertNotIn('001381.SZ',set(tables['universe'].stock_code))
+        from quant_core.market_month import read_json_reference
+        review=read_json_reference(self.settings,plan['pool_review'])
+        self.assertFalse(review['identical_state_keys'])
+        self.assertEqual(review['state_key_difference']['unknown_extra_suspension_days'],len(plan['calendar']))
+        publish_month_candidate(self.settings,tables,quality)
+        replay=self.execute(path,max_calls=0,provider=MonthProvider(mutate=mutate))
+        self.assertIsNone(replay['prices']['stopped_reason'])
+        self.assertEqual(replay['prices']['new_business_calls'],0)
+        self.assertEqual(replay['discovery']['new_business_calls'],0)
+        self.assertEqual(replay['price_plan_path'],result['price_plan_path'])
+
     def test_zero_call_run_never_authenticates_and_persists_campaign(self):
         plan,path=self.plan()
         def forbidden():raise AssertionError('cache-only may not authenticate')

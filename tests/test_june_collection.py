@@ -197,5 +197,31 @@ class UniverseDifferenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):review_status_matrices(pool,pd.concat([frame,frame.iloc[:1]]),frame,[])
         with self.assertRaises(ValueError):review_status_matrices(pool,frame,frame.iloc[:-1],[])
 
+    def test_market_mode_keeps_outside_false_only_rows_unknown_without_expanding_pool(self):
+        pool,frame=self.matrices();suspended=frame.loc[~frame.symbol.eq('000002.SZ')].copy()
+        extra,report=review_status_matrices(pool,suspended,frame,[],allow_outside_key_differences=True)
+        self.assertFalse(report['identical_state_keys'])
+        self.assertEqual(report['expected_security_days'],len(pool));self.assertEqual(report['confirmed_omitted_security_days'],0)
+        self.assertEqual(report['state_key_difference']['st_only_keys'],2)
+        unknown=extra.loc[extra.stock_code.eq('000002.SZ')]
+        self.assertTrue(unknown.is_suspended.isna().all());self.assertTrue(unknown.is_st.eq(False).all())
+        self.assertTrue(unknown.category.eq('UNKNOWN').all())
+
+    def test_market_mode_never_waives_missing_candidate_status_or_duplicate_keys(self):
+        pool,frame=self.matrices();missing=frame.loc[~(frame.symbol.eq('000001.SZ')&frame.date.eq('20230601'))]
+        for s,t in ((missing,frame),(frame,missing),(missing,missing)):
+            with self.subTest(rows=(len(s),len(t))):
+                with self.assertRaisesRegex(ValueError,'候选键'):review_status_matrices(pool,s,t,[],allow_outside_key_differences=True)
+        with self.assertRaises(ValueError):review_status_matrices(pool,pd.concat([frame,frame.iloc[:1]]),frame,[],allow_outside_key_differences=True)
+
+    def test_one_sided_true_does_not_prove_listing_and_official_omissions_still_surface(self):
+        pool,frame=self.matrices();suspended=frame.loc[~frame.symbol.eq('000002.SZ')].copy()
+        st=frame.copy();st.loc[st.symbol.eq('000002.SZ'),'is_st']=True
+        _,report=review_status_matrices(pool,suspended,st,[],allow_outside_key_differences=True)
+        self.assertEqual(report['confirmed_omitted_security_days'],0)
+        facts=[self.fact('000002.SZ','active_interval',start='2023-06-01',end='2023-06-02')]
+        _,report=review_status_matrices(pool,suspended,st,facts,allow_outside_key_differences=True)
+        self.assertEqual(report['confirmed_omitted_security_days'],2)
+
 
 if __name__=='__main__':unittest.main()

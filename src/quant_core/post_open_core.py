@@ -163,7 +163,7 @@ def open_bridge(settings,core_references,probe_reference,calendar,*,core_cache=N
         params.get('end_date')!=month_bounds(periods[1])[1] or params.get('st') is not True or params.get('indicator','')!='' or
         not {'symbol','date','open','close'}.issubset(frame)):
         raise ValueError('open桥接请求范围或字段不符')
-    tables=[];retired={}
+    tables=[];retired={};base_references=[]
     for ref in core_references:
         key=fingerprint(ref)
         if core_cache is not None and key in core_cache:data,quality,base=core_cache[key]
@@ -172,6 +172,7 @@ def open_bridge(settings,core_references,probe_reference,calendar,*,core_cache=N
             if core_cache is not None:core_cache[key]=(data,quality,base)
         if any(r['record']['batch_id']==meta['batch_id'] for r in quality['raw_references']):raise ValueError('不能用Core自身输入冒充独立核验')
         tables.append(data['post_open'])
+        base_references.append(quality['base_core'])
         retired.update({x['stock_code']:pd.Timestamp(x['known_delisting_date']) for x in base.get('known_later_delisted_coverage',[])})
     codes=params['symbol'];codes=[codes] if isinstance(codes,str) else codes
     expected=pd.concat(tables,ignore_index=True).loc[lambda f:f.stock_code.isin(codes)]
@@ -179,6 +180,8 @@ def open_bridge(settings,core_references,probe_reference,calendar,*,core_cache=N
     probe=frame.rename(columns={'symbol':'stock_code','date':'trade_date','open':'open_post','close':'close_post'})[KEY+['open_post','close_post']].copy()
     probe['trade_date']=pd.to_datetime(probe.trade_date.astype(str),format='mixed')
     if probe.duplicated(KEY).any():raise ValueError('open桥接重复业务键')
+    from .identity_alias import quarantine_alias_prices
+    probe,aliases=quarantine_alias_prices(settings,base_references,pd.concat(tables,ignore_index=True),probe,columns=['open_post','close_post'])
     actual=pd.MultiIndex.from_frame(probe[KEY]);keys=pd.MultiIndex.from_frame(expected[KEY])
     outside=probe.loc[~actual.isin(keys)]
     if len(outside) and not all(c in retired and d>=retired[c] for c,d in outside[KEY].itertuples(index=False,name=None)):
@@ -191,10 +194,12 @@ def open_bridge(settings,core_references,probe_reference,calendar,*,core_cache=N
         differences[col]=float(np.max(np.abs(a-b)))
     days=pd.DatetimeIndex(pd.to_datetime(calendar))
     if not expected.trade_date.isin(days).all():raise ValueError('open桥接日历不完整')
-    return {'kind':BRIDGE_POLICY,'periods':periods,'core_references':core_references,'probe_reference':probe_reference,
+    report={'kind':BRIDGE_POLICY,'periods':periods,'core_references':core_references,'probe_reference':probe_reference,
         'calendar_hash':fingerprint(days.strftime('%Y%m%d').tolist()),'symbols':sorted(set(expected.stock_code)),
         'expected_keys':len(expected),'verified_keys':len(expected),'outside_known_delisting_keys':len(outside),
         'maximum_price_differences':differences,'pass':True,'research_ready':False}
+    if aliases:report['outside_verified_alias_keys']=aliases
+    return report
 
 
 def read_open_bridge(settings,reference,calendar,*,core_cache=None):

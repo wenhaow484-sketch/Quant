@@ -13,7 +13,7 @@ from quant_core.bulk_tasks import TaskStore
 from quant_core.config import within_root
 from quant_core.history_plan import make_history_plan
 from quant_core.history_runner import run_history,open_history,resume_history
-from quant_core.identity_alias import make_resolution,read_resolution,canonical_pool,OLD,ALIAS,EFFECTIVE,POLICY,OFFICIAL_URL
+from quant_core.identity_alias import make_resolution,read_resolution,canonical_pool,quarantine_alias_prices,OLD,ALIAS,EFFECTIVE,POLICY,OFFICIAL_URL
 from quant_core.lake import Lake,sha256,parquet_new
 from quant_core.market_month import immutable_report,file_reference,read_json_reference,load_market_price_plan
 
@@ -70,6 +70,65 @@ class IdentityAliasTests(unittest.TestCase):
         self.assertEqual(read_resolution(self.s,self.ref),self.resolution)
         with self.assertRaises(ValueError):make_resolution(self.s,self.parent_ref,self.official_ref,self.probes[:-1])
         with self.assertRaises(ValueError):make_resolution(self.s,self.parent_ref,self.official_ref,self.probes+[self.probes[0]])
+
+    def test_bridge_alias_requires_resolution_scope_and_exact_same_day_price(self):
+        params=self.probes[1]['params']
+        expected=self.provider.fetch('get_stock_daily_post',params).rename(columns={'symbol':'stock_code','date':'trade_date','close':'close_post'})
+        expected['trade_date']=pd.to_datetime(expected.trade_date.astype(str),format='mixed')
+        probe=expected.copy();probe['stock_code']=ALIAS
+        quality=file_reference(self.s,immutable_report(self.s,'synthetic_core_quality',{'source':{'identity_resolution':self.ref}}))
+        kept,records=quarantine_alias_prices(self.s,[{'quality':quality}],expected,probe,columns=['close_post'])
+        self.assertTrue(kept.empty);self.assertEqual(len(records),len(probe));self.assertEqual(records[0]['canonical_key'][0],OLD)
+        changed=probe.copy();changed.loc[changed.index[0],'close_post']+=.01
+        with self.assertRaisesRegex(ValueError,'不一致'):
+            quarantine_alias_prices(self.s,[{'quality':quality}],expected,changed,columns=['close_post'])
+        # 未提供证据或同日有效代码不在池中时，额外键仍留待质量门拒绝。
+        kept,records=quarantine_alias_prices(self.s,[],expected,probe,columns=['close_post'])
+        self.assertEqual(len(kept),len(probe));self.assertFalse(records)
+        kept,records=quarantine_alias_prices(self.s,[{'quality':quality}],expected.iloc[1:],probe.iloc[[0]],columns=['close_post'])
+        self.assertEqual(len(kept),1);self.assertFalse(records)
+
+    def test_bridge_open_must_match_even_when_close_matches_and_identity_loader_revalidates(self):
+        from quant_core.return_identity import load_identity_evidence
+        evidence=load_identity_evidence(self.s,[self.ref])
+        self.assertEqual(evidence['period_evidence'][self.parent['period']],self.ref['sha256'])
+        with self.assertRaisesRegex(ValueError,'重复'):load_identity_evidence(self.s,[self.ref,self.ref])
+        expected=self.provider.fetch('get_stock_daily_post',self.probes[1]['params']).rename(
+            columns={'symbol':'stock_code','date':'trade_date','close':'close_post'})
+        expected['trade_date']=pd.to_datetime(expected.trade_date.astype(str),format='mixed')
+        expected['open_post']=expected.close_post*.99;probe=expected.copy();probe['stock_code']=ALIAS
+        quality=file_reference(self.s,immutable_report(self.s,'synthetic_core_quality',{'source':{'identity_resolution':self.ref}}))
+        self.assertTrue(quarantine_alias_prices(self.s,[{'quality':quality}],expected,probe,columns=['open_post','close_post'])[0].empty)
+        probe.loc[probe.index[0],'open_post']+=.01
+        with self.assertRaisesRegex(ValueError,'不一致'):
+            quarantine_alias_prices(self.s,[{'quality':quality}],expected,probe,columns=['open_post','close_post'])
+
+    def test_selected_mart_automatically_uses_bound_core_identity_evidence(self):
+        from quant_core.cross_storage import build_selected_mart
+        from quant_core.cross_month import IDENTITY_POLICY
+        resume_history(self.s,self.history,'month:2023-05',identity_resolution=self.ref)
+        result=run_history(self.s,self.history,selected_jobs=['month:2023-05'],provider_factory=lambda:self.provider)
+        self.assertIsNone(result['stopped_reason'])
+        selected=result['jobs']['month:2023-05']['payload']['core_reference']
+        days=self.provider.days('2023-01-01','2023-12-31')
+        frame,report=build_selected_mart(self.s,[selected],days,target_period='2023-05')
+        self.assertEqual(report['policy_version'],IDENTITY_POLICY)
+        self.assertEqual(report['return_identity_evidence']['references'],[self.ref])
+        self.assertTrue(frame.loc[frame.stock_code.eq(OLD),'security_id'].eq('SZSE:300114').all())
+        self.assertNotIn(ALIAS,set(frame.stock_code))
+
+    def test_obsolete_alias_scope_is_only_readable_cache_and_never_a_new_request(self):
+        from quant_core.bulk_month import validate_month_scope
+        from quant_core.provider import ProviderError
+        params=self.probes[0]['params']|{'symbol':[OLD,ALIAS]}
+        plan=self.parent|{'source':self.parent['source']|{'identity_resolution':self.ref},'reuse_identity_alias_cache':True}
+        symbols=set(self.pool.stock_code)-{ALIAS}
+        validate_month_scope('get_stock_daily',params,symbols,plan=plan,cached_identity_alias=True)
+        with self.assertRaises(ProviderError):validate_month_scope('get_stock_daily',params,symbols,plan=plan)
+        with self.assertRaises(ProviderError):
+            validate_month_scope('get_stock_daily',params,symbols,plan=plan|{'reuse_identity_alias_cache':False},cached_identity_alias=True)
+        with self.assertRaises(ProviderError):
+            validate_month_scope('get_stock_daily',params|{'symbol':[OLD,ALIAS,'688999.SH']},symbols,plan=plan,cached_identity_alias=True)
 
     def test_price_conflicts_include_uniform_post_scale_and_single_bar_revision(self):
         for method,change in [('get_stock_daily',lambda f:f.assign(close=f.close+.01)),

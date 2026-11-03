@@ -10,13 +10,18 @@ from .cross_storage import query_cross_month
 from .market_cache import calendar_days
 from .market_month import read_json_reference,immutable_report,file_reference
 from .market_period import month_bounds
-from .open_returns import POLICY,FEATURES,build_open_labels,checked_horizons,window_requirements
+from .open_returns import POLICY,IDENTITY_POLICY,FEATURES,build_open_labels,checked_horizons,window_requirements
+from .return_identity import load_identity_evidence
 from .post_open_core import read_open_core,read_open_bridge
 from .research_storage import write_monthly_snapshot,attach_monthly_views,_digest
 
 
-def build_open_mart(settings,*,core_references,feature_selection,calendar,bridge_references=(),horizons=(5,10,20),default_horizon=20):
+def build_open_mart(settings,*,core_references,feature_selection,calendar,bridge_references=(),horizons=(5,10,20),default_horizon=20,
+                    identity_resolution_references=None):
     feature_quality=read_json_reference(settings,feature_selection['quality']);core_cache={}
+    inherited=(feature_quality.get('return_identity_evidence') or {}).get('references',())
+    identity=load_identity_evidence(settings,inherited if identity_resolution_references is None else identity_resolution_references)
+    if feature_quality.get('return_identity_evidence')!=identity:raise ValueError('动量和标签的已验证身份来源不同')
     period=feature_quality['target_period'];periods=[];base_refs=[];groups={n:[] for n in ('universe','status_daily','post_open')};retired={}
     for ref in core_references:
         selected=read_json_reference(settings,ref);tables,open_quality,quality=read_open_core(settings,ref)
@@ -43,7 +48,8 @@ def build_open_mart(settings,*,core_references,feature_selection,calendar,bridge
         coverage.append({'periods':report['periods'],'symbols':report['symbols']})
     sources=[{'period':p,'selection':r} for p,r in zip(periods,core_references)]
     frame,report=build_open_labels(base,{n:pd.concat(parts,ignore_index=True) for n,parts in groups.items()},calendar,
-        target_period=period,source_versions=sources,bridge_coverage=coverage,horizons=horizons,default_horizon=default_horizon,delisted=retired)
+        target_period=period,source_versions=sources,bridge_coverage=coverage,horizons=horizons,default_horizon=default_horizon,
+        delisted=retired,identity_evidence=identity)
     frame['feature_version_id']=feature_selection['manifest']['sha256']
     report.update(feature_selection=feature_selection,feature_columns=list(FEATURES),bridge_references=list(bridge_references),
         frame_fingerprint=_digest(frame),features_unchanged=True)
@@ -51,21 +57,24 @@ def build_open_mart(settings,*,core_references,feature_selection,calendar,bridge
 
 
 def publish_open_mart(settings,frame,report):
-    if (report.get('policy_version')!=POLICY or not report.get('structural_pass') or report.get('research_ready') is not False or
+    if (report.get('policy_version') not in (POLICY,IDENTITY_POLICY) or not report.get('structural_pass') or report.get('research_ready') is not False or
         report.get('features_unchanged') is not True or _digest(frame)!=report.get('frame_fingerprint')):
         raise ValueError('开盘收益Mart质量、来源或内容不符')
     if len(frame)!=report['rows'] or frame.duplicated(['stock_code','trade_date']).any() or frame.research_ready.ne(False).any():raise ValueError('Mart候选分母或标记不符')
+    if report['policy_version']==IDENTITY_POLICY and (not report.get('return_identity_evidence') or
+            'security_id' not in frame or frame.duplicated(['security_id','trade_date']).any()):
+        raise ValueError('稳定身份标签证据或唯一性不符')
     root=within_root(settings.mart,'candidate/open_returns_'+report['target_period'].replace('-',''))
     quality=file_reference(settings,immutable_report(settings,'open_returns_quality',report))
-    snapshot=write_monthly_snapshot(settings,{'dataset':frame},report['source_versions']+[quality],root=root,allowed_tables=('dataset',),policy_version=POLICY)
-    selection={'kind':POLICY,'root':root.relative_to(settings.warehouse).as_posix(),'manifest':file_reference(settings,Path(snapshot['manifest'])),
+    snapshot=write_monthly_snapshot(settings,{'dataset':frame},report['source_versions']+[quality],root=root,allowed_tables=('dataset',),policy_version=report['policy_version'])
+    selection={'kind':report['policy_version'],'root':root.relative_to(settings.warehouse).as_posix(),'manifest':file_reference(settings,Path(snapshot['manifest'])),
         'quality':quality,'research_ready':False}
     return file_reference(settings,immutable_report(settings,'open_returns_selection',selection))
 
 
 def query_open_mart(settings,reference,sql):
     selected=read_json_reference(settings,reference)
-    if selected.get('kind')!=POLICY or selected.get('research_ready') is not False:raise ValueError('开盘Mart选择不符')
+    if selected.get('kind') not in (POLICY,IDENTITY_POLICY) or selected.get('research_ready') is not False:raise ValueError('开盘Mart选择不符')
     quality=read_json_reference(settings,selected['quality']);read_json_reference(settings,selected['manifest'])
     if quality.get('structural_pass') is not True or quality.get('research_ready') is not False:raise ValueError('开盘Mart质量不符')
     statements=duckdb.extract_statements(sql)

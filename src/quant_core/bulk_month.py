@@ -314,7 +314,7 @@ def supersede_month_plan(settings, prior_path, review_path, *, budget=100):
     return plan
 
 
-def validate_month_scope(method, params, symbols, *, allow_status=False, plan=None):
+def validate_month_scope(method, params, symbols, *, allow_status=False, plan=None,cached_identity_alias=False):
     request_key(method, params)
     if 'post_fields' in (plan or {}) and plan['post_fields']!=POST_OPEN_FIELDS:raise ProviderError('outside_month_scope')
     start,end=month_bounds(plan['period']) if is_market_plan(plan) else ('20230601','20230630')
@@ -323,10 +323,14 @@ def validate_month_scope(method, params, symbols, *, allow_status=False, plan=No
     if allow_status and method in STATUS_METHODS and params == {'start_date': start, 'end_date': end}:
         return
     requested = params.get('symbol')
+    allowed_symbols=set(symbols)
+    if cached_identity_alias and (plan or {}).get('reuse_identity_alias_cache') and (plan or {}).get('source',{}).get('identity_resolution'):
+        from .identity_alias import OLD,ALIAS
+        if OLD in allowed_symbols:allowed_symbols.add(ALIAS)
     if method==PRICE_METHODS[1] and (plan or {}).get('post_fields') and isinstance(requested,list) and len(requested)>POST_OPEN_VERIFIED_BATCH:
         raise ProviderError('outside_verified_post_open_batch')
     if (method not in PRICE_METHODS or not isinstance(requested, list) or not 1 <= len(requested) <= 1000 or
-            len(requested) != len(set(requested)) or not set(requested).issubset(symbols) or
+            len(requested) != len(set(requested)) or not set(requested).issubset(allowed_symbols) or
             not all(map(is_shsz_ashare, requested)) or params.get('st') is not True or params.get('indicator') != '' or
             set(params) != {'symbol', 'start_date', 'end_date', 'fields', 'indicator', 'st'} or
             params['fields'] != ([] if method == PRICE_METHODS[0] else (plan or {}).get('post_fields',['symbol', 'date', 'close']))):

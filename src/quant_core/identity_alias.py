@@ -113,6 +113,33 @@ def read_resolution(settings,reference):
     return value
 
 
+def quarantine_alias_prices(settings,references,expected,probe,*,columns):
+    """只隔离独立桥接中的已证实未来别名；价态证据及同日价格必须完全一致。"""
+    key=['stock_code','trade_date'];keys=pd.MultiIndex.from_frame(expected[key])
+    outside=~pd.MultiIndex.from_frame(probe[key]).isin(keys)
+    candidate=outside&probe.stock_code.eq(ALIAS)&probe.trade_date.lt(EFFECTIVE)
+    if not candidate.any():return probe,[]
+    resolutions={}
+    for reference in references:
+        quality=read_json_reference(settings,reference['quality'])
+        source=quality.get('source',{}).get('identity_resolution')
+        if not source:continue
+        value=read_resolution(settings,source)
+        if value['period'] in resolutions and resolutions[value['period']][0]!=source:raise ValueError('桥接身份来源冲突')
+        resolutions[value['period']]=(source,value)
+    indexed=expected.set_index(key);removed=[];indexes=[]
+    for index,row in probe.loc[candidate].iterrows():
+        period=row.trade_date.strftime('%Y-%m');canonical=(OLD,row.trade_date)
+        if period not in resolutions or canonical not in indexed.index:continue
+        source,value=resolutions[period]
+        a=pd.to_numeric(row[list(columns)],errors='coerce').to_numpy(dtype=float)
+        b=pd.to_numeric(indexed.loc[canonical,list(columns)],errors='coerce').to_numpy(dtype=float)
+        if not np.isfinite(a).all() or not np.array_equal(a,b):raise ValueError('桥接别名价格与已验证历史代码不一致')
+        indexes.append(index);removed.append({'raw_key':[ALIAS,row.trade_date.strftime('%Y%m%d')],
+            'canonical_key':[OLD,row.trade_date.strftime('%Y%m%d')],'identity_resolution':source,'verified_columns':list(columns)})
+    return probe.drop(index=indexes),removed
+
+
 def canonical_pool(pool,resolution,reference):
     """只吸收有同月独立证据的未来别名行，保留原有效代码及全部其他证券。"""
     if pool.duplicated(['stock_code','trade_date']).any():raise ValueError('原始池键重复')
@@ -162,7 +189,7 @@ def derive_market_pool(settings,bootstrap,pool,source,review_reference,state_ref
         facts.append({'stock_code':OLD,'kind':'code_retired','date':EFFECTIVE,
             'evidence_id':'official_identity:'+resolution['official_evidence']['sha256'],'source_url':OFFICIAL_URL})
     states={r['method']:read_reference(settings,r)[0] for r in state_references}
-    extra,review=review_status_matrices(derived,states['get_suspended_list'],states['get_st_list'],facts,period=bootstrap['period'])
+    extra,review=review_status_matrices(derived,states['get_suspended_list'],states['get_st_list'],facts,period=bootstrap['period'],allow_outside_key_differences=True)
     extra_path=folder/(digest+'_identity_status_difference.parquet')
     if not extra_path.exists():parquet_new(extra,extra_path)
     else:

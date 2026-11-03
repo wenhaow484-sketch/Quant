@@ -101,6 +101,25 @@ class OpenCoreTests(unittest.TestCase):
         self.assertTrue(all(t['params']['fields']==['symbol','date','open','close'] for t in plan['tasks']))
         self.assertTrue(all(len(t['params']['symbol'])<=500 for t in plan['tasks']))
 
+    def test_verified_open_bridge_raw_replays_into_union_without_new_requests(self):
+        from quant_core.history_bridge import UnionBridgeSession
+        bases=[];opened=[];owner=None;codes=set()
+        for month in (5,6):
+            base,owner,pool=self.publish_base(month);bases.append(base);codes.update(pool.stock_code)
+            params={'symbol':sorted(set(pool.stock_code)),'start_date':f'2023{month:02d}01',
+                'end_date':pd.Period(f'2023-{month:02d}').end_time.strftime('%Y%m%d'),
+                'fields':['symbol','date','open','close'],'indicator':'','st':True}
+            raw=self.raw(params,self.provider.fetch('get_stock_daily_post',params))
+            frame,quality=build_open_core(self.s,base,[raw]);opened.append(publish_open_core(self.s,frame,quality))
+        params={'symbol':sorted(codes),'start_date':'20230501','end_date':'20230630',
+            'fields':['symbol','date','open','close'],'indicator':'','st':True}
+        probe=self.raw(params,self.provider.fetch('get_stock_daily_post',params));days=self.provider.days('2023-01-01','2023-12-31')
+        checked=open_bridge(self.s,opened,probe,days);ref=file_reference(self.s,immutable_report(self.s,'synthetic_full_open_bridge',checked))
+        plan=make_union_bridge(self.s,owner,bases,[self.f.caches['calendar']],prior_results=[ref],post_open=True)
+        self.assertEqual(plan['tasks'],[]);self.assertEqual(plan['independent_cached_keys'],plan['expected_keys'])
+        result=UnionBridgeSession(self.s,owner,plan,provider_factory=lambda:self.fail('cached union must not authenticate')).run()
+        self.assertTrue(result['pass']);self.assertEqual(result['new_business_calls'],0)
+
     def test_new_month_profile_checks_open_field_and_independent_open_values(self):
         base,plan,pool=self.publish_base(post_open=True)
         post=[t for t in plan['tasks'] if t['method']=='get_stock_daily_post']

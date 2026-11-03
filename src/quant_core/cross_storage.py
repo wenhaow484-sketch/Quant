@@ -9,7 +9,8 @@ from .bulk_month import fingerprint,month_settings
 from .bulk_month_dataset import MONTH_TABLES
 from .bulk_month_storage import month_core_root
 from .config import within_root
-from .cross_month import POLICY,build_cross_month
+from .cross_month import POLICY,IDENTITY_POLICY,build_cross_month
+from .return_identity import load_identity_evidence
 from .cross_bridge import require_bridge
 from .lake import Lake,sha256,json_new,utc_now
 from .locking import exclusive_file_lock
@@ -52,15 +53,17 @@ def read_core_reference(settings,reference):
     return tables,quality
 
 
-def build_selected_mart(settings,references,calendar,*,target_period,bridge_reference=None):
+def build_selected_mart(settings,references,calendar,*,target_period,bridge_reference=None,identity_resolution_references=None):
     if len({r['period'] for r in references})!=len(references):raise ValueError('同月重复选择Core版本')
     groups={name:[] for name in ('daily_prices','adjusted_close','status_daily','universe')}
-    listed={};delisted={};contracts=[]
+    listed={};delisted={};contracts=[];identity_sources=[]
     for reference in references:
         tables,quality=read_core_reference(settings,reference)
         if set(tables['universe'].trade_date)!=set(market_days(calendar,reference['period'])):
             raise ValueError('所选Core与跨月市场日历不一致')
         contracts.append(quality['unit_contract'])
+        identity_ref=quality.get('source',{}).get('identity_resolution')
+        if identity_ref and identity_ref not in identity_sources:identity_sources.append(identity_ref)
         for name,frame in tables.items():groups[name].append(frame)
         for fact in quality.get('known_later_delisted_coverage',[]):
             delisted[fact['stock_code']]=fact['known_delisting_date']
@@ -82,8 +85,9 @@ def build_selected_mart(settings,references,calendar,*,target_period,bridge_refe
         'market_calendar':pd.DatetimeIndex(calendar).strftime('%Y%m%d').tolist(),
         'bridge_target_symbols':sorted(set(target.stock_code)), 'adjustment_bridge_reference':bridge_reference}
     require_bridge(settings,verification)
+    identity=load_identity_evidence(settings,identity_sources if identity_resolution_references is None else identity_resolution_references)
     frame,report=build_cross_month(combined,calendar,target_period=target_period,
-        source_versions=references,listed=listed,delisted=delisted)
+        source_versions=references,listed=listed,delisted=delisted,identity_evidence=identity)
     report.update({k:v for k,v in verification.items() if k not in ('source_versions','target_period')})
     report['cross_vintage_adjustment_verification']='PASS' if len(references)>1 else 'UNVERIFIED_NO_INDEPENDENT_OVERLAP_BRIDGE'
     return frame,report
@@ -92,6 +96,10 @@ def build_selected_mart(settings,references,calendar,*,target_period,bridge_refe
 def publish_cross_month(settings,frame,report,*,before_commit=None,backup_before_update=False):
     if report.get('structural_pass') is not True or report.get('research_ready') is not False:
         raise ValueError('Mart结构未通过或候选标记不符')
+    if report.get('policy_version') not in (POLICY,IDENTITY_POLICY):raise ValueError('未知动量政策')
+    if report.get('policy_version')==IDENTITY_POLICY and (not report.get('return_identity_evidence') or
+            'security_id' not in frame or frame.duplicated(['security_id','trade_date']).any()):
+        raise ValueError('稳定身份动量证据或唯一性不符')
     period=report['target_period'].replace('-','')
     if (len(frame)!=report['rows'] or frame.duplicated(['stock_code','trade_date']).any() or
         set(frame.trade_date.dt.strftime('%Y%m'))!={period} or frame.research_ready.ne(False).any()):
@@ -115,7 +123,7 @@ def publish_cross_month(settings,frame,report,*,before_commit=None,backup_before
             with duckdb.connect(str(destination),read_only=True) as saved:saved.execute('SELECT count(*) FROM duckdb_tables()').fetchone()
             backup=file_reference(settings,destination)
         snapshot=write_monthly_snapshot(settings,{'dataset':frame},report['source_versions'],root=root,
-            allowed_tables=('dataset',),policy_version=POLICY,acquire_lock=False)
+            allowed_tables=('dataset',),policy_version=report['policy_version'],acquire_lock=False)
         identifier=fingerprint({'snapshot':snapshot['fingerprint'],'quality':report})
         quality_path=immutable_report(settings,'cross_month_quality',report)
         with duckdb.connect(str(catalog)) as con:

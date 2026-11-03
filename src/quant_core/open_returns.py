@@ -9,8 +9,10 @@ from .config import PROJECT_ROOT
 from .cross_month import _checked
 from .research_dataset import KEY,_calendar
 from .market_period import market_days,month_period
+from .return_identity import identity_tables,identity_dates,identity_bridge_ids
 
 POLICY='shsz-post-open-returns-v1'
+IDENTITY_POLICY='shsz-post-open-returns-identity-v2'
 FEATURES=('mom_5','mom_10','mom_20')
 
 
@@ -46,7 +48,7 @@ def window_requirements(calendar,target_period,*,horizons=(5,10,20),feature_hori
 
 
 def build_open_labels(features,tables,calendar,*,target_period,source_versions,bridge_coverage=(),
-                      horizons=(5,10,20),default_horizon=20,delisted=None):
+                      horizons=(5,10,20),default_horizon=20,delisted=None,identity_evidence=None):
     """T收盘后预测，T+1开盘到T+h+1开盘；未来事件不参与T日资格。"""
     horizons=checked_horizons(horizons)
     if default_horizon not in horizons:raise ValueError('主目标不在周期配置中')
@@ -58,16 +60,21 @@ def build_open_labels(features,tables,calendar,*,target_period,source_versions,b
     if not required.issubset(base) or set(base.trade_date.dt.strftime('%Y-%m'))!={period}:
         raise ValueError('须选择完整研究月的明确特征版本')
     frames={name:_checked(tables[name],name) for name in ('universe','status_daily','post_open')}
+    frames=identity_tables(frames,identity_evidence)
+    window_key='_return_id' if identity_evidence else 'stock_code'
+    policy=IDENTITY_POLICY if identity_evidence else POLICY
     anchor=frames['universe'].loc[lambda f:f.trade_date.dt.strftime('%Y-%m').eq(period)].sort_values(KEY).reset_index(drop=True)
     if not base[KEY].equals(anchor[KEY]) or set(anchor.trade_date)!=set(market_days(days,period)):
         raise ValueError('标签不能改变研究时点候选分母')
     if any(set(f.trade_date.dt.strftime('%Y-%m'))-set(versions) for f in frames.values()):raise ValueError('输入超出明确月版本')
-    codes=pd.Index(sorted(set(base.stock_code)));rows=codes.get_indexer(base.stock_code);positions=days.get_indexer(base.trade_date)
+    if identity_evidence and ('security_id' not in base or not base.security_id.equals(anchor[window_key])):
+        raise ValueError('动量与开盘标签的稳定身份不一致，须显式重建特征版本')
+    codes=pd.Index(sorted(set(anchor[window_key])));rows=codes.get_indexer(anchor[window_key]);positions=days.get_indexer(base.trade_date)
     if (positions<0).any():raise ValueError('研究日不在市场日历')
     shape=(len(codes),len(days))
     def matrix(frame,column=None,default=np.nan,dtype=float):
-        result=np.full(shape,default,dtype=dtype);part=frame.loc[frame.stock_code.isin(codes)&frame.trade_date.isin(days)]
-        rr=codes.get_indexer(part.stock_code);cc=days.get_indexer(part.trade_date)
+        result=np.full(shape,default,dtype=dtype);part=frame.loc[frame[window_key].isin(codes)&frame.trade_date.isin(days)]
+        rr=codes.get_indexer(part[window_key]);cc=days.get_indexer(part.trade_date)
         values=np.ones(len(part),dtype=dtype) if column is None else (pd.to_numeric(part[column],errors='coerce').to_numpy(dtype=float,na_value=np.nan) if dtype is float else part[column].fillna(default).to_numpy(dtype=dtype))
         result[rr,cc]=values;return result
     member=matrix(frames['universe'],default=False,dtype=bool)
@@ -84,13 +91,17 @@ def build_open_labels(features,tables,calendar,*,target_period,source_versions,b
         'source_bundle_id','calendar_version','origin_post_raw_batch_id','origin_plain_raw_batch_id','policy_version'}
     feature_fields.update('feature_valid_'+c.split('_')[1] for c in FEATURES)
     result=base[[c for c in base if c in feature_fields]].copy()
+    if identity_evidence:
+        result['security_id']=anchor[window_key]
+        result['return_identity_evidence_id']=anchor['_return_identity_evidence']
     result['entry_candidate']=entry
     result['return_source_bundle_id']=fingerprint({'sources':source_versions,'calendar':days.strftime('%Y%m%d').tolist(),
-        'horizons':list(horizons),'policy':POLICY})
+        'horizons':list(horizons),'policy':policy,'identity':identity_evidence} if identity_evidence else
+        {'sources':source_versions,'calendar':days.strftime('%Y%m%d').tolist(),'horizons':list(horizons),'policy':policy})
     entry_pos=positions+1;entry_ok=entry_pos<len(days);entry_clip=np.clip(entry_pos,0,len(days)-1)
     entry_dates=pd.Series(pd.NaT,index=result.index,dtype='datetime64[ns]');entry_dates.loc[entry_ok]=days[entry_pos[entry_ok]].to_numpy()
     result['label_open_post_entry_date']=entry_dates
-    retired=pd.to_datetime(base.stock_code.map(delisted or {}))
+    retired=pd.to_datetime(anchor[window_key].map(identity_dates(delisted,identity_evidence)))
     available=np.isin(days.strftime('%Y-%m'),versions)
     coverage={}
     for item in bridge_coverage:coverage.setdefault(tuple(item['periods']),set()).update(item['symbols'])
@@ -114,7 +125,9 @@ def build_open_labels(features,tables,calendar,*,target_period,source_versions,b
         mark(~reliable[rows,entry_clip]|~reliable[rows,exit_clip],'unverified_open_post')
         for left,right in zip(sorted(set(days.strftime('%Y-%m'))),sorted(set(days.strftime('%Y-%m')))[1:]):
             cross=(days[entry_clip].strftime('%Y-%m')<=left)&(days[exit_clip].strftime('%Y-%m')>=right)
-            mark(cross&~base.stock_code.isin(coverage.get((left,right),set())).to_numpy(),'unverified_open_post_bridge')
+            allowed=coverage.get((left,right),set())
+            if identity_evidence:allowed=identity_bridge_ids(frames['universe'],(left,right),allowed)
+            mark(cross&~anchor[window_key].isin(allowed).to_numpy(),'unverified_open_post_bridge')
         with np.errstate(divide='ignore',invalid='ignore'):value=last/first-1
         valid=(reason=='ok_post_open_price_return')&np.isfinite(value)
         end_dates=pd.Series(pd.NaT,index=result.index,dtype='datetime64[ns]');end_dates.loc[~boundary]=days[exit_pos[~boundary]].to_numpy()
@@ -130,9 +143,9 @@ def build_open_labels(features,tables,calendar,*,target_period,source_versions,b
             'segments':{name:{'rows':int(mask.sum()),'valid':int((valid&mask).sum()),'missing':int((~valid&mask).sum())} for name,mask in segments.items()},
             'entry_eligible_valid':int((entry&valid).sum()),'model_eligible_rows':int((entry&valid&result.features_valid.to_numpy(dtype=bool)).sum()),
             'formula':'open_post(T+h+1)/open_post(T+1)-1'}
-    result['return_policy']=POLICY;result['label_open_post_time_verified']=False
+    result['return_policy']=policy;result['label_open_post_time_verified']=False
     result['executable_label_verified']=False;result['research_ready']=False
-    report={'policy_version':POLICY,'target_period':period,'rows':len(result),'horizons':list(horizons),'default_horizon':default_horizon,
+    report={'policy_version':policy,'target_period':period,'rows':len(result),'horizons':list(horizons),'default_horizon':default_horizon,
         'feature_columns':list(FEATURES),'entry_candidate_rows':int(entry.sum()),'source_versions':source_versions,
         'source_bundle_id':str(result.return_source_bundle_id.iloc[0]),'horizon_statistics':reports,
         'window_plan':window_requirements(days,period,horizons=horizons),'structural_pass':True,'research_ready':False,
@@ -140,6 +153,7 @@ def build_open_labels(features,tables,calendar,*,target_period,source_versions,b
         'label_available_time':'planned_exit_day_15:01_Asia/Shanghai_conservative_assumption_not_PIT_verified',
         'selection_bias_note':'label-valid training subset differs from historical entry universe; retain all anchor rows and segment counts',
         'market_calendar':days.strftime('%Y%m%d').tolist()}
+    if identity_evidence:report['return_identity_evidence']=identity_evidence
     return result,report
 
 

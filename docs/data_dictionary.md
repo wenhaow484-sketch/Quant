@@ -347,7 +347,7 @@ stock_code保留当时有效代码，不用2025年生效后的代码回写2021/2
 
 | 字段 | 含义 |
 | --- | --- |
-| mom_5,mom_10,mom_20 / features_valid | 明确V1特征版本中的原动量及有效性；只选三列为模型特征 |
+| mom_5,mom_10,mom_20 / features_valid | 明确选择的动量版本及有效性；旧v1或有证据身份连接v2，金融公式不变，只选三列为模型特征 |
 | entry_candidate / historical_entry_candidate / entry_status | T日历史T证据、ST/停牌/身份状态，不连接未来标签资格 |
 | label_open_post_entry_date | T+1市场交易日 |
 | label_open_post_h | open_post(T+h+1)/open_post(T+1)-1，DOUBLE/NULL |
@@ -356,5 +356,10 @@ stock_code保留当时有效代码，不用2025年生效后的代码回写2021/2
 | label_open_post_time_verified / executable_label_verified | 本轮均false；历史到达时间与真实可成交性不冒充已验证 |
 | feature_version_id / return_source_bundle_id | 特征manifest SHA和Core增量版本、日历、horizons、政策的来源束 |
 | is_st,is_suspended,identity_warning | T日审计/过滤列；不是新实验必要模型特征 |
+| security_id / return_identity_evidence_id | 身份收益v2可选审计列；当日有效业务代码仍在stock_code，稳定身份及证据SHA仅用于已核验窗口连接，不能作为特征 |
 
 主缺失原因包括calendar_right_boundary、missing_selected_month_context、delisted_by_planned_exit、historical_identity_conflict、entry_suspended、planned_exit_suspended、unknown_window_status、historical_membership_gap、missing_or_invalid_open_post、unverified_open_post、unverified_open_post_bridge。每周期quality同时保存缺失率和研究日ST/停牌、未来停牌、已证实退出前摘牌的分组分母与有效数量；这些未来分组不进入特征。真实字段/精度与样本验收见[专题](post_open_returns.md)。
+
+身份收益v2中，security_id通常为当日stock_code；仅有官方及当月价态证据的300114.SZ/302132.SZ按SZSE:300114计算连续窗口，return_identity_evidence_id为所用月度/切换证据的SHA。完整引用保存在quality.return_identity_evidence.references，特征与标签必须一致；不将旧快照中未经核验的同名字段当成身份凭证。
+
+市场状态差异Parquet在键集合不同时增加state_key_match（both/left_only/right_only）；is_suspended/is_st保持nullable boolean，单侧缺席保留NULL。quality.state_key_difference记录各侧缺键和未知数量；此规则仅用于冻结候选池外的诊断，候选状态仍要求完整且明确真假。
