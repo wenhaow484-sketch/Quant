@@ -67,7 +67,9 @@ def encode_frame(frame, secrets=()):
         raise ValueError("Raw 只支持唯一字符串列名，拒绝静默改列")
     if any(c.startswith("__raw_") for c in frame.columns): raise ValueError("原字段与保留列名冲突")
     columns=list(frame.columns)
-    rows=[["[REDACTED]" if SENSITIVE.search(c) else pack(frame.iloc[i,j],secrets) for j,c in enumerate(columns)] for i in range(len(frame))]
+    # 按列保留标量类型，避免逐单元iloc；无列但有索引的帧仍须保留全部行。
+    values=frame.itertuples(index=False,name=None) if columns else (() for _ in range(len(frame)))
+    rows=[["[REDACTED]" if SENSITIVE.search(c) else pack(value,secrets) for c,value in zip(columns,row)] for row in values]
     payload=[json.dumps(row,ensure_ascii=False,allow_nan=False,separators=(",",":")) for row in rows]
     native=pd.DataFrame([[unpack(v) for v in row] for row in rows],columns=columns)
     native["__raw_ordinal"]=pd.Series(range(len(frame)),dtype="int64")
