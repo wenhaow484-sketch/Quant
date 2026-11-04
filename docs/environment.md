@@ -19,7 +19,7 @@ python scripts/warehouse.py sample
 | NumPy | 既有核验版本 1.26.4 |
 | PandaData | 本适配器仅审阅并接受 SDK 1.0.4；其他版本停止真实认证，须重新审阅 |
 | PyArrow | 既有版本 26.0.0 与当前 NumPy 存在导入冲突；本项目 Parquet 编解码使用 DuckDB，不依赖 PyArrow |
-| 机器学习工具 | 本阶段不训练 XGBoost，也不安装研究扩展依赖 |
+| 机器学习工具 | 已有冻结XGBoost基线；隔离依赖及版本见[基线记录](xgboost_open20_baseline.md)。契约对照直接读保存的预测，不导入XGBoost、不重训、不新增依赖 |
 
 上述组件版本沿用既有环境核验记录，不是跨机器的依赖锁文件。不要为修复 PyArrow 而直接升级现有 NumPy。未来确有额外依赖需求时，先核对 SDK 兼容性，再评估独立研究环境。
 

@@ -1,5 +1,6 @@
 """用 Git 原始 blob 和实验 SHA-256 双重核验冻结实现。"""
 import hashlib
+import json
 from pathlib import Path
 import subprocess
 
@@ -10,9 +11,28 @@ BASELINE_COMMIT = '4da9a40e882f21ebf203aa1719b87f02de6b173d'
 TOP4_COMMIT = '12063d273276b3490b78d8d95f0c69212097f189'
 
 
-def verify_frozen_source(baseline, *, repo=None):
-    return verify_git_source(baseline['implementation_sha256'], BASELINE_COMMIT, FILES,
-                             current_required=FILES - {'return_identity.py'}, repo=repo)
+def verify_frozen_source(baseline, *, repo=None, mode='view'):
+    if mode not in ('view', 'recalculate', 'exact_replay'):
+        raise ValueError('未知冻结源码操作')
+    commit = baseline.get('implementation', {}).get('git_commit')
+    if commit is None:
+        if baseline.get('kind') != 'xgb_open20_baseline_v1':
+            raise ValueError('缺少实现版本，且不属于明确的legacy适配')
+        commit = BASELINE_COMMIT
+    # 原样复现必须使用原实现；查看/新计算仍逐一验证Git blob而不绑定当前源码。
+    return verify_git_source(baseline['implementation_sha256'], commit, FILES,
+        current_required=FILES if mode == 'exact_replay' else (), repo=repo)
+
+
+def implementation_record(names, *, repo=None):
+    repo = Path(__file__).resolve().parents[2] if repo is None else Path(repo)
+    commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+    files = {name: sha256(repo / 'src' / 'quant_core' / name) for name in sorted(names)}
+    # HEAD可能是开发基点；内容摘要明确绑定本次真正执行的源码，不伪称未提交修改已在HEAD中。
+    return dict(git_commit=commit, files_sha256=files,
+        source_bundle_sha256=hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest(),
+        git_status=subprocess.run(['git', 'status', '--porcelain', '--', 'src/quant_core'],
+            cwd=repo, check=True, capture_output=True, text=True).stdout.splitlines())
 
 
 def verify_git_source(recorded, commit, files, *, current_required=(), repo=None):
@@ -22,7 +42,8 @@ def verify_git_source(recorded, commit, files, *, current_required=(), repo=None
         raise ValueError('冻结源码清单不完整')
     result = {}
     for name, digest in sorted(recorded.items()):
-        active = sha256(repo / 'src' / 'quant_core' / name)
+        active_path = repo / 'src' / 'quant_core' / name
+        active = sha256(active_path) if active_path.is_file() else None
         frozen = subprocess.run(
             ['git', 'cat-file', 'blob', f'{commit}:src/quant_core/{name}'],
             cwd=repo, check=True, capture_output=True).stdout

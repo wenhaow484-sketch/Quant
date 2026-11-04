@@ -9,9 +9,8 @@ import pandas as pd
 from .bulk_month import fingerprint
 from .config import within_root
 from .cross_month import build_cross_month
-from .history_runner import history_catalog
 from .lake import json_new, parquet_new, sha256
-from .market_cache import combined_calendar
+from .frozen_inputs import frozen_history_inputs
 from .market_month import file_reference, read_json_reference
 from .open_returns import FEATURES, build_open_labels, window_requirements
 from .post_open_core import BRIDGE_POLICY, read_open_core
@@ -23,22 +22,7 @@ HORIZONS = (5, 10, 20)
 
 
 def verified_inputs(settings, acceptance):
-    report = read_json_reference(settings, acceptance)
-    periods = list(pd.period_range('2021-01', '2026-10', freq='M').astype(str))
-    pairs = list(zip(periods, periods[1:]))
-    if (report.get('kind') != 'history_completion_batch_acceptance_v1' or report.get('pass') is not True
-            or sorted(report['monthly']) != periods
-            or set(report['completed_open_close_boundaries']) != {':'.join(p) for p in pairs}):
-        raise ValueError('需要已验收的70个月及69个连续边界')
-    plan = read_json_reference(settings, report['history_plan'])
-    with duckdb.connect(str(history_catalog(settings, plan)), read_only=True) as con:
-        selections = {p: json.loads(s) for p, s in con.execute('SELECT * FROM history_months').fetchall()}
-        calendars = dict(con.execute('SELECT * FROM history_calendars').fetchall())
-    for period, item in report['monthly'].items():
-        if item['base_core'] != selections[period]['core_reference']:
-            raise ValueError(f'{period} 台账版本与验收不一致')
-    calendar = combined_calendar(settings, [json.loads(calendars[y]) for y in sorted(calendars)], periods)
-    return report, periods, pairs, calendar
+    return frozen_history_inputs(settings, acceptance)[:4]
 
 
 def audit_month(frame, calendar):

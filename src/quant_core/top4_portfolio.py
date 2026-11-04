@@ -6,30 +6,11 @@ import math
 import numpy as np
 import pandas as pd
 
+from .backtest_contract import BacktestContract, Execution, SCENARIOS
+
 INITIAL = 1_000_000.
 HOLD = 20
 CYCLE = HOLD + 1
-
-
-@dataclass(frozen=True)
-class Execution:
-    commission: float
-    minimum: float
-    stamp: float
-    slippage: float
-    liquidity: float = .01
-    limit_buffer: float = 0.
-
-    def fee(self, gross, sell):
-        return max(self.minimum, self.commission * gross) + (self.stamp * gross if sell else 0)
-
-
-SCENARIOS = {
-    'gross': Execution(0, 0, 0, 0),
-    'base': Execution(.0003, 5, .0005, .001),
-    'higher_cost': Execution(.0006, 5, .0005, .003),
-    'strict_fill': Execution(.0003, 5, .0005, .001, .001, .01),
-}
 
 
 @dataclass
@@ -51,7 +32,24 @@ def positive(value):
     return pd.notna(value) and math.isfinite(value) and value > 0
 
 
-def blocked(bar, execution, *, sell, quantity=None, buy_cap=None):
+def volume_diagnostic(bar, quantity, execution):
+    volume = bar.volume_shares if bar else None
+    valid = positive(volume)
+    units_valid = quantity is not None and math.isfinite(quantity) and quantity >= 0
+    reason = ('unverified_or_zero_day_volume' if not valid else
+              'unverified_equivalent_units' if not units_valid else
+              'daily_volume_sanity_veto' if quantity > execution.liquidity * volume else None)
+    issue = ('missing_bar' if bar is None else 'missing' if pd.isna(volume) else
+             'nonfinite' if not math.isfinite(volume) else 'nonpositive' if volume <= 0 else None)
+    return dict(day_volume=volume, day_volume_issue=issue, bar_present=bar is not None,
+        order_to_day_volume=quantity/volume if valid and units_valid else None,
+        invalid_day_volume=not valid, exceeds_legacy_threshold=bool(valid and units_valid and quantity > execution.liquidity*volume),
+        legacy_volume_reason=reason, legacy_threshold=execution.liquidity)
+
+
+def blocked(bar, execution, *, sell, quantity=None, buy_cap=None, volume_policy='legacy_daily_veto'):
+    if volume_policy not in ('legacy_daily_veto', 'posttrade_only'):
+        raise ValueError('未支持的成交量规则')
     if bar is None:
         return 'missing_membership_or_bar'
     if pd.isna(bar.identity_warning) or bar.identity_warning:
@@ -76,12 +74,8 @@ def blocked(bar, execution, *, sell, quantity=None, buy_cap=None):
         return 'at_or_near_up_limit'
     if not sell and bar.open * (1 + execution.slippage) > buy_cap + 1e-8:
         return 'buy_cap'
-    if not positive(bar.volume_shares):
-        return 'unverified_or_zero_day_volume'
-    if quantity is None:
-        return 'unverified_equivalent_units'
-    if quantity > execution.liquidity * bar.volume_shares:
-        return 'daily_volume_sanity_veto'
+    if volume_policy == 'legacy_daily_veto':
+        return volume_diagnostic(bar, quantity, execution)['legacy_volume_reason']
     return None
 
 
@@ -96,12 +90,16 @@ def buy_quantity(budget, cap, code, execution):
     return quantity if quantity >= minimum else 0
 
 
-def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, delisted):
-    execution = SCENARIOS[scenario]
-    cash = INITIAL
+def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, delisted, *, contract=None, diagnostics=None, intents=None):
+    contract = contract or BacktestContract(phase=phase, scenario=scenario, execution=SCENARIOS[scenario])
+    if contract.phase != phase or contract.scenario != scenario:
+        raise ValueError('调用参数与显式契约相位/情景冲突')
+    execution = contract.execution
+    cash = contract.initial_cash
     paid = 0.
     holdings = {}
     actions, nav, positions = [], [], []
+    key = dict(strategy=strategy, phase=phase, scenario=scenario)
     for i, day in enumerate(calendar):
         available_before_open = cash
         held_before_open = set(holdings)
@@ -111,11 +109,17 @@ def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, deli
             if i < holding.due:
                 continue
             bar = today.get(identity)
+            if intents is not None:
+                intents.append(dict(**key,date=day,signal_date=calendar[holding.entry-1] if holding.entry else prior_day,
+                    due_date=calendar[holding.due],security_id=identity,stock_code=bar.stock_code if bar else holding.code,
+                    side='sell',rank=None,buy_cap=None,order_units=None,exit_fraction=1.,
+                    entry_units_reference=holding.shares,cash_at_order_time=available_before_open,
+                    free_slots_at_order_time=contract.max_positions-len(held_before_open)))
             gross = holding.economic_value(bar.open_post) if bar and positive(bar.open_post) else None
             # 权益现金流与实际股数未知。此处折算为经济敞口对应的普通价格股数，仅作流动性压力代理。
             units = gross / bar.open if gross is not None and positive(bar.open) else None
             reason = ('confirmed_delisted_recovery_unknown' if identity in delisted and day >= delisted[identity]
-                      else blocked(bar, execution, sell=True, quantity=units))
+                      else blocked(bar, execution, sell=True, quantity=units, volume_policy=contract.volume_policy))
             fee = slip = 0.
             if reason is None:
                 fee = execution.fee(gross, True)
@@ -132,19 +136,28 @@ def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, deli
                 fee=fee, slippage=slip, cash_after=cash, rank=None, buy_cap=None,
                 side_limit=bar.limit_down if bar else None, day_volume=bar.volume_shares if bar else None))
 
-        if i >= phase and (i - phase) % CYCLE == 0 and i + HOLD < len(calendar):
+        if i >= phase and (i - phase) % contract.rebalance_interval == 0 and i + contract.hold_market_days < len(calendar):
             signal_date = calendar[i - 1] if i else prior_day
             picks = signals.get(signal_date, [])
-            budget = available_before_open / 4
-            free_slots = 4 - len(held_before_open)
+            budget = available_before_open / contract.max_positions
+            free_slots = contract.max_positions - len(held_before_open)
+            if (len(picks) > contract.max_positions or len({p[1] for p in picks}) != len(picks)
+                    or [p[0] for p in picks] != list(range(1, len(picks)+1))):
+                raise ValueError('信号必须是完整池已排序的前N名且身份不能重复')
             for rank, identity, code, prior_close in picks:
                 bar = today.get(identity)
-                cap = math.floor(prior_close * 103 + 1e-8) / 100 if positive(prior_close) else None
+                cap = math.floor(prior_close * (contract.buy_cap_multiple * 100) + 1e-8) / 100 if positive(prior_close) else None
                 shares = buy_quantity(budget, cap, code, execution)
+                if intents is not None:
+                    intents.append(dict(**key,date=day,signal_date=signal_date,
+                        due_date=calendar[i+contract.hold_market_days],security_id=identity,stock_code=code,
+                        side='buy',rank=rank,buy_cap=cap,order_units=shares,exit_fraction=None,
+                        entry_units_reference=None,cash_at_order_time=available_before_open,
+                        free_slots_at_order_time=free_slots))
                 reason = ('already_held_at_order_time' if identity in held_before_open else
                           'slot_occupied' if rank > free_slots else
                           'missing_prior_close_or_lot_budget' if not shares else
-                          blocked(bar, execution, sell=False, quantity=shares, buy_cap=cap))
+                          blocked(bar, execution, sell=False, quantity=shares, buy_cap=cap, volume_policy=contract.volume_policy))
                 gross = fee = slip = 0.
                 if reason is None:
                     gross = shares * bar.open
@@ -153,9 +166,9 @@ def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, deli
                     cash -= gross + fee + slip
                     volume += gross
                     fees += fee + slip
-                    holdings[identity] = Position(bar.stock_code, i, i + HOLD, shares, gross, bar.open_post, gross, i)
+                    holdings[identity] = Position(bar.stock_code, i, i + contract.hold_market_days, shares, gross, bar.open_post, gross, i)
                 actions.append(dict(date=day, signal_date=signal_date,
-                    due_date=calendar[i+HOLD], security_id=identity, stock_code=bar.stock_code if bar else code,
+                    due_date=calendar[i+contract.hold_market_days], security_id=identity, stock_code=bar.stock_code if bar else code,
                     side='buy', status=reason or 'simulated', ordinary_open=bar.open if bar else None,
                     post_open=bar.open_post if bar else None, units=shares, gross=gross if reason is None else None,
                     fee=fee, slippage=slip, cash_after=cash, rank=rank, buy_cap=cap,
@@ -182,13 +195,29 @@ def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, deli
                 entry_post=holding.adjusted_entry, entry_basis=holding.basis))
         equity = cash + sum(h.mark for h in holdings.values())
         paid += fees
-        if cash < -1e-7 or len(holdings) > 4 or equity <= 0:
+        if cash < -1e-7 or len(holdings) > contract.max_positions or equity <= 0:
             raise ValueError('组合现金、持仓上限或净值违反约束')
         nav.append(dict(date=day, cash=cash, equity=equity, same_fills_before_cost=equity + paid,
             gross_traded=volume, costs=fees,
             positions=len(holdings), max_weight=largest / equity, stale_value=stale,
             overdue_value=overdue, locked_value=locked, stress_equity=equity - locked))
-    key = dict(strategy=strategy, phase=phase, scenario=scenario)
+    # 全日量只写入独立诊断；posttrade_only的开盘账本完全不包含该事后字段。
+    for action in actions:
+        bar = bars.get(action['date'], {}).get(action['security_id'])
+        diagnostic = volume_diagnostic(bar, action['units'], execution)
+        reason = diagnostic['legacy_volume_reason']
+        if diagnostics is not None:
+            diagnostics.append({**key, **{k: action[k] for k in ('date', 'signal_date', 'due_date', 'security_id', 'stock_code', 'side', 'status', 'units')},
+                **diagnostic, 'would_legacy_volume_reject': reason is not None,
+                'volume_decisive_given_other_checks': reason is not None and action['status'] in ('simulated', reason),
+                'amount_cny': getattr(bar, 'amount_cny', None) if bar else None,
+                'trade_status_native': bar.trade_status_native if bar else None,
+                'is_suspended': bar.is_suspended if bar else None,
+                'is_st': bar.is_st if bar else None,
+                'positive_open_with_nontrading_daily_state': bool(bar is not None and positive(bar.open)
+                    and ((pd.notna(bar.is_suspended) and bar.is_suspended) or bar.trade_status_native != '0'))})
+        if contract.volume_policy == 'posttrade_only':
+            action.pop('day_volume')
     return tuple(pd.DataFrame(rows).assign(**key) for rows in (nav, actions, positions))
 
 

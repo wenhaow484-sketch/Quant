@@ -363,3 +363,28 @@ stock_code保留当时有效代码，不用2025年生效后的代码回写2021/2
 身份收益v2中，security_id通常为当日stock_code；仅有官方及当月价态证据的300114.SZ/302132.SZ按SZSE:300114计算连续窗口，return_identity_evidence_id为所用月度/切换证据的SHA。完整引用保存在quality.return_identity_evidence.references，特征与标签必须一致；不将旧快照中未经核验的同名字段当成身份凭证。
 
 市场状态差异Parquet在键集合不同时增加state_key_match（both/left_only/right_only）；is_suspended/is_st保持nullable boolean，单侧缺席保留NULL。quality.state_key_difference记录各侧缺键和未知数量；此规则仅用于冻结候选池外的诊断，候选状态仍要求完整且明确真假。
+
+## 回测契约对照产物
+
+新产物位于独立`models/backtest_contract_v1/run-*/`，不是Raw/Core/Mart修订，全部`research_ready=false`。共同维度为group（A/B/C）、strategy、phase、scenario；金额为人民币元，收益/比例为小数。日期均为同一上海市场日历日，模拟记录没有真实交易所委托时戳。
+
+| 产物/字段 | 来源、含义及边界 |
+| --- | --- |
+| configuration.json | 完整类型化策略契约、固定分组与全部相位；不支持组合拒绝，不补隐藏默认值 |
+| frozen_inputs.json | 不可变验收、每月质量报告、原始日历引用及日历摘要；不要求当前推荐台账仍指向它 |
+| selections / score,rank,tie_key | 原精度冻结分数，完整池排序后取前N；哈希键只决定精确同分，未来标签不参与 |
+| tie_audit / distinct_scores,top_tie_size,boundary_tie_size,boundary_tie_crosses | 每策略/信号日的精确同分统计；boundary_slots是跨边界组受次级规则决定的名额数 |
+| tie_audit / near_distinct_boundary_count | 距第N分数绝对差≤1e-8但不精确相等的数量；仅诊断 |
+| tie_boundary_members / uniform_expected_weight | 边界同分组内的名额数÷组大小，只作代码/板块偏向参照，不是实际仓位权重 |
+| order_intents / order_units,buy_cap,cash_at_order_time,free_slots_at_order_time | 开盘撮合前固定的买入股数、最高买价、原有现金和空位；不使用当天开盘以后量价 |
+| order_intents / exit_fraction,entry_units_reference | 卖出意图为退出100%经济头寸；原入场股数仅留证，未验证公司行为后的实际可卖股数 |
+| orders / units,gross,fee,slippage | 沿用原经济模型；买入units为股数，卖出units为经济名义金额÷普通开盘价的诊断代理。失败订单gross=NULL、费用为0 |
+| volume_diagnostics / day_volume,amount_cny,order_to_day_volume | 所选冻结Core全日股/元量额；比值使用订单或经济等效股数，非竞价参与率。缺量或无效数量时比例NULL |
+| volume_diagnostics / day_volume_issue,bar_present | 区分missing_bar、missing、nonfinite、nonpositive；无行情不能当作已证明零量或停牌 |
+| volume_diagnostics / exceeds_legacy_threshold,would_legacy_volume_reject,volume_decisive_given_other_checks | 超过原阈值、原量规则会拒绝、其他检查通过时量是否实际决定拒绝；三个口径不混用，重试次数不等于独立仓位数 |
+| volume_diagnostics / positive_open_with_nontrading_daily_state | 正开盘报价与日级停牌/非0交易状态并存，留证而不推断真实可成交；状态实际到达时间未知 |
+| holdings,nav,trade_attribution,daily_reconciliation | 依新组配置独立生成，旧账本原样保留；估值仍是后复权经济敞口，不另加分红；未知回收不是零 |
+| phase_metrics / total_return,max_drawdown,costs,turnover,mean_invested_weight,mean_positions,empty_days | 完整441日各相位指标；收益分母为原初始资金，换手沿用前日净值，资金利用率为日均1−cash/equity |
+| order_differences,first_divergences | A→B、B→C的订单增删/字段变化和每相位首次账本分歧；后续资金路径使收益差不具独立可加的因子贡献含义 |
+
+详见[校正报告](backtest_contract_correction.md)；旧实验的错误区间说明和8条卖单信号元数据不回写。

@@ -1,6 +1,6 @@
 # A 股量化研究数据库
 
-以 PandaData 为数据源、Parquet 为长期数据文件、DuckDB 为查询引擎。当前投资范围仅沪深普通 A 股，包含历史已退市证券，不研究北交所。现有通用月执行器和历史调度器按冻结的2021年1月—2026年10月范围分批建库，复用已验收Core，并生成多周期动量和后复权开盘收益候选Mart。实际完成月份以最新验收记录为准；research_ready=false，尚未证明历史市场全集完整性、历史PIT或实际可成交收益，没有训练模型或恢复旧QMT/PTrade接口。
+以 PandaData 为数据源、Parquet 为长期数据文件、DuckDB 为查询引擎。当前投资范围仅沪深普通 A 股，包含历史已退市证券，不研究北交所。已发布2021年1月—2026年10月的70个月候选Core/Mart、三项动量特征的XGBoost基线及冻结Top4模拟回测；实际版本以明确验收和实验清单为准。保持research_ready=false，尚未证明历史市场全集完整性、历史PIT或实际可成交收益；旧QMT/PTrade接口不是活动依赖。
 
 长期研究方向包括 A 股历史数据工程、因子研究、XGBoost 选股和策略回测；当前实现范围仍以本文及验收报告为准。
 
@@ -17,7 +17,7 @@ src/quant_core/        配置、数据源、Raw 编码、标准化、质量检�
 scripts/              采样、查询、测试、旧备份恢复核验的薄入口
 config/               可移植配置模板及两只股票的有限采样计划
 tests/                合成数据和临时 DuckDB/Parquet 的离线测试
-research/             后续研究说明，尚无模型实现
+research/             研究说明；活动模型实现位于src/quant_core
 docs/                 架构、字段字典、安全清理、运行和验收文档
 archive/              旧代码、数据和 Git 本地备份，不进入 Git
 ```
@@ -33,6 +33,7 @@ archive/              旧代码、数据和 Git 本地备份，不进入 Git
     raw/pandadata/         按接口、采集年月、批次保存不可变原始返回
     core/candidate/       按快照、表、业务年月保存跨股票 Parquet
     mart/candidate/       有限研究样本、动量及估值标签，不含训练模型
+    models/               冻结模型、预测、回测和独立契约对照版本
     catalog.duckdb        批次、快照管理和显式文件查询视图
     state/                写入锁等运行状态
     reports/              本地质量及运行报告
@@ -194,6 +195,20 @@ capacity-plan/report只读已有数据；report加--write才保存新证据报�
 `scripts/identity_audit.py` 按冻结清单扫描70个月证券身份并独立复算已知变码窗口。另可指定有证据的生命周期文件，生成只修订NULL标签原因的独立补丁。 [历史证券身份完整性审计](docs/history_security_identity_audit.md)
 
 `scripts/top4_attribution.py` 从冻结回测和官方生命周期证据重建逐笔损益，并检查排名尾部和候选量价因子。 [Top4逐笔亏损归因](docs/top4_loss_attribution.md)
+
+### 回测时序与研究契约对照
+
+`scripts/backtest_contract.py` 直接复用冻结的全预测池，无须重训或下载。显式配置见 [A/B/C配置](config/backtest_contract_abc.json)，口径及结果见[回测契约校正](docs/backtest_contract_correction.md)。A保留旧规则，B仅移除开盘的当天最终成交量否决，C仅在B上改用固定稳定身份哈希处理精确同分；均保留基础成本及全部21相位。
+
+下列变量须指定为所选本地清单及其已记录SHA；本轮可直接复制的变量定义见[固定输入命令](docs/backtest_contract_correction.md#本轮固定输入命令)。三个操作按需独立执行。
+
+```powershell
+python scripts/backtest_contract.py compare --review $frozenReview --review-sha $reviewDigest --facts $officialFacts --facts-sha $factsDigest
+python scripts/backtest_contract.py verify-legacy --review $frozenReview --review-sha $reviewDigest --facts $officialFacts --facts-sha $factsDigest
+python scripts/backtest_contract.py inspect --manifest $comparison --manifest-sha $comparisonDigest
+```
+
+`verify-legacy`在内存中校验并装载原Git执行模块、复用原预测，核对原环境和账本；`compare`用新代码生成独立结果；`inspect`只核对已发布结果与绑定来源，不要求当前源码或采集推荐版本等于历史版本。输入路径来自所选清单，SHA须明确提供，不自动挑选最新版本。新结果只在计算和验收完成后发布于`warehouse_v1/models/backtest_contract_v1/run-*/comparison.json`，旧文件不变。V0.1.1仍展示旧Top4，新契约先经命令行和结构化产物查询。
 
 ## 本地研究工作台
 
