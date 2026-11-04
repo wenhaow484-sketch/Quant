@@ -197,12 +197,19 @@ capacity-plan/report只读已有数据；report加--write才保存新证据报�
 
 ## 本地研究工作台
 
-在仓库根目录用独立 Python 3.12 环境安装前端依赖，复用现有 `config/local.toml` 或 `QUANT_DATA_ROOT`。
+在仓库根目录运行下列命令。已有前端虚拟环境时只需执行最后一行。数据路径继续使用 `config/local.toml` 或 `QUANT_DATA_ROOT`。
 
 ```powershell
 python -m venv .tmp/workbench-venv
 .\.tmp\workbench-venv\Scripts\python.exe -m pip install -e ".[workbench]"
-.\.tmp\workbench-venv\Scripts\streamlit.exe run ui/app.py --server.address 127.0.0.1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\workbench.ps1 -Action InstallShortcuts
 ```
 
-浏览器打开 [本地工作台](http://127.0.0.1:8501)。环境已激活时也可执行 `streamlit run ui/app.py --server.address 127.0.0.1`。切换到「策略回测实验室」，选 XGBoost、相位 0、基础成本及成交约束，可直接查看 2025-03-11 调仓。个人记录保存于 `.quant-workbench/`。数据来源、页面能力及验收见[工作台设计](docs/workbench.md)。
+双击桌面的 **Quant Research Workbench**。启动器等待 [本地工作台](http://127.0.0.1:8501) 就绪后打开默认浏览器。再次双击会复用已确认的工作台。双击 **Quant Research Workbench - Stop** 关闭本启动器创建的进程。命令行可运行上面的脚本并把 `-Action` 改为 `Start` 或 `Stop`。
+
+- 找不到虚拟环境或依赖时，按上述安装命令检查现有环境。启动器不会安装软件。失败详情在 `.tmp/workbench-launcher/`。
+- 8501 被占用时，先确认提示中的程序。手动运行工作台时，可使用 `streamlit run (Resolve-Path .\ui\app.py).Path --server.address 127.0.0.1 --server.port 8501`，便于启动器用绝对路径识别本项目。旧的相对路径实例请在原终端按 Ctrl+C 关闭，再双击桌面快捷方式。
+- 若 Windows 为该快捷方式提供「固定到任务栏」，可右键选择。Windows 11 中可能需要先选「显示更多选项」。固定后点一次确认它打开工作台。 [Microsoft 任务栏帮助](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows)
+- 移动项目后，先移走指向旧位置的同名桌面快捷方式，再从新位置执行 `InstallShortcuts`。
+
+切换到「策略回测实验室」，选 XGBoost、相位 0、基础成本及成交约束，可直接查看 2025-03-11 调仓。个人记录保存于 `.quant-workbench/`。数据来源、页面能力及验收见[工作台设计](docs/workbench.md)。
