@@ -30,6 +30,7 @@
     quality.py      结构及金融语义检查
     pipeline.py     请求计划、恢复和流程编排
   scripts/          薄CLI入口
+  ui/               本地工作台页面、只读查询与个人研究状态
   config/           无凭据模板；local.toml不纳管
   tests/            临时数据与合成/Mock测试
   docs/             架构、字典、运行与验收说明
@@ -48,6 +49,10 @@ data_root/
 接口复核复用现有 Raw 编码和存储，只新增独立 `warehouse_v1/state/interface_audit.duckdb` 登记审计批次，共用写入锁；不建第二套行情仓库，不改主 catalog、候选快照或 `research.*`。主采样只处理既有四接口，拒绝新增 Raw 方法误入 Core。详情及未来状态/因子候选见[复核记录](pandadata_interface_review.md)及[字典](data_dictionary.md)。
 
 旧数据保持原位，通过**新系统只读取新 manifest 显式列出的文件**实现隔离。备份是否可恢复、可删除对象清单和旧文件去向须以本地安全整理报告为准；代码归档不等于数据库备份。运行输出和备份均不进入 Git。
+
+## 本地交互式研究工作台
+
+`ui/` 只读加载已发布清单及 Parquet。页面保存的备注、视图和实验草稿独立落在 Git 忽略的用户工作区。前端不打开行情数据库写连接，也没有调用采集、训练或回测的执行入口。来源选择、查询范围与六页验收见[工作台设计](workbench.md)。
 
 ## 三层数据与五个 Core 数据集
 

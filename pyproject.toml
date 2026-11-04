@@ -9,5 +9,8 @@ description = "PandaData research lake with immutable Parquet and DuckDB"
 requires-python = ">=3.12"
 dependencies = ["pandas>=2.2,<4", "numpy>=1.26,<3", "duckdb>=1.4,<3"]
 
+[project.optional-dependencies]
+workbench = ["streamlit>=1.55,<2", "plotly>=6,<7"]
+
 [tool.setuptools.packages.find]
 where = ["src"]

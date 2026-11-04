@@ -9,6 +9,7 @@ config/*credential*
 config/*token*
 config/user.json
 /user.json
+/.quant-workbench/
 *.pem
 *.key
 *.p12

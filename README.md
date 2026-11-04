@@ -194,3 +194,15 @@ capacity-plan/report只读已有数据；report加--write才保存新证据报�
 `scripts/identity_audit.py` 按冻结清单扫描70个月证券身份并独立复算已知变码窗口。另可指定有证据的生命周期文件，生成只修订NULL标签原因的独立补丁。 [历史证券身份完整性审计](docs/history_security_identity_audit.md)
 
 `scripts/top4_attribution.py` 从冻结回测和官方生命周期证据重建逐笔损益，并检查排名尾部和候选量价因子。 [Top4逐笔亏损归因](docs/top4_loss_attribution.md)
+
+## 本地研究工作台
+
+在仓库根目录用独立 Python 3.12 环境安装前端依赖，复用现有 `config/local.toml` 或 `QUANT_DATA_ROOT`。
+
+```powershell
+python -m venv .tmp/workbench-venv
+.\.tmp\workbench-venv\Scripts\python.exe -m pip install -e ".[workbench]"
+.\.tmp\workbench-venv\Scripts\streamlit.exe run ui/app.py --server.address 127.0.0.1
+```
+
+浏览器打开 [本地工作台](http://127.0.0.1:8501)。环境已激活时也可执行 `streamlit run ui/app.py --server.address 127.0.0.1`。切换到「策略回测实验室」，选 XGBoost、相位 0、基础成本及成交约束，可直接查看 2025-03-11 调仓。个人记录保存于 `.quant-workbench/`。数据来源、页面能力及验收见[工作台设计](docs/workbench.md)。
