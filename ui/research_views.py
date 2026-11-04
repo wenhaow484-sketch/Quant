@@ -176,6 +176,16 @@ def topn_sample(research, tier, start, end):
         parameters=(start, end, TOPN[tier]))
 
 
+def topn_population(research, tier, start, end):
+    """Bounded display denominator for the exact scatter population, without sampling."""
+    start = max(start, test_rank_start(research))
+    return research.query("topn_population", f"""
+        WITH rank_file AS (SELECT * FROM read_parquet(?)), {TIER_RANKS}
+        SELECT count(*) AS selected, count(label_open_post_20) AS observed,
+          min(trade_date) AS first_day, max(trade_date) AS last_day FROM tier
+        """, research.ranks(start, end), parameters=(start, end, TOPN[tier]))
+
+
 def topn_repeats(research, tier, start, end, code, page, page_size):
     start = max(start, test_rank_start(research))
     return research.query("topn_repeats", f"""

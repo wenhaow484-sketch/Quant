@@ -1,4 +1,4 @@
-"""Quant Research Workbench V0.1 entry point."""
+"""Quant Research Workbench V0.1.1 entry point."""
 import logging
 from pathlib import Path
 import sqlite3
@@ -13,7 +13,8 @@ for folder in (ROOT, ROOT / "src"):
 
 from quant_core.config import load_settings
 from ui.backtest_page import lab
-from ui.components import PAGES, context, field, range_input, save_context, source_caption
+from ui.components import PAGES, apply_style, context, field, range_input, save_context, source_caption
+from ui.presentation import MODES, STRATEGIES
 from ui.data import Catalog, Reader, Ref, Research, SourceError
 from ui.model_page import model_page
 from ui.quality_page import overview, quality
@@ -32,7 +33,7 @@ def pick_version(name, label, choices, *, clear=()):
             st.rerun()
         st.stop()
     selected = field(
-        name, st.sidebar.selectbox, label, next(iter(by_digest), ""),
+        name, st.selectbox, label, next(iter(by_digest), ""),
         options=list(by_digest) or [""], clear=clear,
         format_func=lambda value: f"{Path(by_digest[value].path).parent.name} · {value[:12]}"
         if value else "无兼容发布版本")
@@ -41,9 +42,13 @@ def pick_version(name, label, choices, *, clear=()):
 
 def run():
     st.set_page_config(page_title="Quant Research Workbench", layout="wide")
-    st.title("Quant Research Workbench")
-    st.sidebar.caption("V0.1 · 本地冻结研究")
+    apply_style()
+    st.title("Quant 研究工作台")
+    st.sidebar.caption("Quant Research Workbench · V0.1.1")
     page = field("page", st.sidebar.radio, "研究页面", PAGES[0], options=list(PAGES))
+    field("mode", st.sidebar.radio, "阅读模式", "simple", options=list(MODES), format_func=MODES.get,
+          help="两种模式共用数据与计算结果。专业模式展开统计详情并展示表格全部字段。")
+    dates_container = st.sidebar.container()
     settings = load_settings()
     workspace = Workspace(ROOT, settings.data_root)
     catalog = Catalog(Reader(settings.warehouse))
@@ -51,33 +56,35 @@ def run():
         st.warning("未找到已发布的 XGBoost 实验。请检查 Quant 本地数据根及已有发布清单。")
         return
     histories = list(dict.fromkeys(Ref.parse(item["acceptance"]) for item in catalog.models.values()))
-    history = pick_version("data_version", "数据版本", histories,
-                           clear=("model_version", "review_version", "audit_version", "attribution_version",
-                                  "screen_version", "dates"))
-    model = pick_version("model_version", "模型版本", catalog.compatible(catalog.models, "acceptance", history),
-                         clear=("review_version", "attribution_version"))
-    review = pick_version("review_version", "回测实验", catalog.compatible(catalog.reviews, "source", model),
-                          clear=("attribution_version",))
-    audit = pick_version("audit_version", "身份审计", catalog.compatible(catalog.audits, "acceptance", history),
-                         clear=("screen_version",))
-    attribution = pick_version("attribution_version", "归因版本",
-                               catalog.compatible(catalog.attributions, "review", review))
-    screens = catalog.compatible(catalog.screens, "audit", audit)
-    screen = pick_version("screen_version", "交易所名录核对", screens) if screens or context().get("screen_version") else None
+    with st.sidebar.expander("高级设置 · 数据与实验版本"):
+        history = pick_version("data_version", "数据版本", histories,
+                               clear=("model_version", "review_version", "audit_version", "attribution_version",
+                                      "screen_version", "dates"))
+        model = pick_version("model_version", "模型版本", catalog.compatible(catalog.models, "acceptance", history),
+                             clear=("review_version", "attribution_version"))
+        review = pick_version("review_version", "回测实验", catalog.compatible(catalog.reviews, "source", model),
+                              clear=("attribution_version",))
+        audit = pick_version("audit_version", "身份审计", catalog.compatible(catalog.audits, "acceptance", history),
+                             clear=("screen_version",))
+        attribution = pick_version("attribution_version", "归因版本",
+                                   catalog.compatible(catalog.attributions, "review", review))
+        screens = catalog.compatible(catalog.screens, "audit", audit)
+        screen = pick_version("screen_version", "交易所名录核对", screens) if screens or context().get("screen_version") else None
     research = Research(catalog, model, review, audit, attribution, screen)
-    start, end = range_input(research)
-    st.caption(f"展示日期 {start} 至 {end} · 策略 {context().get('strategy', 'xgb')} · research_ready=false")
-    source_caption(research)
-    with st.expander("来源版本与完整 SHA-256"):
-        st.json(research.provenance)
+    with dates_container:
+        start, end = range_input(research, widget=st.date_input)
+    context_line = st.empty()
+    st.caption("候选研究数据 · 尚未获得正式研究准入（research_ready=false）。市场全集、历史信息可得性和真实成交仍有限制。")
     update_view = False
     restored = st.session_state.get("restored_view")
     if page != PAGES[5]:
-        with st.sidebar.form("save_view"):
-            name = st.text_input("视图名称", max_chars=100)
-            save = st.form_submit_button("保存当前视图")
-            if restored:
-                update_view = st.form_submit_button(f"更新已恢复的视图「{restored['name']}」")
+        with st.sidebar.expander("保存与恢复研究视图"):
+            st.caption("保存本页、日期、版本与筛选条件。恢复入口位于研究记录页的「常用视图」。")
+            with st.form("save_view"):
+                name = st.text_input("视图名称", max_chars=100, placeholder="例如 3月调仓亏损研究")
+                save = st.form_submit_button("保存当前视图")
+                if restored:
+                    update_view = st.form_submit_button(f"更新已恢复的视图「{restored['name']}」")
     else:
         save = False
     pages = {
@@ -89,6 +96,9 @@ def run():
         PAGES[5]: lambda: workspace_page(research, workspace, start, end),
     }
     pages[page]()
+    context_line.caption(f"展示区间 {start} 至 {end} · {STRATEGIES.get(context().get('strategy'), 'XGBoost 基线研究')} · "
+                         f"{MODES[context()['mode']]}")
+    source_caption(research)
     if save or update_view:
         workspace.save("view", name or (restored["name"] if update_view else ""), save_context(),
                        restored["id"] if update_view else None)

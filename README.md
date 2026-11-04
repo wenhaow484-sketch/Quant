@@ -212,4 +212,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\workbench.ps1 -Act
 - 若 Windows 为该快捷方式提供「固定到任务栏」，可右键选择。Windows 11 中可能需要先选「显示更多选项」。固定后点一次确认它打开工作台。 [Microsoft 任务栏帮助](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows)
 - 移动项目后，先移走指向旧位置的同名桌面快捷方式，再从新位置执行 `InstallShortcuts`。
 
-切换到「策略回测实验室」，选 XGBoost、相位 0、基础成本及成交约束，可直接查看 2025-03-11 调仓。个人记录保存于 `.quant-workbench/`。数据来源、页面能力及验收见[工作台设计](docs/workbench.md)。
+V0.1.1 默认使用「简洁研究模式」，先看页面摘要和核心图表。侧栏切换「专业分析模式」可展开统计详情、查看完整表格字段；两种模式的数据、计算与导出相同。版本筛选位于「高级设置」，完整哈希和字段解释位于页尾「技术来源与金融口径」。
+
+切换到「策略回测实验室」，选 XGBoost、相位 0，在「研究参数与成交假设」中选择基础成本与成交约束，可直接查看 2025-03-11 调仓。曲线点选会联动当日账本，交易表选行后可进入个股。摘要使用完整冻结区间，顶部日期只筛选曲线与明细；TopN 价格收益诊断不代表模拟账户收益。
+
+侧栏「保存与恢复研究视图」保存当前页面和筛选条件，在研究记录页选择「常用视图」恢复。个人记录保存于 `.quant-workbench/`。导出时使用表格下方「导出当前表格 CSV」，保留原字段、完整精度及版本哈希。更新代码后如仍显示旧界面，先用桌面 Stop 快捷方式关闭，再重新启动并刷新浏览器。数据来源、页面能力及验收见[工作台设计](docs/workbench.md)。

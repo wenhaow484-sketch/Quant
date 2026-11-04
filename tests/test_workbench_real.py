@@ -1,10 +1,12 @@
 """Opt-in acceptance on the real frozen warehouse. This test never publishes artifacts."""
 from datetime import date
+import json
 import os
 from pathlib import Path
 import tempfile
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
+import socket
 
 import pandas as pd
 
@@ -155,3 +157,61 @@ class RealWorkbenchTests(TestCase):
                 button("打开该模型的冻结回测").click().run()
                 self.assertEqual(app.header[0].value, "策略回测实验室")
                 self.assertFalse(app.exception or app.error)
+
+    def test_display_modes_keep_same_results_versions_and_exports(self):
+        from streamlit.testing.v1 import AppTest
+        from ui.components import PAGES
+        from ui.presentation import export_csv
+        from ui.research_views import topn_population
+
+        # Windows AppTest needs a loopback socketpair; every external connection is forbidden.
+        connect = socket.socket.connect
+        connect_ex = socket.socket.connect_ex
+
+        def local_only(original):
+            def checked(sock, address):
+                self.assertIsInstance(address, tuple)
+                self.assertIn(address[0], ("127.0.0.1", "::1", "localhost"))
+                return original(sock, address)
+            return checked
+
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Workspace(Path(directory), load_settings().data_root)
+            with patch("ui.workspace.Workspace", return_value=workspace), \
+                 patch("socket.socket.connect", local_only(connect)), \
+                 patch("socket.socket.connect_ex", local_only(connect_ex)):
+                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "ui/app.py"), default_timeout=60).run()
+                pages = [(page, "行情与特征") for page in PAGES]
+                pages += [(PAGES[4], section) for section in ("预测", "模拟交易", "证券事件")]
+                for page, section in pages:
+                    with self.subTest(page=page, section=section):
+                        app.session_state["research_context"].update(page=page, mode="simple", stock="600811.SH",
+                                                                      stock_section=section)
+                        app.run()
+                        self.assertFalse(app.error or app.exception)
+                        metrics = [(item.label, item.value) for item in app.metric]
+                        tables = [item.value.copy(deep=True) for item in app.dataframe]
+                        plots = [json.loads(item.proto.spec) for item in app.get("plotly_chart")]
+                        versions = {key: value for key, value in app.session_state["research_context"].items()
+                                    if key.endswith("_version")}
+                        app.radio(key="widget_mode").set_value("professional").run()
+                        self.assertFalse(app.error or app.exception)
+                        self.assertEqual(metrics, [(item.label, item.value) for item in app.metric])
+                        self.assertEqual(plots, [json.loads(item.proto.spec) for item in app.get("plotly_chart")])
+                        self.assertEqual(len(tables), len(app.dataframe))
+                        for before, after in zip(tables, app.dataframe):
+                            pd.testing.assert_frame_equal(before, after.value)
+                            self.assertEqual(export_csv(before, versions), export_csv(after.value, versions))
+                        self.assertEqual(versions, {key: value for key, value in app.session_state["research_context"].items()
+                                                   if key.endswith("_version")})
+                # Column-based multiselects must retain user choices across reruns.
+                app.radio(key="widget_page").set_value(PAGES[3]).run()
+                app.multiselect(key="widget_compare").set_value(["reversal", "momentum"]).run()
+                app.selectbox(key="widget_phase").set_value(1).run()
+                self.assertEqual(app.multiselect(key="widget_compare").value, ["reversal", "momentum"])
+                self.assertFalse(app.error or app.exception)
+                day = date(2025, 3, 11)
+                population = topn_population(self.research, "Top4", day, day).iloc[0]
+                sampled = topn_sample(self.research, "Top4", day, day)
+                self.assertEqual(population.selected, len(sampled))
+                self.assertEqual(population.observed, sampled.label_open_post_20.count())
