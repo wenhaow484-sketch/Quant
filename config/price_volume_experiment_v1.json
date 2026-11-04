@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "name": "price_volume_increment_20261104",
+  "revision": 1,
+  "parent_plan": null,
+  "revision_reason": "Initial fixed M0-M3 design before new feature/model results",
+  "inputs": {
+    "baseline": {
+      "path": "models/xgb_open20_baseline/run-tvo5kw2x/experiment.json",
+      "sha256": "37b71242707056f519a60a7aec9f6a39272839490db8009547acee23d5f5d557"
+    },
+    "legacy_review": {
+      "path": "models/top4_economic_v1/run-8xm4kmyd/review.json",
+      "sha256": "e3be0911e1e6493777f170cc1b4c071bd08eb965523d1d5263cd4163dd383094"
+    },
+    "corrected_comparison": {
+      "path": "models/backtest_contract_v1/run-85lz0ou6/comparison.json",
+      "sha256": "1b6fffae3f98001299ddd90c54b9fc7cec26bfbbd1975ea711ce75ca3fa7f5b1"
+    },
+    "acceptance": {
+      "path": "reports/history_completion_batch_acceptance_a9c71d219514acc8d9f65fc42713c1b5a6d7bc1f59b2afed273419d5e792039f.json",
+      "sha256": "6cfbc7d45b18a28ac6bc95de5423bfa3c2188f1241d308a757692a62e217f8db"
+    }
+  },
+  "dates": {
+    "signal_start": "2021-01-04",
+    "signal_end": "2026-10-30",
+    "data_end": "2026-10-30",
+    "train_start": "2021-01-01T00:00:00+08:00",
+    "validation_start": "2024-01-01T00:00:00+08:00",
+    "diagnostic_start": "2025-01-01T00:00:00+08:00",
+    "diagnostic_end": "2026-11-01T00:00:00+08:00",
+    "split_basis": "planned_entry_time",
+    "context_policy": "retain_boundary_nulls_with_reasons"
+  },
+  "features": {
+    "version": "price-volume-market-clock-v1",
+    "definitions": {
+      "realized_vol_20": {
+        "version": 1,
+        "prices": 21,
+        "returns": 20,
+        "ddof": 1,
+        "annualization": 252,
+        "formula": "std_sample(close_post[T-19:T]/close_post[T-20:T-1]-1)*sqrt(252)",
+        "unit": "annualized_decimal_volatility"
+      },
+      "amount_ratio_5_20": {
+        "version": 1,
+        "recent": 5,
+        "previous": 20,
+        "total_sessions": 25,
+        "formula": "ln(mean(amount_cny[T-4:T])/mean(amount_cny[T-24:T-5]))",
+        "unit": "natural_log_ratio"
+      }
+    },
+    "base_source": "frozen_mart_unchanged",
+    "missing_policy": "xgboost_nan_preserve_base_pool",
+    "availability": "signal_day_15:01_assumed",
+    "outlier_policy": "retain_raw_no_clipping"
+  },
+  "label": {
+    "name": "label_open_post_20",
+    "horizon": 20,
+    "maturity": "label_open_post_available_at_20",
+    "valid": "label_open_post_valid_20",
+    "reason": "label_open_post_status_20",
+    "policy": "frozen_fixed_market_dates_unchanged"
+  },
+  "training": {
+    "parameters": {
+      "objective": "reg:squarederror",
+      "tree_method": "hist",
+      "device": "cpu",
+      "max_depth": 3,
+      "eta": 0.05,
+      "min_child_weight": 100,
+      "subsample": 1.0,
+      "colsample_bytree": 1.0,
+      "seed": 20261103,
+      "nthread": 4,
+      "max_bin": 128
+    },
+    "rounds": 120,
+    "dtype": "float32",
+    "matrix": "QuantileDMatrix",
+    "row_order": "month_then_frozen_mart_row_order",
+    "repeat_fit": true,
+    "baseline_check": "required_exact"
+  },
+  "models": [
+    {
+      "name": "M0",
+      "feature_names": [
+        "mom_5",
+        "mom_10",
+        "mom_20"
+      ]
+    },
+    {
+      "name": "M1",
+      "feature_names": [
+        "mom_5",
+        "mom_10",
+        "mom_20",
+        "realized_vol_20"
+      ]
+    },
+    {
+      "name": "M2",
+      "feature_names": [
+        "mom_5",
+        "mom_10",
+        "mom_20",
+        "amount_ratio_5_20"
+      ]
+    },
+    {
+      "name": "M3",
+      "feature_names": [
+        "mom_5",
+        "mom_10",
+        "mom_20",
+        "realized_vol_20",
+        "amount_ratio_5_20"
+      ]
+    }
+  ],
+  "backtest": {
+    "initial_cash": 1000000.0,
+    "max_positions": 4,
+    "label_horizon": 20,
+    "hold_market_days": 20,
+    "rebalance_interval": 21,
+    "phase": 0,
+    "scenario": "base",
+    "execution": {
+      "commission": 0.0003,
+      "minimum": 5,
+      "stamp": 0.0005,
+      "slippage": 0.001,
+      "liquidity": 0.01,
+      "limit_buffer": 0.0
+    },
+    "weight_policy": "equal_preopen_cash_slots",
+    "cash_timing": "before_open",
+    "slot_timing": "before_open",
+    "reuse_sale_proceeds": false,
+    "buy_cap_multiple": 1.03,
+    "buy_cap_rounding": "floor_cent",
+    "lot_policy": "cn_ordinary_star_v1",
+    "fill_policy": "daily_open_quote_all_or_none",
+    "state_policy": "daily_state_proxy_unverified_arrival",
+    "volume_policy": "posttrade_only",
+    "tie_policy": "stable_identity_hash",
+    "tie_salt": "quant-top4-tie-v1",
+    "refill_failed_buys": false,
+    "exit_policy": "retry_daily_keep_slot",
+    "delisting_policy": "keep_position_recovery_unknown",
+    "terminal_policy": "last_trusted_post_close",
+    "return_policy": "post_adjusted_economic_exposure_no_extra_dividend",
+    "incomplete_cycle_policy": "do_not_start"
+  },
+  "phases": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  "evaluation": {
+    "top_n": [
+      4,
+      10,
+      20,
+      50
+    ],
+    "quintiles": 5,
+    "rank_ic": "average_ties_on_raw_score",
+    "block_lengths": [
+      21,
+      42
+    ],
+    "bootstrap_repeats": 4000,
+    "bootstrap_seed": 20261103,
+    "historical_diagnostic": true
+  },
+  "output": {
+    "namespace": "price_volume_experiments_v1",
+    "format": "parquet_ubj",
+    "publication": "manifest_last",
+    "provenance": "sha256_git_environment",
+    "prediction_stages": [
+      "validation",
+      "diagnostic"
+    ]
+  }
+}

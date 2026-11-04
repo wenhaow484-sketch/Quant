@@ -388,3 +388,26 @@ stock_code保留当时有效代码，不用2025年生效后的代码回写2021/2
 | order_differences,first_divergences | A→B、B→C的订单增删/字段变化和每相位首次账本分歧；后续资金路径使收益差不具独立可加的因子贡献含义 |
 
 详见[校正报告](backtest_contract_correction.md)；旧实验的错误区间说明和8条卖单信号元数据不回写。
+
+## 量价特征与通用实验产物
+
+本节仅适用于`price-volume-market-clock-v1`和独立`price_volume_experiment_v1`；原基线仍只读三动量。数值计算保持原精度，百分号与小数位仅用于报告展示。
+
+| 字段/产物 | 来源、单位、转换及验证边界 |
+| --- | --- |
+| security_id,trade_date / stock_code | 月特征唯一身份日键及当日代码，原冻结Mart提供，代码切换依原身份证据 |
+| realized_vol_20 | 冻结Core后复权close_post；20个连续市场日简单收益的ddof=1标准差×√252，需21价；原值为小数波动率，展示可乘100% |
+| amount_ratio_5_20 | 普通行情amount_cny，单位已验人民币元；ln(mean(T−4…T)/mean(T−24…T−5))，需25日正有效量额；原值为自然对数比，不能直接加百分号称增长率 |
+| realized_vol_20_status,amount_ratio_5_20_status | valid、insufficient_history、nonconsecutive_market_days、suspended_window、unknown_or_nontrading_state、unverified_amount_units、invalid_amount_window、invalid_price_or_return_window、nonfinite_calculation；按完整性→连续性→状态→数值顺序记录主原因 |
+| feature_available_at | T日15:01 Asia/Shanghai的保守可得假设，历史到达时间仍未验证 |
+| 月特征清单 dependencies | 公式及版本、计算源码SHA、原Mart/Core/身份/跨月证据引用、日历SHA、实际前史窗口、缺失上下文；唯一依赖摘要决定复用位置 |
+| 月特征清单 rows,nonnull,missing_reasons,partition | 原候选行数、各列覆盖、主缺失原因数、输出path/SHA；只发布完整验收分区 |
+| predictions_YYYY-MM.parquet | 完整验证/诊断候选的stock_code、security_id、trade_date、stage、未舍入score；来源和模型版本由父实验清单绑定，不附加未来筛选 |
+| daily_metrics / labels_observed | 在阶段末前已成熟且有效的标签数；非全部真实可成交数量；缺失/未成熟另见label_missing |
+| prediction_summaries / tails | Top4/10/20/50的可观测报价分位数、最差5%均值、最差值与缺失分母；证券日重叠，不作为独立交易样本 |
+| sample_hashes / training_matrix_sha256 | 同行序基础候选/监督键摘要、当前模型按列名的float32训练值及标签摘要；扩展模型键相同而矩阵摘要可以不同 |
+| phase_metrics,phase_year_metrics,portfolio_deltas | 每相位完整区间与分年组合指标、同相位模型差值；21相位相关，分年收益以该年首日前账户权益为分母 |
+| paired_uncertainty.json | 同日期横截面指标差，21/42日连续区块抽样，各4000次；重叠标签与开发期选择限制仍存在 |
+| experiment.json,comparison.json | schema、配置/哈希、父来源、特征审计、模型、日期/样本、契约、Git/代码摘要、依赖、资源、输出哈希、验收及限制；最后发布，失败目录没有成功标记 |
+
+新增特征、模型、全池预测及详细账本仅留本地数据根，Git仅保存源码、合成测试、配置和汇总报告。

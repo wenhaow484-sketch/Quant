@@ -2,7 +2,7 @@
 
 本阶段重新建立 PandaData → Raw Parquet → Core Parquet → DuckDB 查询与质量报告的最小链路。旧 QMT/PTrade 代码不作为运行依赖；旧测试库和指定旧 QMT Parquet 已在备份、恢复验证及依赖核查后按授权清理，其他原始记录及历史审计保留在本地，见[清理报告](cleanup_report.md)。第一版使用独立 `warehouse_v1/catalog.duckdb`，不读取兼容位置的空 `db/quant.duckdb`，也不递归扫描旧 Parquet 目录；后续审计/批量catalog在同一warehouse的state下隔离。本阶段不进行全市场行情下载。
 
-本设计描述第一版的契约及扩展边界。实际在线成功、样本范围和失败原因以此次运行报告为准，不能从设计文档推断已经完成真实采集。财务、估值、公司行为、复权因子的正式 Core、模型训练和成交回测尚未实现；复权因子及新增状态接口现仅有隔离审计 Raw。
+本文保留第一版契约及后续扩展记录。实际范围以各阶段验收报告为准，不能从设计推断已完成采集。当前已具备冻结价格预测和日线报价模拟回测；财务、估值、公司行为的正式Core和真实成交仍未验收。最新量价实验模块见文末，历史阶段的“尚未实现”仅描述当时状态。
 
 2026-10-27 批量第一阶段在保留第一版入口的基础上，新增七股普通价格、后复权close、逐日状态及六月历史候选池的月度Core/Mart。以下旧Core-v1章节仍描述原五表；新范围和实测见[批量记录](bulk_stage1.md)，不能把原Core的未知字段自动视作已经升级。
 
@@ -199,3 +199,13 @@ post_open_core在明确基础Core上追加一张open字段表，以新selection�
 新历史月可在首次冻结前显式--post-open，把open+close字段契约持久化到原月任务；中断后自动沿用，不能原地替换旧冻结字段计划。主体和独立核验均检查open，history_bridge在新字段配置下也一次取得open/close，避免再下载同一跨月窗口。旧70个月/209任务及其哈希、预算不改，新研究周期/字段补采依赖放不可变companion计划，按最大h+1和真实日历计算，未知日历先列前置依赖，不凭空指定日期。详见[实现与迁移](post_open_returns.md)。
 
 return_identity是收益计算的薄适配，复用identity_alias的单例证据校验，不建立证券主数据层。cross_storage在明确Core中读取并重验身份来源，cross_month/open_returns仅在窗口矩阵内部按已验证身份索引，同时保留当日有效业务代码；open_returns_storage强制沿用同一特征证据。新身份政策分别版本化，旧查询和旧结果保留。history_bridge可在旧close-only父计划外显式冻结新的open/close核验计划，不改父计划；已经验证且来源版本匹配的独立open Raw可以重验复用，主体Raw不能充当独立核验。
+
+## 配置驱动的量价实验
+
+`scripts/experiment.py`仅组织命令；`experiment_plan`校验类型、字段、日期和支持的金融组合，`experiment_inputs`绑定冻结基线、Mart、Core和来源保护。它们复用`frozen_inputs`及`FrozenReader`，不从当前推荐数据版本反推旧输入。预注册方案及哈希先于特征审计和新模型结果持久化。
+
+`price_volume_features`是两项新增量价特征的唯一公式实现；旧`top4_diagnostics`通过兼容包装复用。`experiment_features`按市场日历计算必要前史，构建内容寻址月分区并审计训练覆盖。每月只增加稳定身份、当日代码、两个值、缺失原因和可得时间，不复制旧行情和标签。依赖和输出SHA匹配的完整分区直接复用。
+
+`experiment_samples`保留基础候选分母并按显式名称形成float32矩阵；`experiment_runner`共用一套训练、全池预测和组合管线。M0先核对旧模型、完整分数、原评价及C账本，扩展模型核对同一候选键和监督键。新入选证券按实际身份从冻结执行行情补读。`experiment_evaluation`计算原分数IC/平均秩RankIC；`experiment_compare`报告全部模型和相位，复用旧日级区块抽样和来源完全匹配的反向动量C结果。
+
+运行目录可包含中断文件，但只有全部验收后最后写出的`experiment.json`/`comparison.json`才是发布标记。结果读取验证配置、输入和输出哈希，不要求当前源码等于历史运行源码；新计算记录实际代码内容和Git基点。无调度框架、后台任务、网页训练入口或数据库迁移。新清单与旧`xgb_open20_baseline_v1`分型，现有前端继续显示旧结果。[设计](price_volume_experiment_design.md) · [结果与复现](price_volume_experiments.md)

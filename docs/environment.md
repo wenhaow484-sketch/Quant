@@ -19,7 +19,7 @@ python scripts/warehouse.py sample
 | NumPy | 既有核验版本 1.26.4 |
 | PandaData | 本适配器仅审阅并接受 SDK 1.0.4；其他版本停止真实认证，须重新审阅 |
 | PyArrow | 既有版本 26.0.0 与当前 NumPy 存在导入冲突；本项目 Parquet 编解码使用 DuckDB，不依赖 PyArrow |
-| 机器学习工具 | 已有冻结XGBoost基线；隔离依赖及版本见[基线记录](xgboost_open20_baseline.md)。契约对照直接读保存的预测，不导入XGBoost、不重训、不新增依赖 |
+| 机器学习工具 | 冻结基线和量价实验使用XGBoost3.2.0、SciPy1.17.1，复用`.tmp/ml_baseline_deps`；2026-11-05再次核实全套版本，未安装/升级。旧A/B/C契约对照仍只读预测，无须导入XGBoost |
 
 上述组件版本沿用既有环境核验记录，不是跨机器的依赖锁文件。不要为修复 PyArrow 而直接升级现有 NumPy。未来确有额外依赖需求时，先核对 SDK 兼容性，再评估独立研究环境。
 
@@ -74,3 +74,9 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 查询命令只接受单条 SELECT，通过新 catalog 中的已登记快照建立内存查询视图。`candidate.*` 可查询通过结构门的候选数据；金融口径和覆盖率未通过验收前，`research.*` 保持空表。
 
 接口与历史研究边界见 [PandaData 说明](pandadata_audit.md)。本地运行报告、Raw、Core、catalog 及旧数据备份均不上传 Git。
+
+## 冻结量价实验复现环境
+
+在已激活`pandadata`的项目根目录设置`$env:PYTHONPATH='.tmp/ml_baseline_deps'`后运行`scripts/experiment.py`。本轮实际版本为Python3.12.15、NumPy1.26.4、pandas3.0.6、DuckDB2.0.0、XGBoost3.2.0、SciPy1.17.1。入口核对原基线版本；不一致则停止解释差异，不自动安装或降级。现有前端虚拟环境、PandaData和Anaconda base均不修改。依赖未安装的其他机器先评估独立研究环境，不将本机忽略目录当作已随仓库交付。
+
+读取Parquet继续使用DuckDB。CPU hist固定4线程；特征按月处理，DuckDB分别限制768MB/1024MB查询内存。运行清单记录进程峰值工作集、耗时、输入文件体积和输出体积；峰值是Windows进程实际高水位，非所有机器的资源承诺。所有CLI实验操作阻断socket连接，不触发PandaData采集。设计、命令与结果见[量价实验](price_volume_experiments.md)。

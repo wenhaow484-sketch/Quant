@@ -60,7 +60,9 @@ def run(settings, review_ref, facts_ref):
             official_evidence(settings, fact['official'])
             delist[fact['stock_code']] = pd.Timestamp(fact['date'])
     directory = Path(tempfile.mkdtemp(prefix='top4_attribution_v1-', dir=settings.reports))
-    sources = factor_sources(settings, history)
+    # 旧专题保持原输入范围；通用因子读取不再内置该实验日期。
+    factor_periods = [p for p in history['monthly'] if p >= '2024-11']
+    sources = factor_sources(settings, history, periods=factor_periods)
     sources['mart'] = []
     for ref in baseline['partitions']:
         if Path(ref['path']).stem >= '2024-11':

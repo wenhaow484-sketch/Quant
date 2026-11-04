@@ -6,10 +6,10 @@ from .lake import sha256
 from .market_month import read_json_reference
 
 
-def factor_sources(settings, history):
+def factor_sources(settings, history, *, periods=None):
     sources = {k: [] for k in ('daily_prices', 'adjusted_close', 'status_daily')}
     for period, item in sorted(history['monthly'].items()):
-        if period < '2024-11':
+        if periods is not None and period not in periods:
             continue
         base = item['base_core']
         manifest = read_json_reference(settings, base['manifest'])
@@ -23,44 +23,12 @@ def factor_sources(settings, history):
 
 
 def prepare_factors(con, sources, calendar, *, identities=None):
-    con.register('market_clock', pd.DataFrame({'trade_date': calendar, 'seq': range(len(calendar))}))
-    source_filter = '' if identities is None else 'WHERE m.security_id IN (SELECT unnest(?))'
-    filters = [] if identities is None else [list(identities)]
-    # 停牌或未通过单位质量门的日不参与求均值，窗口不以更早的个股行补足。
-    con.execute(f'''CREATE TEMP TABLE factor_inputs AS
-        SELECT p.stock_code,p.trade_date,m.security_id,seq,
-           CASE WHEN s.is_suspended IS FALSE AND cast(p.trade_status_native AS varchar)='0'
-              AND p.units_verified IS TRUE AND isfinite(p.amount_cny) AND p.amount_cny>0 THEN p.amount_cny END AS amount,
-           CASE WHEN s.is_suspended IS FALSE AND cast(p.trade_status_native AS varchar)='0'
-              AND isfinite(a.close_post) AND a.close_post>0 THEN a.close_post END AS post_close
-        FROM read_parquet(?,union_by_name=true) p
-        JOIN read_parquet(?,union_by_name=true) a USING(stock_code,trade_date)
-        JOIN read_parquet(?,union_by_name=true) s USING(stock_code,trade_date)
-        JOIN read_parquet(?) m USING(stock_code,trade_date)
-        JOIN market_clock USING(trade_date) {source_filter}''',
-        [sources[k] for k in ('daily_prices','adjusted_close','status_daily','mart')] + filters)
-    if con.execute('''SELECT count(*)<>count(DISTINCT (security_id,trade_date))
-        OR count_if(security_id IS NULL)>0 FROM factor_inputs''').fetchall()[0][0]:
-        raise ValueError('因子输入的历史稳定身份有重复或缺失')
-    con.execute('''CREATE TEMP TABLE factors AS WITH returns AS (
-        SELECT *, CASE WHEN seq-lag(seq) OVER d=1 THEN post_close/lag(post_close) OVER d-1 END AS r
-        FROM factor_inputs WINDOW d AS (PARTITION BY security_id ORDER BY trade_date)
-    ), windows AS (
-        SELECT *, seq-lag(seq,24) OVER d=24 AS amount_clock,
-            count(amount) OVER w5 AS amount_recent_count, count(amount) OVER earlier AS amount_earlier_count,
-            avg(amount) OVER w5 AS recent_amount, avg(amount) OVER earlier AS earlier_amount,
-            count(r) OVER w20 AS return_count, stddev_samp(r) OVER w20 AS vol
-        FROM returns
-        WINDOW d AS (PARTITION BY security_id ORDER BY trade_date),
-            w5 AS (d ROWS BETWEEN 4 PRECEDING AND CURRENT ROW),
-            earlier AS (d ROWS BETWEEN 24 PRECEDING AND 5 PRECEDING),
-            w20 AS (d ROWS BETWEEN 19 PRECEDING AND CURRENT ROW)
-    )
-    SELECT stock_code,trade_date,amount,post_close,
-        CASE WHEN amount_clock AND amount_recent_count=5 AND amount_earlier_count=20
-            THEN ln(recent_amount/earlier_amount) END AS amount_ratio,
-        CASE WHEN return_count=20 THEN vol*sqrt(252) END AS realized_vol
-    FROM windows''')
+    # 新旧入口共用唯一公式；旧诊断列名只作兼容别名。
+    from .price_volume_features import prepare_factor_table
+    prepare_factor_table(con, sources, calendar, identities=identities)
+    con.execute("ALTER TABLE factors ADD COLUMN amount_ratio DOUBLE")
+    con.execute("ALTER TABLE factors ADD COLUMN realized_vol DOUBLE")
+    con.execute("UPDATE factors SET amount_ratio=amount_ratio_5_20,realized_vol=realized_vol_20")
 
 
 def diagnostics(con, rank_paths, delist):

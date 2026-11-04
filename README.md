@@ -210,6 +210,26 @@ python scripts/backtest_contract.py inspect --manifest $comparison --manifest-sh
 
 `verify-legacy`在内存中校验并装载原Git执行模块、复用原预测，核对原环境和账本；`compare`用新代码生成独立结果；`inspect`只核对已发布结果与绑定来源，不要求当前源码或采集推荐版本等于历史版本。输入路径来自所选清单，SHA须明确提供，不自动挑选最新版本。新结果只在计算和验收完成后发布于`warehouse_v1/models/backtest_contract_v1/run-*/comparison.json`，旧文件不变。V0.1.1仍展示旧Top4，新契约先经命令行和结构化产物查询。
 
+### 配置驱动的量价实验
+
+`scripts/experiment.py`在同一冻结来源上支持3、4、5个显式特征，执行方案校验、预注册、月度特征复用、训练、全池预测、评价及C契约回测。固定四组方案见[配置](config/price_volume_experiment_v1.json)，设计及修订见[预注册记录](docs/price_volume_experiment_design.md)，结果和可直接运行的读取命令见[四组对照](docs/price_volume_experiments.md)。未知字段、未支持的金融约定、缺少来源和未通过M0对账均报错。
+
+```powershell
+# 使用已核实的pandadata环境及原隔离研究依赖；不安装或升级。
+$env:PYTHONPATH = '.tmp/ml_baseline_deps'
+$experimentPlan = 'config/price_volume_experiment_v1.json'
+python scripts/experiment.py validate --plan $experimentPlan
+python scripts/experiment.py register --plan $experimentPlan
+python scripts/experiment.py features --plan $experimentPlan
+# auditPath/auditDigest取上一条命令返回的明确清单及SHA，不自动选最新版本。
+python scripts/experiment.py run --plan $experimentPlan --feature-audit $auditPath $auditDigest
+python scripts/experiment.py inspect --manifest $experimentManifest --manifest-sha $experimentDigest
+# 对照必须显式提供方案中的全部实验，不能只选表现最好的模型。
+python scripts/experiment.py compare --plan $experimentPlan --experiment $m0 $h0 --experiment $m1 $h1 --experiment $m2 $h2 --experiment $m3 $h3
+```
+
+`run`默认按方案顺序运行全部模型，也可先`--model M0`，再以`--baseline-run $m0 $h0`运行指定扩展模型。所有操作禁止网络请求；新结果只发布到独立`models/price_volume_experiments_v1/`，完整分数和模型留在本地数据根，不纳入Git。当前工作台仍读取旧基线和旧Top4清单；新四组结果先通过上述CLI和报告查看，不替换旧页面数据。
+
 ## 本地研究工作台
 
 在仓库根目录运行下列命令。已有前端虚拟环境时只需执行最后一行。数据路径继续使用 `config/local.toml` 或 `QUANT_DATA_ROOT`。
