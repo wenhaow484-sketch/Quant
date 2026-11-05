@@ -204,6 +204,10 @@ return_identity是收益计算的薄适配，复用identity_alias的单例证据
 
 长期能力依赖由[ROADMAP](ROADMAP.md)维护，当前验收与未完成项由[PROJECT_STATE](PROJECT_STATE.md)维护；本架构文档不重复维护实验结果数字。
 
+schema 2在同一配置/CLI上增加`experiment_schedule`与`scheduled_runner`：先按实际市场入场日解析季度，逐版本筛选已成熟标签，再调用共用`fit_named_model`。静态引用首次模型；按每日有效版本拼接完整预测后，共用`run_continuous_portfolio`一次模拟全部全局相位，模型换版不进入账户重置逻辑。`scheduled_compare`只切统计区间、做同日配对及既有区块抽样，不重新启动账户。固定研究约束与通用配置校验分开；代码执行内容、拟合实际时间和历史假设均归档。[预注册设计](quarterly_experiment_design.md)
+
+`prediction_archive`是独立的追加记录模块，核验发布来源、完整候选、模型有效区间与真实时钟后写入UUID批次，最后追加哈希链事件；成熟标签评价另追加，原预测不改。当前历史快照生产者不具备真实增量验收能力，真实前瞻保持未启动。系统时钟和本地哈希链的信任边界见[留档说明](prediction_archive.md)。不增加数据库、调度服务或前端训练按钮。
+
 `scripts/experiment.py`仅组织命令；`experiment_plan`校验类型、字段、日期和支持的金融组合，`experiment_inputs`绑定冻结基线、Mart、Core和来源保护。它们复用`frozen_inputs`及`FrozenReader`，不从当前推荐数据版本反推旧输入。预注册方案及哈希先于特征审计和新模型结果持久化。
 
 `price_volume_features`是两项新增量价特征的唯一公式实现；旧`top4_diagnostics`通过兼容包装复用。`experiment_features`按市场日历计算必要前史，构建内容寻址月分区并审计训练覆盖。每月只增加稳定身份、当日代码、两个值、缺失原因和可得时间，不复制旧行情和标签。依赖和输出SHA匹配的完整分区直接复用。

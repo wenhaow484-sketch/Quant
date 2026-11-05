@@ -232,6 +232,24 @@ python scripts/experiment.py compare --plan $experimentPlan --experiment $m0 $h0
 
 `run`默认按方案顺序运行全部模型，也可先`--model M0`，再以`--baseline-run $m0 $h0`运行指定扩展模型。所有操作禁止网络请求；新结果只发布到独立`models/price_volume_experiments_v1/`，完整分数和模型留在本地数据根，不纳入Git。当前工作台仍读取旧基线和旧Top4清单；新四组结果先通过上述CLI和报告查看，不替换旧页面数据。
 
+### 固定季度更新与预测留档
+
+同一入口的schema 2支持M0/M1各自的静态和季度扩展训练，静态直接引用首次季度模型；预测拼接后运行完整连续账户和全局21相位。[固定设计](docs/quarterly_experiment_design.md)、[配置](config/quarterly_experiment_v1.json)、[研究报告及复现命令](docs/quarterly_experiments.md)和[追加式留档](docs/prediction_archive.md)分别保存方法、结果和使用说明。旧schema 1及固定A/B/C入口保留约束。
+
+```powershell
+$env:PYTHONPATH = 'src;.tmp/ml_baseline_deps'
+$experimentPlan = 'config/quarterly_experiment_v1.json'
+python scripts/experiment.py validate --plan $experimentPlan
+python scripts/experiment.py register --plan $experimentPlan
+python scripts/experiment.py features --plan $experimentPlan
+# 使用上一步返回的auditPath和auditDigest；一次执行固定四格。
+python scripts/experiment.py run --plan $experimentPlan --feature-audit $auditPath $auditDigest
+python scripts/experiment.py compare --plan $experimentPlan --experiment $experimentManifest $experimentDigest
+python scripts/prediction_archive.py inspect
+```
+
+季度版本发布在独立`models/quarterly_experiments_v1/`，预测记录在`reports/prediction_archive_v1/`。历史模拟与迟生成记录不能标成真实前瞻；目前真实前瞻未启动，需下一轮验收增量快照。前端继续展示旧模型和旧回测清单，不会自动切换为新结果。
+
 ## 本地研究工作台
 
 在仓库根目录运行下列命令。已有前端虚拟环境时只需执行最后一行。数据路径继续使用 `config/local.toml` 或 `QUANT_DATA_ROOT`。

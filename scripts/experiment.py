@@ -25,9 +25,10 @@ def main():
     parser.add_argument('--experiment', nargs=2, action='append', metavar=('MANIFEST', 'SHA256'))
     parser.add_argument('--feature-audit', nargs=2, metavar=('MANIFEST', 'SHA256'))
     parser.add_argument('--baseline-run', nargs=2, metavar=('MANIFEST', 'SHA256'))
+    parser.add_argument('--publication-revision', choices=['output_size_path_fix_v1'])
     args = parser.parse_args()
     allowed = {'model':{'run'},'month':{'features'},'manifest':{'inspect'},'manifest_sha':{'inspect'},
-        'experiment':{'compare'},'feature_audit':{'run'},'baseline_run':{'run'}}
+        'experiment':{'compare'},'feature_audit':{'run'},'baseline_run':{'run'},'publication_revision':{'compare'}}
     for name,actions in allowed.items():
         if getattr(args,name) is not None and args.action not in actions:
             parser.error(f'--{name.replace("_","-")}不适用于{args.action}，不能静默忽略')
@@ -56,6 +57,10 @@ def main():
             return
         bundle = ExperimentInputs(settings, plan)
         if args.action == 'validate':
+            if plan.schema_version == 2:
+                from quant_core.experiment_schedule import resolve_schedule, validate_fixed_quarterly_study
+                validate_fixed_quarterly_study(plan, bundle.baseline)
+                progress(dict(resolved_schedule=resolve_schedule(plan, bundle.calendar, bundle.data_days)))
             progress(dict(valid=True, plan_hash=plan.plan_hash, months=len(bundle.selected_periods),
                 models=[m.name for m in plan.models], data_end=str(bundle.data_days[-1].date())))
             return
@@ -69,11 +74,23 @@ def main():
             from quant_core.experiment_runner import run_experiments
             audit_ref=reference(*args.feature_audit) if args.feature_audit else None
             baseline_ref=reference(*args.baseline_run) if args.baseline_run else None
+            if plan.schema_version == 2:
+                if args.model or args.baseline_run:
+                    parser.error('固定季度研究一次发布四格；不接受旧M0替代首次公平静态训练')
+                from quant_core.scheduled_runner import run_scheduled
+                progress(run_scheduled(bundle, registration, audit_ref, progress=progress, peak_memory=peak_working_set))
+                return
             progress(run_experiments(bundle, registration, args.model, audit_ref, baseline_ref=baseline_ref,
                 progress=progress, peak_memory=peak_working_set))
         elif args.action == 'compare':
             from quant_core.experiment_compare import compare_experiments
             refs = [reference(p, h) for p, h in (args.experiment or [])]
+            if plan.schema_version == 2:
+                from quant_core.scheduled_compare import compare_scheduled
+                progress(compare_scheduled(bundle, registration, refs, peak_memory=peak_working_set,publication_revision=args.publication_revision))
+                return
+            if args.publication_revision:
+                parser.error('该发布修订只适用于明确的季度比较版本')
             progress(compare_experiments(bundle, registration, refs, peak_memory=peak_working_set))
 
 

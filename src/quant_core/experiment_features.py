@@ -129,11 +129,18 @@ def feature_partition(bundle, period, *, build=False, progress=lambda _:None):
 
 
 def training_feature_audit(bundle, parts):
-    paths = [str(bundle.settings.warehouse/r['partition']['path']) for _,r in parts]
-    marts = [str(bundle.month(p)[1]) for p in bundle.selected_periods]
     with duckdb.connect(config={'threads':2,'memory_limit':'768MB','temp_directory':''}) as con:
         con.execute("SET TimeZone='Asia/Shanghai'")
-        con.execute('''CREATE TEMP TABLE train_features AS SELECT m.stock_code,m.security_id,m.trade_date,
+        # 对齐月分区后再连接，避免为较长初始训练范围建立全历史特征哈希表。
+        # 投影、候选条件和成熟条件保持相同；不改变已验收特征分区。
+        created = False
+        for period, (_, part) in zip(bundle.selected_periods, parts):
+            month = pd.Period(period, 'M')
+            start = bundle.plan.boundaries[0].tz_localize(None)
+            end = bundle.plan.boundaries[1].tz_localize(None)
+            if month.end_time < start-pd.Timedelta(days=40) or month.start_time > end:
+                continue
+            con.execute('''CREATE OR REPLACE TEMP TABLE audit_month AS SELECT m.stock_code,m.security_id,m.trade_date,
             m.mom_5,m.mom_10,m.mom_20,f.realized_vol_20,f.amount_ratio_5_20,
             f.realized_vol_20_status,f.amount_ratio_5_20_status,
             m.label_open_post_valid_20 AND m.label_open_post_available_at_20<? AS supervised
@@ -141,10 +148,18 @@ def training_feature_audit(bundle, parts):
             WHERE m.earliest_decision_at>=? AND m.earliest_decision_at<?
               AND m.trade_date BETWEEN ? AND ? AND m.entry_candidate AND m.features_valid
               AND m.feature_available_at<m.earliest_decision_at''',
-            [bundle.plan.boundaries[1],marts,paths,bundle.plan.boundaries[0],bundle.plan.boundaries[1],
+            [bundle.plan.boundaries[1],str(bundle.month(period)[1]),str(bundle.reader.file(part['partition'])),bundle.plan.boundaries[0],bundle.plan.boundaries[1],
              pd.Timestamp(bundle.plan.dates['signal_start']),pd.Timestamp(bundle.plan.dates['signal_end'])])
-        if con.execute('SELECT count(*)<>count(DISTINCT(security_id,trade_date)) FROM train_features').fetchone()[0]:
-            raise ValueError('训练因子诊断连接膨胀')
+            if con.execute('SELECT count(*)<>count(DISTINCT(security_id,trade_date)) FROM audit_month').fetchone()[0]:
+                raise ValueError('训练因子诊断连接膨胀')
+            if con.execute("SELECT count(*) FROM audit_month WHERE strftime(trade_date,'%Y-%m')<>?",[period]).fetchone()[0]:
+                raise ValueError('训练审计分区包含其他月份，不能假定跨月键互斥')
+            prefix = 'INSERT INTO train_features ' if created else 'CREATE TEMP TABLE train_features AS '
+            con.execute(prefix+'SELECT * FROM audit_month')
+            con.execute('DROP TABLE audit_month')
+            created = True
+        if not created:
+            raise ValueError('初始训练审计没有匹配的月分区')
         summary, extremes = {}, []
         for name in EXTRA_FEATURES:
             row = con.execute(f'''SELECT count(*) candidates,count_if(supervised) supervised,count({name}) valid,

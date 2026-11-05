@@ -44,6 +44,9 @@ def register_plan(settings, path):
     reader = FrozenReader(settings)
     for ref in plan.inputs.values():
         reader.json(ref)
+    if plan.schema_version == 2:
+        for ref in [*plan.references['legacy_experiments'], plan.references['reference_dataset']]:
+            reader.json(ref)
     directory = plan_directory(settings, plan)
     directory.mkdir(parents=True, exist_ok=True)
     config_path = directory/'plan.json'
@@ -58,14 +61,36 @@ def register_plan(settings, path):
         json_new(config_path, plan.record())
     if plan.parent_plan:
         parent = reader.json(plan.parent_plan)
-        if parent.get('schema_version') != 1 or parent.get('revision', 0) >= plan.revision:
+        if parent.get('schema_version') not in (1, 2) or parent.get('revision', 0) >= plan.revision:
             raise ValueError('父方案或修订顺序不符')
     repo = Path(__file__).resolve().parents[2]
-    json_new(registration, dict(kind='price_volume_plan_registration_v1', status='registered_not_evaluated',
+    extra = {}
+    if plan.schema_version == 2:
+        from .experiment_schedule import resolve_schedule, validate_fixed_quarterly_study
+        bundle = ExperimentInputs(settings, plan)
+        validate_fixed_quarterly_study(plan, bundle.baseline)
+        schedule = resolve_schedule(plan, bundle.calendar, bundle.data_days)
+        schedule_path = directory/'resolved_schedule.json'
+        if schedule_path.exists():
+            if json.loads(schedule_path.read_text(encoding='utf-8')) != schedule:
+                raise ValueError('已注册模型更新时间冲突')
+        else:
+            json_new(schedule_path, schedule)
+        extra['resolved_schedule'] = file_reference(settings, schedule_path)
+        design_path = repo/'docs'/'quarterly_experiment_design.md'
+        archived_design = directory/'evaluation_design.md'
+        if archived_design.exists():
+            if sha256(archived_design) != sha256(design_path):
+                raise ValueError('中断注册的评价设计发生变化')
+        else:
+            with archived_design.open('xb') as f:
+                f.write(design_path.read_bytes())
+        extra['evaluation_design'] = file_reference(settings, archived_design)
+    json_new(registration, dict(kind='price_volume_plan_registration_v1' if plan.schema_version == 1 else 'scheduled_plan_registration_v1', status='registered_not_evaluated',
         plan_hash=plan.plan_hash, plan=file_reference(settings, config_path), configuration_file_sha256=sha256(path),
         registered_at=datetime.now(timezone.utc).isoformat(),
         git_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo, text=True).strip(),
-        note='Fixed before feature audit and new model results; amendments require a new plan and reason.'))
+        note='Fixed before feature audit and new model results; amendments require a new plan and reason.', **extra))
     return registration
 
 
@@ -73,9 +98,13 @@ def require_registered(settings, plan):
     path = plan_directory(settings, plan)/'registration.json'
     value = json.loads(path.read_text(encoding='utf-8'))
     reader = FrozenReader(settings)
-    if (value.get('kind') != 'price_volume_plan_registration_v1' or value.get('plan_hash') != plan.plan_hash
+    kind = 'price_volume_plan_registration_v1' if plan.schema_version == 1 else 'scheduled_plan_registration_v1'
+    if (value.get('kind') != kind or value.get('plan_hash') != plan.plan_hash
             or reader.json(value['plan']) != plan.record()):
         raise ValueError('方案未经匹配预注册，禁止计算新结果')
+    if plan.schema_version == 2:
+        reader.json(value['resolved_schedule'])
+        reader.file(value['evaluation_design'])
     return file_reference(settings, path)
 
 
@@ -161,9 +190,11 @@ class ExperimentInputs:
 def read_experiment(settings, reference, *, reader=None):
     reader = reader or FrozenReader(settings)
     report = reader.json(reference)
-    if report.get('kind') not in ('price_volume_experiment_v1', 'price_volume_comparison_v1') or report.get('status') != 'complete' or report.get('research_ready') is not False:
+    kinds = {'price_volume_experiment_v1': 1, 'price_volume_comparison_v1': 1,
+        'scheduled_experiment_v1': 2, 'scheduled_comparison_v1': 2}
+    if report.get('kind') not in kinds or report.get('status') != 'complete' or report.get('research_ready') is not False:
         raise ValueError('不是已验收发布的新实验结果')
-    if report.get('schema_version') != 1 or fingerprint(report['configuration']) != report['plan_hash']:
+    if report.get('schema_version') != kinds[report['kind']] or fingerprint(report['configuration']) != report['plan_hash']:
         raise ValueError('发布配置与方案哈希冲突')
     for ref in report['protection']['inputs']:
         reader.file(ref, data_root=ref.get('root') == 'data_root')

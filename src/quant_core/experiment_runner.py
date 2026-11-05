@@ -99,6 +99,61 @@ def assert_m0_portfolio(bundle,frames):
                 old.sort_values(keys).reset_index(drop=True),check_dtype=False,rtol=1e-12,atol=1e-8)
 
 
+def fit_named_model(plan,spec,x,y):
+    """静态及定期更新共用同一具名XGBoost拟合；重复字节必须一致。"""
+    import xgboost as xgb
+    matrix=xgb.QuantileDMatrix(x,label=y,feature_names=list(spec.feature_names),missing=np.nan,
+        max_bin=plan.training['parameters']['max_bin'],nthread=plan.training['parameters']['nthread'])
+    train_start=time.monotonic()
+    model=xgb.train(plan.training['parameters'],matrix,num_boost_round=plan.training['rounds'])
+    again=xgb.train(plan.training['parameters'],matrix,num_boost_round=plan.training['rounds'])
+    model_bytes=bytes(model.save_raw(raw_format='ubj'))
+    if model_bytes!=bytes(again.save_raw(raw_format='ubj')): raise ValueError('重复拟合模型字节不一致')
+    fit_seconds=time.monotonic()-train_start
+    return model,again,model_bytes,fit_seconds
+
+
+def run_continuous_portfolio(bundle,model_name,picks,save,*,progress=print,check_legacy=False):
+    """完整信号序列只初始化一次账户/全局相位，模型更新时间不进入撮合器。"""
+    plan=bundle.plan
+    days=bundle.calendar[(bundle.calendar>=plan.boundaries[2].tz_localize(None)) &
+        (bundle.calendar<plan.boundaries[3].tz_localize(None)) & (bundle.calendar<=pd.Timestamp(plan.dates['data_end']))]
+    if len(days)<=plan.backtest.hold_market_days: raise ValueError('诊断区间不足一个计划持仓周期')
+    prior=bundle.calendar[bundle.calendar<days[0]][-1]
+    if not pd.Timestamp(plan.dates['signal_start'])<=prior<=pd.Timestamp(plan.dates['signal_end']):
+        raise ValueError('回测缺少方案内首个信号日')
+    bars,delisted,scope=load_execution_bars(bundle.reader,bundle.history,bundle.baseline['partitions'],bundle.calendar,
+        set(picks.security_id),prior,days[-1],progress)
+    signals={}
+    for day,part in picks.groupby('trade_date'):
+        signals[day]=[]
+        for row in part.sort_values('rank').itertuples(index=False):
+            bar=bars.get(day,{}).get(row.security_id)
+            if bar is None or bar.stock_code!=row.stock_code: raise ValueError('新入选证券缺少所选冻结行情')
+            signals[day].append((row.rank,row.security_id,row.stock_code,bar.close))
+    frames=[[],[],[]];diagnostics=[];intents=[];metrics=[]
+    for phase in plan.phases:
+        cfg=replace(plan.backtest,phase=phase)
+        actual=simulate(days,prior,bars,signals,model_name,phase,cfg.scenario,delisted,contract=cfg,diagnostics=diagnostics,intents=intents)
+        for acc,frame in zip(frames,actual): acc.append(frame)
+        metric=portfolio_metrics(actual[0],actual[1],cfg.initial_cash)
+        attempts=metric.pop('attempts')
+        metric.update(model=model_name,phase=phase,mean_positions=float(actual[0].positions.mean()),empty_days=int(actual[0].positions.eq(0).sum()))
+        metric.update({f'{side}_{status}':sum(n for k,n in attempts.items() if k.startswith(side+':') and (k.endswith(':simulated')==(status=='filled')))
+                       for side in ('buy','sell') for status in ('filled','rejected')})
+        metrics.append(metric)
+    frames=[pd.concat(items,ignore_index=True) for items in frames]
+    if check_legacy: assert_m0_portfolio(bundle,frames)
+    facts=bundle.reader.json(bundle.comparison['facts'])
+    official={f['stock_code']:pd.Timestamp(f['date']) for f in facts['facts'] if f['kind']=='delisted'}
+    lots,daily,blocked,errors=reconcile(*frames,official,initial_cash=plan.backtest.initial_cash)
+    independent=independent_accounts(*frames,bars,days,plan.backtest)
+    for name,frame in zip(('nav','orders','holdings'),frames): save(name,frame)
+    for name,frame in dict(phase_metrics=pd.DataFrame(metrics),trade_attribution=lots,daily_reconciliation=daily,
+        blocked_sales=blocked,volume_diagnostics=pd.DataFrame(diagnostics),order_intents=pd.DataFrame(intents)).items(): save(name,frame)
+    return dict(metrics=metrics,errors=errors,independent=independent,scope=scope,days=days)
+
+
 def run_one(bundle,spec,registration,audit_ref,feature_parts,*,parent=None,progress=print,peak_memory=lambda:None):
     import scipy
     import xgboost as xgb
@@ -159,17 +214,10 @@ def run_one(bundle,spec,registration,audit_ref,feature_parts,*,parent=None,progr
             keys=['trade_date','stage']
             pd.testing.assert_frame_equal(current.sort_values(keys).reset_index(drop=True)[original.columns],
                 original.sort_values(keys).reset_index(drop=True),check_dtype=False,check_exact=True)
-        matrix=xgb.QuantileDMatrix(x,label=y,feature_names=list(spec.feature_names),missing=np.nan,
-            max_bin=plan.training['parameters']['max_bin'],nthread=plan.training['parameters']['nthread'])
-        train_start=time.monotonic()
-        model=xgb.train(plan.training['parameters'],matrix,num_boost_round=plan.training['rounds'])
-        again=xgb.train(plan.training['parameters'],matrix,num_boost_round=plan.training['rounds'])
-        model_bytes=bytes(model.save_raw(raw_format='ubj'))
-        if model_bytes!=bytes(again.save_raw(raw_format='ubj')): raise ValueError('重复拟合模型字节不一致')
+        model,again,model_bytes,fit_seconds=fit_named_model(plan,spec,x,y)
         if spec.name=='M0' and exact and hashlib.sha256(model_bytes).hexdigest()!=bundle.baseline['model_sha256']:
             raise ValueError('M0模型未精确复现，后续扩展须停止定位')
-        fit_seconds=time.monotonic()-train_start
-        del matrix,x,y
+        del x,y
         with (directory/'model.ubj').open('xb') as stream: stream.write(model_bytes)
         outputs['model.ubj']=file_reference(bundle.settings,directory/'model.ubj')
         rows={k:[] for k in ('daily_metrics','tie_audit','selections','rank_tails','label_missing')}
@@ -217,41 +265,8 @@ def run_one(bundle,spec,registration,audit_ref,feature_parts,*,parent=None,progr
     json_new(directory/'prediction_summaries.json',summaries)
     outputs['prediction_summaries.json']=file_reference(bundle.settings,directory/'prediction_summaries.json')
     picks=rows['selections'].loc[rows['selections'].model.eq(spec.name)&rows['selections'].stage.eq('diagnostic')]
-    days=bundle.calendar[(bundle.calendar>=plan.boundaries[2].tz_localize(None)) &
-        (bundle.calendar<plan.boundaries[3].tz_localize(None)) & (bundle.calendar<=pd.Timestamp(plan.dates['data_end']))]
-    if len(days)<=plan.backtest.hold_market_days: raise ValueError('诊断区间不足一个计划持仓周期')
-    prior=bundle.calendar[bundle.calendar<days[0]][-1]
-    if not pd.Timestamp(plan.dates['signal_start'])<=prior<=pd.Timestamp(plan.dates['signal_end']):
-        raise ValueError('回测缺少方案内首个信号日')
-    bars,delisted,scope=load_execution_bars(bundle.reader,bundle.history,bundle.baseline['partitions'],bundle.calendar,
-        set(picks.security_id),prior,days[-1],progress)
-    signals={}
-    for day,part in picks.groupby('trade_date'):
-        signals[day]=[]
-        for row in part.sort_values('rank').itertuples(index=False):
-            bar=bars.get(day,{}).get(row.security_id)
-            if bar is None or bar.stock_code!=row.stock_code: raise ValueError('新入选证券缺少所选冻结行情')
-            signals[day].append((row.rank,row.security_id,row.stock_code,bar.close))
-    frames=[[],[],[]];diagnostics=[];intents=[];metrics=[]
-    for phase in plan.phases:
-        cfg=replace(plan.backtest,phase=phase)
-        actual=simulate(days,prior,bars,signals,spec.name,phase,cfg.scenario,delisted,contract=cfg,diagnostics=diagnostics,intents=intents)
-        for acc,frame in zip(frames,actual): acc.append(frame)
-        metric=portfolio_metrics(actual[0],actual[1],cfg.initial_cash)
-        attempts=metric.pop('attempts')
-        metric.update(model=spec.name,phase=phase,mean_positions=float(actual[0].positions.mean()),empty_days=int(actual[0].positions.eq(0).sum()))
-        metric.update({f'{side}_{status}':sum(n for k,n in attempts.items() if k.startswith(side+':') and (k.endswith(':simulated')==(status=='filled')))
-                       for side in ('buy','sell') for status in ('filled','rejected')})
-        metrics.append(metric)
-    frames=[pd.concat(items,ignore_index=True) for items in frames]
-    if spec.name=='M0' and exact: assert_m0_portfolio(bundle,frames)
-    facts=bundle.reader.json(bundle.comparison['facts'])
-    official={f['stock_code']:pd.Timestamp(f['date']) for f in facts['facts'] if f['kind']=='delisted'}
-    lots,daily,blocked,errors=reconcile(*frames,official,initial_cash=plan.backtest.initial_cash)
-    independent=independent_accounts(*frames,bars,days,plan.backtest)
-    for name,frame in zip(('nav','orders','holdings'),frames): save(name,frame)
-    for name,frame in dict(phase_metrics=pd.DataFrame(metrics),trade_attribution=lots,daily_reconciliation=daily,
-        blocked_sales=blocked,volume_diagnostics=pd.DataFrame(diagnostics),order_intents=pd.DataFrame(intents)).items(): save(name,frame)
+    portfolio=run_continuous_portfolio(bundle,spec.name,picks,save,progress=progress,check_legacy=bool(spec.name=='M0' and exact))
+    metrics,errors,independent,scope,days=(portfolio[k] for k in ('metrics','errors','independent','scope','days'))
     sample_hashes={s:{k:h.hexdigest() for k,h in kinds.items()} for s,kinds in hashes.items()}
     if parent is not None:
         if parent['sample_hashes']!=sample_hashes or parent['sample_counts']!=counts:

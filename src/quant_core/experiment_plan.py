@@ -97,11 +97,15 @@ class ExperimentPlan:
     phases: tuple[int, ...]
     evaluation: dict
     output: dict
+    training_schedule: dict | None = None
+    references: dict | None = None
 
     @classmethod
     def from_record(cls, value):
-        exact_keys(value, (f.name for f in fields(cls)), '实验方案')
-        if type(value['schema_version']) is not int or value['schema_version'] != 1:
+        version = value.get('schema_version') if isinstance(value, dict) else None
+        names = [f.name for f in fields(cls) if version == 2 or f.name not in ('training_schedule', 'references')]
+        exact_keys(value, names, '实验方案')
+        if type(version) is not int or version not in (1, 2):
             raise ValueError('不支持的实验schema')
         if not isinstance(value['name'], str) or not re.fullmatch('[a-z][a-z0-9_-]{0,63}', value['name']):
             raise ValueError('实验名称须为有界标识')
@@ -159,12 +163,32 @@ class ExperimentPlan:
         if value['phases'] != list(range(backtest.rebalance_interval)) or any(type(p) is not int for p in value['phases']):
             raise ValueError('须报告全部相位，不能搜索最优相位')
         evaluation = value['evaluation']
-        if not same_typed_value(evaluation, dict(top_n=[4, 10, 20, 50], quintiles=5, rank_ic='average_ties_on_raw_score',
-                block_lengths=[21, 42], bootstrap_repeats=4000, bootstrap_seed=20261103, historical_diagnostic=True)):
+        expected_evaluation = dict(top_n=[4, 10, 20, 50], quintiles=5, rank_ic='average_ties_on_raw_score',
+            block_lengths=[21, 42], bootstrap_repeats=4000, bootstrap_seed=20261103, historical_diagnostic=True)
+        if version == 2:
+            expected_evaluation.update(pairs=[['M1_static','M0_static'],['M1_expanding_quarterly','M0_expanding_quarterly'],
+                ['M0_expanding_quarterly','M0_static'],['M1_expanding_quarterly','M1_static']],
+                interaction='volatility_increment_expanding_minus_static', grouping='planned_entry_quarter_and_year')
+        if not same_typed_value(evaluation, expected_evaluation):
             raise ValueError('不支持的评价/区块抽样配置')
-        if value['output'] != dict(namespace='price_volume_experiments_v1', format='parquet_ubj', publication='manifest_last',
-                provenance='sha256_git_environment', prediction_stages=['validation', 'diagnostic']):
+        if value['output'] != dict(namespace='price_volume_experiments_v1' if version == 1 else 'quarterly_experiments_v1',
+                format='parquet_ubj', publication='manifest_last', provenance='sha256_git_environment',
+                prediction_stages=['validation', 'diagnostic'] if version == 1 else ['diagnostic']):
             raise ValueError('不支持的输出或发布约定')
+        if version == 2:
+            from .experiment_schedule import TrainingSchedule
+            TrainingSchedule.from_record(value['training_schedule'])
+            refs = value['references']
+            exact_keys(refs, ('legacy_experiments', 'reference_dataset'), '研究参照')
+            checked_reference(refs['reference_dataset'])
+            if not isinstance(refs['legacy_experiments'], list) or not refs['legacy_experiments']:
+                raise ValueError('需要显式保留legacy实验引用')
+            for ref in refs['legacy_experiments']:
+                checked_reference(ref)
+            if (training['baseline_check'] != 'reference_only_changed_design'
+                    or value['training_schedule']['initial_fit_cutoff'] != dates['validation_start']
+                    or value['training_schedule']['training_start'] != dates['train_start']):
+                raise ValueError('训练日程与初始成熟截止/起点冲突')
         return cls(**(deepcopy(value) | dict(models=models, backtest=backtest, phases=tuple(value['phases']))))
 
     @property
@@ -177,6 +201,9 @@ class ExperimentPlan:
 
     def record(self):
         value = {f.name: deepcopy(getattr(self, f.name)) for f in fields(self)}
+        if self.schema_version == 1:
+            value.pop('training_schedule')
+            value.pop('references')
         value.update(models=[dict(name=m.name, feature_names=list(m.feature_names)) for m in self.models],
                      backtest=self.backtest.record(), phases=list(self.phases))
         return value
