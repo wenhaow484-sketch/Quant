@@ -1,0 +1,2646 @@
+{
+  "schema_version": 1,
+  "kind": "pandadata_capability_catalog_v1",
+  "as_of": "2026-11-05",
+  "sdk_version": "1.0.4",
+  "sources": {
+    "official_data": "https://www.pandaaiquant.com/",
+    "official_api_directory": "https://www.pandaaiquant.com/community/post/1163",
+    "usage_terms": "https://www.pandaaiquant.com/docs/resources/useragreement",
+    "paid_terms": "https://www.pandaaiquant.com/docs/resources/paid-service",
+    "local_reference": "sibling vendor_docs/pandadata at upstream810e61ef475ff0d1a247c847bf4b3e34ba318aa4, targetSDK0.0.12; localSDK1.0.4 takes precedence",
+    "independent_share_evidence": "https://static.cninfo.com.cn/finalpage/2023-04-18/1216457838.PDF"
+  },
+  "api_policy": {
+    "requests_per_minute": 240,
+    "daily_budget_bytes": 4000000000,
+    "auth_failures_retries_included": true,
+    "billing": "HTTP bodies x2 +4096/request +100MB reserve; not actual supplier billing"
+  },
+  "domains": [
+    {
+      "domain": "broad_indices",
+      "priority": 0,
+      "research_purpose": "large/mid/small capitalization price-reference comparison",
+      "methods": [
+        "get_index_detail",
+        "get_index_daily",
+        "get_index_indicator"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_index_detail": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, status: Optional[int]=None, fields: Optional[Union[str, List[str]]]=None, date: Optional[str]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        },
+        "get_index_daily": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]='', start_date: str='', end_date: str='', fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reader.py",
+          "source_sha256": "e512f9f458c3869e5a35aed3051efc7119482b4af9d068cb1709f9b9d9a3826e"
+        },
+        "get_index_indicator": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: Optional[str]=None, end_date: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        }
+      },
+      "access": {
+        "status": "observed_nonempty",
+        "method_status": {
+          "get_index_detail": "observed_nonempty",
+          "get_index_daily": "observed_nonempty",
+          "get_index_indicator": "not_called_or_no_success"
+        },
+        "observations": [
+          {
+            "task": "index_catalog",
+            "status": "OK",
+            "rows": 2031,
+            "category": null,
+            "column_count": 9,
+            "column_examples": [
+              "symbol",
+              "abbrev_symbol",
+              "de_listed_date",
+              "listed_date",
+              "market_tplus",
+              "min_order_amount",
+              "name",
+              "status",
+              "trading_hours"
+            ],
+            "parameters": {
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:48:48.095430+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "index_2021-01-01_2021-12-31",
+            "status": "OK",
+            "rows": 729,
+            "category": null,
+            "column_count": 9,
+            "column_examples": [
+              "symbol",
+              "date",
+              "amount",
+              "close",
+              "high",
+              "low",
+              "open",
+              "pre_close",
+              "volume"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 3
+              },
+              "start_date": "2021-01-01",
+              "end_date": "2021-12-31",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:39.927979+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "index_2021-01-01_2021-06-30",
+            "status": "OK",
+            "rows": 354,
+            "category": null,
+            "column_count": 9,
+            "column_examples": [
+              "symbol",
+              "date",
+              "amount",
+              "close",
+              "high",
+              "low",
+              "open",
+              "pre_close",
+              "volume"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 3
+              },
+              "start_date": "2021-01-01",
+              "end_date": "2021-06-30",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:40.455718+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "index_2021-07-01_2021-12-31",
+            "status": "OK",
+            "rows": 375,
+            "category": null,
+            "column_count": 9,
+            "column_examples": [
+              "symbol",
+              "date",
+              "amount",
+              "close",
+              "high",
+              "low",
+              "open",
+              "pre_close",
+              "volume"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 3
+              },
+              "start_date": "2021-07-01",
+              "end_date": "2021-12-31",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:40.974571+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          }
+        ]
+      },
+      "historical_coverage": "target 2021-01-04 through 2026-10-30; exact published coverage in dataset manifest",
+      "delisted_coverage": "unknown",
+      "request_grain": "explicit index codes and bounded dates",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [
+        "2026-11-05T04:48:48.095430+00:00",
+        "2026-11-05T04:52:39.927979+00:00",
+        "2026-11-05T04:52:40.455718+00:00",
+        "2026-11-05T04:52:40.974571+00:00"
+      ],
+      "primary_keys": [
+        "index_code",
+        "trade_date"
+      ],
+      "fields_and_units": {
+        "open/close/high/low/pre_close": "index points",
+        "volume/amount": "not admitted"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "price index historical daily series",
+      "temporal_fields": {
+        "date": "trading observation date",
+        "available_at": null,
+        "retrieved_at": "Raw UTC"
+      },
+      "verified_scope": [
+        "000300.SH CSI300, 000905.SH CSI500, 000852.SH CSI1000 resolved from 2031-row supplier directory",
+        "2021 full vs two half-year responses exact; all expected market dates"
+      ],
+      "unknown": [
+        "account-specific live licensing",
+        "intraday release times",
+        "total-return indices not collected",
+        "get_index_indicator not called"
+      ],
+      "allowed_uses": [
+        "historical_price_reference"
+      ],
+      "forbidden_uses": [
+        "executable_ETF_backtest",
+        "treat_as_total_return",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "industry",
+      "priority": 0,
+      "research_purpose": "industry membership and exposure; currently quarantined",
+      "methods": [
+        "get_industry_constituents",
+        "get_industry_detail",
+        "get_stock_industry"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_industry_constituents": {
+          "arguments": "industry_code: Optional[Union[str, List[str]]]=None, stock_symbol: Optional[Union[str, List[str]]]=None, level: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, reference: Optional[str]='sws_2021', date: Optional[str]=None",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        },
+        "get_industry_detail": {
+          "arguments": "level: Optional[str]='L1', fields: Optional[Union[str, List[str]]]=None, reference: Optional[str]='sws_2021', date: Optional[str]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        },
+        "get_stock_industry": {
+          "arguments": "stock_symbol: Optional[Union[str, List[str]]]='', level: Optional[str]='L1', reference: Optional[str]='sws_2021', date: Optional[str]=None",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        }
+      },
+      "access": {
+        "status": "observed_nonempty",
+        "method_status": {
+          "get_industry_constituents": "observed_nonempty",
+          "get_industry_detail": "observed_nonempty",
+          "get_stock_industry": "observed_nonempty"
+        },
+        "observations": [
+          {
+            "task": "industry_2021-01-04",
+            "status": "OK",
+            "rows": 6,
+            "category": null,
+            "column_count": 10,
+            "column_examples": [
+              "stock_symbol",
+              "in_date",
+              "l1_code",
+              "l1_name",
+              "l2_code",
+              "l2_name",
+              "l3_code",
+              "l3_name",
+              "out_date",
+              "stock_name"
+            ],
+            "parameters": {
+              "stock_symbol": {
+                "explicit_count": 6
+              },
+              "reference": "sws_2021",
+              "date": "2021-01-04",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:48:48.582666+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "industry_2021-12-13",
+            "status": "OK",
+            "rows": 6,
+            "category": null,
+            "column_count": 10,
+            "column_examples": [
+              "stock_symbol",
+              "in_date",
+              "l1_code",
+              "l1_name",
+              "l2_code",
+              "l2_name",
+              "l3_code",
+              "l3_name",
+              "out_date",
+              "stock_name"
+            ],
+            "parameters": {
+              "stock_symbol": {
+                "explicit_count": 6
+              },
+              "reference": "sws_2021",
+              "date": "2021-12-13",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:48:48.951838+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "industry_2025-10-31",
+            "status": "OK",
+            "rows": 4,
+            "category": null,
+            "column_count": 10,
+            "column_examples": [
+              "stock_symbol",
+              "in_date",
+              "l1_code",
+              "l1_name",
+              "l2_code",
+              "l2_name",
+              "l3_code",
+              "l3_name",
+              "out_date",
+              "stock_name"
+            ],
+            "parameters": {
+              "stock_symbol": {
+                "explicit_count": 6
+              },
+              "reference": "sws_2021",
+              "date": "2025-10-31",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:48:49.286649+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "industry_transition_2021-07-29",
+            "status": "OK",
+            "rows": 2,
+            "category": null,
+            "column_count": 10,
+            "column_examples": [
+              "stock_symbol",
+              "in_date",
+              "l1_code",
+              "l1_name",
+              "l2_code",
+              "l2_name",
+              "l3_code",
+              "l3_name",
+              "out_date",
+              "stock_name"
+            ],
+            "parameters": {
+              "stock_symbol": {
+                "explicit_count": 2
+              },
+              "reference": "sws_2021",
+              "date": "2021-07-29",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:43.778206+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "industry_transition_2021-07-30",
+            "status": "OK",
+            "rows": 2,
+            "category": null,
+            "column_count": 10,
+            "column_examples": [
+              "stock_symbol",
+              "in_date",
+              "l1_code",
+              "l1_name",
+              "l2_code",
+              "l2_name",
+              "l3_code",
+              "l3_name",
+              "out_date",
+              "stock_name"
+            ],
+            "parameters": {
+              "stock_symbol": {
+                "explicit_count": 2
+              },
+              "reference": "sws_2021",
+              "date": "2021-07-30",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:44.136249+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "industry_transition_2021-08-02",
+            "status": "OK",
+            "rows": 2,
+            "category": null,
+            "column_count": 10,
+            "column_examples": [
+              "stock_symbol",
+              "in_date",
+              "l1_code",
+              "l1_name",
+              "l2_code",
+              "l2_name",
+              "l3_code",
+              "l3_name",
+              "out_date",
+              "stock_name"
+            ],
+            "parameters": {
+              "stock_symbol": {
+                "explicit_count": 2
+              },
+              "reference": "sws_2021",
+              "date": "2021-08-02",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:44.498942+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "industry_2014",
+            "status": "ERROR",
+            "rows": null,
+            "category": "interface_exception",
+            "column_count": 0,
+            "column_examples": [],
+            "parameters": {
+              "stock_symbol": {
+                "explicit_count": 2
+              },
+              "reference": "sws_2014",
+              "date": "2021-01-04",
+              "fields": []
+            },
+            "retrieved_at": null,
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "industry_all_current",
+            "status": "OK",
+            "rows": 133,
+            "category": null,
+            "column_count": 10,
+            "column_examples": [
+              "stock_symbol",
+              "in_date",
+              "l1_code",
+              "l1_name",
+              "l2_code",
+              "l2_name",
+              "l3_code",
+              "l3_name",
+              "out_date",
+              "stock_name"
+            ],
+            "parameters": {
+              "stock_symbol": {
+                "explicit_count": 129
+              },
+              "reference": "sws_2021",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:44.946796+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "industry_definitions",
+            "status": "OK",
+            "rows": 31,
+            "category": null,
+            "column_count": 2,
+            "column_examples": [
+              "industry_code",
+              "industry_name"
+            ],
+            "parameters": {
+              "reference": "sws_2021",
+              "level": "L1",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:48:50.149843+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "industry_current",
+            "status": "OK",
+            "rows": 4,
+            "category": null,
+            "column_count": 3,
+            "column_examples": [
+              "stock_symbol",
+              "industry_code",
+              "industry_name"
+            ],
+            "parameters": {
+              "stock_symbol": {
+                "explicit_count": 6
+              },
+              "reference": "sws_2021",
+              "level": "L1"
+            },
+            "retrieved_at": "2026-11-05T04:48:50.471432+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          }
+        ]
+      },
+      "historical_coverage": "dated six-security samples at 2021-01-04, 2021-12-13, 2025-10-31; 2021-07-29/30 and 08-02 boundary samples",
+      "delisted_coverage": "002411.SZ and 600811.SH returned at early historical queries",
+      "request_grain": "stock_symbol/list or industry_code, reference, date",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [
+        "2026-11-05T04:48:48.582666+00:00",
+        "2026-11-05T04:48:48.951838+00:00",
+        "2026-11-05T04:48:49.286649+00:00",
+        "2026-11-05T04:48:50.149843+00:00",
+        "2026-11-05T04:48:50.471432+00:00",
+        "2026-11-05T04:52:43.778206+00:00",
+        "2026-11-05T04:52:44.136249+00:00",
+        "2026-11-05T04:52:44.498942+00:00",
+        "2026-11-05T04:52:44.946796+00:00"
+      ],
+      "primary_keys": [
+        "stock_symbol",
+        "reference",
+        "in_date",
+        "out_date",
+        "level"
+      ],
+      "fields_and_units": {
+        "l1/l2/l3_code": "classification identifiers",
+        "in_date/out_date": "supplier effective dates, not announcements"
+      },
+      "classification_version": "sws_2021 request; historical replies can carry predecessor classifications",
+      "record_nature": "dated membership records plus separate latest snapshot; not accepted historical dimension",
+      "temporal_fields": {
+        "in_date": "supplier membership start",
+        "out_date": "supplier membership end",
+        "announced_at": null,
+        "available_at": null,
+        "revision": null
+      },
+      "verified_scope": [
+        "historical query changes returned sector and membership; current response differs",
+        "sws_2021 supported; sws_2014 query rejected"
+      ],
+      "unknown": [
+        "systematic interval completeness",
+        "classification vintage mapping",
+        "historical announcement/availability",
+        "predecessor taxonomy and boundary reliability",
+        "citics_2019 and gildata supported by SDK, not sampled"
+      ],
+      "allowed_uses": [
+        "raw_archive",
+        "current_snapshot_description_only_with_snapshot_label"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders",
+        "claim_historical_industry_distribution"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "shares_and_capitalization",
+      "priority": 0,
+      "research_purpose": "retrospective size exposure vs same-date candidates",
+      "methods": [
+        "get_share_float",
+        "get_factor"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_share_float": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: str=None, end_date: str=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        },
+        "get_factor": {
+          "arguments": "symbol: Union[str, List[str]]='', start_date: str='', end_date: str='', type: Optional[str]='stock', factors: Union[str, List[str]]=None, index_component: Optional[str]='', **kwargs",
+          "source_file": "readers/financial_and_factors_reader.py",
+          "source_sha256": "c30afe0bda97b6142805bd62d79dc795067aa516de821a0a2f40564fcdc3358c"
+        }
+      },
+      "access": {
+        "status": "observed_nonempty",
+        "method_status": {
+          "get_share_float": "observed_nonempty",
+          "get_factor": "observed_nonempty"
+        },
+        "observations": [
+          {
+            "task": "shares_2021-01-01",
+            "status": "OK",
+            "rows": 348,
+            "category": null,
+            "column_count": 8,
+            "column_examples": [
+              "symbol",
+              "date",
+              "circulation_a",
+              "free_circulation",
+              "non_circulation_a",
+              "preferred_shares",
+              "total",
+              "total_a"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 6
+              },
+              "start_date": "2021-01-01",
+              "end_date": "2021-03-31",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:48:50.891741+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "shares_2023-06-01",
+            "status": "OK",
+            "rows": 232,
+            "category": null,
+            "column_count": 8,
+            "column_examples": [
+              "symbol",
+              "date",
+              "circulation_a",
+              "free_circulation",
+              "non_circulation_a",
+              "preferred_shares",
+              "total",
+              "total_a"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 6
+              },
+              "start_date": "2023-06-01",
+              "end_date": "2023-07-31",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:48:51.339524+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "shares_2025-05-01",
+            "status": "OK",
+            "rows": 156,
+            "category": null,
+            "column_count": 8,
+            "column_examples": [
+              "symbol",
+              "date",
+              "circulation_a",
+              "free_circulation",
+              "non_circulation_a",
+              "preferred_shares",
+              "total",
+              "total_a"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 6
+              },
+              "start_date": "2025-05-01",
+              "end_date": "2025-06-30",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:48:51.707709+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "shares_split_2023-06-01_2023-06-30",
+            "status": "OK",
+            "rows": 2580,
+            "category": null,
+            "column_count": 8,
+            "column_examples": [
+              "symbol",
+              "date",
+              "circulation_a",
+              "free_circulation",
+              "non_circulation_a",
+              "preferred_shares",
+              "total",
+              "total_a"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 129
+              },
+              "start_date": "2023-06-01",
+              "end_date": "2023-06-30",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:41.403577+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "shares_split_2023-06-01_2023-06-15",
+            "status": "OK",
+            "rows": 1419,
+            "category": null,
+            "column_count": 8,
+            "column_examples": [
+              "symbol",
+              "date",
+              "circulation_a",
+              "free_circulation",
+              "non_circulation_a",
+              "preferred_shares",
+              "total",
+              "total_a"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 129
+              },
+              "start_date": "2023-06-01",
+              "end_date": "2023-06-15",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:41.986516+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "shares_split_2023-06-16_2023-06-30",
+            "status": "OK",
+            "rows": 1161,
+            "category": null,
+            "column_count": 8,
+            "column_examples": [
+              "symbol",
+              "date",
+              "circulation_a",
+              "free_circulation",
+              "non_circulation_a",
+              "preferred_shares",
+              "total",
+              "total_a"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 129
+              },
+              "start_date": "2023-06-16",
+              "end_date": "2023-06-30",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:42.486600+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "shares_corporate_action",
+            "status": "OK",
+            "rows": 5,
+            "category": null,
+            "column_count": 8,
+            "column_examples": [
+              "symbol",
+              "date",
+              "circulation_a",
+              "free_circulation",
+              "non_circulation_a",
+              "preferred_shares",
+              "total",
+              "total_a"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 1
+              },
+              "start_date": "2023-04-24",
+              "end_date": "2023-04-28",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:42.987991+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "capacity_1000",
+            "status": "OK",
+            "rows": 19985,
+            "category": null,
+            "column_count": 8,
+            "column_examples": [
+              "symbol",
+              "date",
+              "circulation_a",
+              "free_circulation",
+              "non_circulation_a",
+              "preferred_shares",
+              "total",
+              "total_a"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 1000
+              },
+              "start_date": "2023-06-01",
+              "end_date": "2023-06-30",
+              "fields": [
+                "symbol",
+                "date",
+                "total",
+                "total_a",
+                "circulation_a",
+                "free_circulation",
+                "non_circulation_a",
+                "preferred_shares"
+              ]
+            },
+            "retrieved_at": "2026-11-05T04:57:39.485510+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-a14a915cb895421d89c362e6678dc435/collection.json",
+              "sha256": "a463caf270dd95794c5eb7ff464f115953f2328afcdfbe95166d65b61fb582d8"
+            }
+          },
+          {
+            "task": "capacity_first_500",
+            "status": "OK",
+            "rows": 9985,
+            "category": null,
+            "column_count": 8,
+            "column_examples": [
+              "symbol",
+              "date",
+              "circulation_a",
+              "free_circulation",
+              "non_circulation_a",
+              "preferred_shares",
+              "total",
+              "total_a"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 500
+              },
+              "start_date": "2023-06-01",
+              "end_date": "2023-06-30",
+              "fields": [
+                "symbol",
+                "date",
+                "total",
+                "total_a",
+                "circulation_a",
+                "free_circulation",
+                "non_circulation_a",
+                "preferred_shares"
+              ]
+            },
+            "retrieved_at": "2026-11-05T04:57:40.601524+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-a14a915cb895421d89c362e6678dc435/collection.json",
+              "sha256": "a463caf270dd95794c5eb7ff464f115953f2328afcdfbe95166d65b61fb582d8"
+            }
+          },
+          {
+            "task": "capacity_last_500",
+            "status": "OK",
+            "rows": 10000,
+            "category": null,
+            "column_count": 8,
+            "column_examples": [
+              "symbol",
+              "date",
+              "circulation_a",
+              "free_circulation",
+              "non_circulation_a",
+              "preferred_shares",
+              "total",
+              "total_a"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 500
+              },
+              "start_date": "2023-06-01",
+              "end_date": "2023-06-30",
+              "fields": [
+                "symbol",
+                "date",
+                "total",
+                "total_a",
+                "circulation_a",
+                "free_circulation",
+                "non_circulation_a",
+                "preferred_shares"
+              ]
+            },
+            "retrieved_at": "2026-11-05T04:57:41.391558+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-a14a915cb895421d89c362e6678dc435/collection.json",
+              "sha256": "a463caf270dd95794c5eb7ff464f115953f2328afcdfbe95166d65b61fb582d8"
+            }
+          },
+          {
+            "task": "factor_fields",
+            "status": "ERROR",
+            "rows": null,
+            "category": "interface_exception",
+            "column_count": 0,
+            "column_examples": [],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 6
+              },
+              "start_date": "2023-06-01",
+              "end_date": "2023-06-01",
+              "type": "stock",
+              "factors": []
+            },
+            "retrieved_at": null,
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "factor_market_cap",
+            "status": "OK",
+            "rows": 80,
+            "category": null,
+            "column_count": 4,
+            "column_examples": [
+              "symbol",
+              "date",
+              "market_cap",
+              "turnover"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 4
+              },
+              "start_date": "2023-06-01",
+              "end_date": "2023-06-30",
+              "type": "stock",
+              "factors": [
+                "market_cap",
+                "turnover"
+              ]
+            },
+            "retrieved_at": "2026-11-05T04:52:43.440279+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          }
+        ]
+      },
+      "historical_coverage": "target original 70-month Mart anchors; publication coverage/missing reasons in dataset manifest",
+      "delisted_coverage": "early 002411.SZ/600811.SH observed; not guaranteed after delisting",
+      "request_grain": "explicit historical monthly pool codes, batches <=1000; market calendar dates",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [
+        "2026-11-05T04:48:50.891741+00:00",
+        "2026-11-05T04:48:51.339524+00:00",
+        "2026-11-05T04:48:51.707709+00:00",
+        "2026-11-05T04:52:41.403577+00:00",
+        "2026-11-05T04:52:41.986516+00:00",
+        "2026-11-05T04:52:42.486600+00:00",
+        "2026-11-05T04:52:42.987991+00:00",
+        "2026-11-05T04:52:43.440279+00:00",
+        "2026-11-05T04:57:39.485510+00:00",
+        "2026-11-05T04:57:40.601524+00:00",
+        "2026-11-05T04:57:41.391558+00:00"
+      ],
+      "primary_keys": [
+        "security_id",
+        "trade_date"
+      ],
+      "fields_and_units": {
+        "total/total_a/circulation_a/free_circulation/non_circulation_a/preferred_shares": "shares",
+        "derived_capitalization": "CNY, same-date unadjusted close times shares; total all-share A-quote proxy separated from A-share and circulating A-share cap"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "supplier historical records",
+      "temporal_fields": {
+        "date": "daily share observation/effective snapshot, documentation publication-date label not adopted",
+        "available_at": null,
+        "retrieved_at": "Raw UTC",
+        "revision": null
+      },
+      "verified_scope": [
+        "129+ stock-date split checks and 1000=500+500 split exact",
+        "2023-04-26 CATL share change matches independent issuer notice",
+        "80 same-supplier market_cap cross-checks within 1.1e-11 relative error"
+      ],
+      "unknown": [
+        "historical publication/arrival time",
+        "supplier revision history",
+        "all-market independent unit verification",
+        "free-float definition across share classes"
+      ],
+      "allowed_uses": [
+        "retrospective_size_diagnostics"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "financial_statements",
+      "priority": 1,
+      "research_purpose": "future accounting quality/value hypotheses after PIT qualification",
+      "methods": [
+        "get_fina_reports"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_fina_reports": {
+          "arguments": "start_quarter: str='', end_quarter: str='', symbol: Optional[Union[str, List[str]]]=None, fields: Optional[Union[str, List[str]]]=None, date: Optional[str]=None, is_latest: Optional[bool]=True, **kwargs",
+          "source_file": "readers/financial_and_factors_reader.py",
+          "source_sha256": "c30afe0bda97b6142805bd62d79dc795067aa516de821a0a2f40564fcdc3358c"
+        }
+      },
+      "access": {
+        "status": "observed_nonempty",
+        "method_status": {
+          "get_fina_reports": "observed_nonempty"
+        },
+        "observations": [
+          {
+            "task": "financial_versions_False",
+            "status": "OK",
+            "rows": 63,
+            "category": null,
+            "column_count": 321,
+            "column_examples": [
+              "symbol",
+              "quarter",
+              "date",
+              "bs_acc_exp",
+              "bs_lt_payroll_payable",
+              "bs_acct_payable",
+              "bs_accu_depr",
+              "is_adj_asset_impair",
+              "is_adj_credit_impair",
+              "bs_adv_receipts",
+              "bs_prem_receiv_adva",
+              "is_compensation_payout_refu",
+              "is_insur_reserve_refu",
+              "is_reins_cost_refund"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 4
+              },
+              "start_quarter": "2023q1",
+              "end_quarter": "2024q4",
+              "date": "2025-05-01",
+              "is_latest": false,
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:48:58.519012+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "financial_versions_True",
+            "status": "OK",
+            "rows": 30,
+            "category": null,
+            "column_count": 321,
+            "column_examples": [
+              "symbol",
+              "quarter",
+              "date",
+              "bs_acc_exp",
+              "bs_lt_payroll_payable",
+              "bs_acct_payable",
+              "bs_accu_depr",
+              "is_adj_asset_impair",
+              "is_adj_credit_impair",
+              "bs_adv_receipts",
+              "bs_prem_receiv_adva",
+              "is_compensation_payout_refu",
+              "is_insur_reserve_refu",
+              "is_reins_cost_refund"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 4
+              },
+              "start_quarter": "2023q1",
+              "end_quarter": "2024q4",
+              "date": "2025-05-01",
+              "is_latest": true,
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:49:05.541588+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "financial_before_disclosure",
+            "status": "EMPTY",
+            "rows": 0,
+            "category": null,
+            "column_count": 0,
+            "column_examples": [],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 4
+              },
+              "start_quarter": "2023q4",
+              "end_quarter": "2023q4",
+              "date": "2024-01-01",
+              "is_latest": false,
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:49:06.126094+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "financial_asof",
+            "status": "OK",
+            "rows": 12,
+            "category": null,
+            "column_count": 321,
+            "column_examples": [
+              "symbol",
+              "quarter",
+              "date",
+              "bs_acc_exp",
+              "bs_lt_payroll_payable",
+              "bs_acct_payable",
+              "bs_accu_depr",
+              "is_adj_asset_impair",
+              "is_adj_credit_impair",
+              "bs_adv_receipts",
+              "bs_prem_receiv_adva",
+              "is_compensation_payout_refu",
+              "is_insur_reserve_refu",
+              "is_reins_cost_refund"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 3
+              },
+              "start_quarter": "2023q1",
+              "end_quarter": "2023q4",
+              "date": "2024-04-01",
+              "is_latest": false,
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:48.428560+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          }
+        ]
+      },
+      "historical_coverage": "sample 2023q1-2024q4, cutoff 2025-05-01; not global service coverage",
+      "delisted_coverage": "002411.SZ sample present",
+      "request_grain": "symbol/list, report-quarter range, cutoff date, is_latest",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [
+        "2026-11-05T04:48:58.519012+00:00",
+        "2026-11-05T04:49:05.541588+00:00",
+        "2026-11-05T04:49:06.126094+00:00",
+        "2026-11-05T04:52:48.428560+00:00"
+      ],
+      "primary_keys": [
+        "symbol",
+        "quarter",
+        "date",
+        "if_adjusted",
+        "statement_scope_unknown"
+      ],
+      "fields_and_units": {
+        "bs_*": "balance-sheet fields, monetary units per field pending verification",
+        "is_*": "income statement, single/cumulative unverified",
+        "cfs_*": "cash flows, single/cumulative unverified",
+        "if_adjusted": "observed 0/1, full revision semantics unverified"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "multi-disclosure and restated historical records; latest default unsafe for PIT",
+      "temporal_fields": {
+        "quarter": "report period",
+        "date": "SDK says disclosure cutoff/returned version date; limited asof checks",
+        "announced_at": "not fully independently verified",
+        "available_at": null,
+        "revision": "date+if_adjusted insufficient unique publication version evidence"
+      },
+      "verified_scope": [
+        "63 all-version vs30 latest-version records",
+        "bank/insurer/industrial/delisted samples",
+        "pre-disclosure query empty; earlier cutoff sample12"
+      ],
+      "unknown": [
+        "consolidated/parent identification",
+        "single-quarter/cumulative basis",
+        "same-day revisions/version completeness",
+        "bank/insurance missing vs inapplicable fields",
+        "true historical availability"
+      ],
+      "allowed_uses": [
+        "raw_archive",
+        "version_audit"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "financial_indicators",
+      "priority": 1,
+      "research_purpose": "future TTM/YoY and valuation signals",
+      "methods": [
+        "get_factor"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_factor": {
+          "arguments": "symbol: Union[str, List[str]]='', start_date: str='', end_date: str='', type: Optional[str]='stock', factors: Union[str, List[str]]=None, index_component: Optional[str]='', **kwargs",
+          "source_file": "readers/financial_and_factors_reader.py",
+          "source_sha256": "c30afe0bda97b6142805bd62d79dc795067aa516de821a0a2f40564fcdc3358c"
+        }
+      },
+      "access": {
+        "status": "observed_nonempty",
+        "method_status": {
+          "get_factor": "observed_nonempty"
+        },
+        "observations": [
+          {
+            "task": "factor_fields",
+            "status": "ERROR",
+            "rows": null,
+            "category": "interface_exception",
+            "column_count": 0,
+            "column_examples": [],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 6
+              },
+              "start_date": "2023-06-01",
+              "end_date": "2023-06-01",
+              "type": "stock",
+              "factors": []
+            },
+            "retrieved_at": null,
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "factor_market_cap",
+            "status": "OK",
+            "rows": 80,
+            "category": null,
+            "column_count": 4,
+            "column_examples": [
+              "symbol",
+              "date",
+              "market_cap",
+              "turnover"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 4
+              },
+              "start_date": "2023-06-01",
+              "end_date": "2023-06-30",
+              "type": "stock",
+              "factors": [
+                "market_cap",
+                "turnover"
+              ]
+            },
+            "retrieved_at": "2026-11-05T04:52:43.440279+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          }
+        ]
+      },
+      "historical_coverage": "only market_cap/turnover nonempty sample at 2023-06; financial indicator coverage unknown",
+      "delisted_coverage": "unknown",
+      "request_grain": "symbol/list and date range; explicit factor whitelist",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [
+        "2026-11-05T04:52:43.440279+00:00"
+      ],
+      "primary_keys": [
+        "symbol",
+        "date",
+        "factor_name"
+      ],
+      "fields_and_units": {
+        "market_cap": "sample consistent with CNY",
+        "turnover": "percent per legacy doc, not admitted as new factor",
+        "financial_indicator_fields": "names/formulas/units awaiting field-level review"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "computed supplier factor series",
+      "temporal_fields": {
+        "date": "observation date; does not establish information set",
+        "report_period": null,
+        "announced_at": null,
+        "revision": null
+      },
+      "verified_scope": [
+        "market_cap and turnover actual return",
+        "empty factors list rejected; corrected explicit fields successful"
+      ],
+      "unknown": [
+        "financial factor list and formulas",
+        "restatement backfills",
+        "TTM context and true historical PIT"
+      ],
+      "allowed_uses": [
+        "raw_archive",
+        "documented_capitalization_crosscheck"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "earnings_forecasts",
+      "priority": 1,
+      "research_purpose": "future earnings surprise/event hypotheses",
+      "methods": [
+        "get_fina_forecast"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_fina_forecast": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, info_date: Optional[str]=None, end_quarter: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/financial_and_factors_reader.py",
+          "source_sha256": "c30afe0bda97b6142805bd62d79dc795067aa516de821a0a2f40564fcdc3358c"
+        }
+      },
+      "access": {
+        "status": "observed_nonempty",
+        "method_status": {
+          "get_fina_forecast": "observed_nonempty"
+        },
+        "observations": [
+          {
+            "task": "get_fina_forecast",
+            "status": "EMPTY",
+            "rows": 0,
+            "category": null,
+            "column_count": 0,
+            "column_examples": [],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 4
+              },
+              "end_quarter": "2023q4",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:49:06.433309+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "get_fina_forecast_positive",
+            "status": "EMPTY",
+            "rows": 0,
+            "category": null,
+            "column_count": 0,
+            "column_examples": [],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 4
+              },
+              "end_quarter": "2024q4",
+              "info_date": "2024-01-01",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:48.899402+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "forecast_documented_example",
+            "status": "OK",
+            "rows": 1,
+            "category": null,
+            "column_count": 16,
+            "column_examples": [
+              "symbol",
+              "info_date",
+              "end_date",
+              "forecast_description",
+              "forecast_earning_ceiling",
+              "forecast_earning_floor",
+              "forecast_eps_ceiling",
+              "forecast_eps_floor",
+              "forecast_growth_rate_ceiling",
+              "forecast_growth_rate_floor",
+              "forecast_ne_ceiling",
+              "forecast_ne_floor",
+              "forecast_np_ceiling",
+              "forecast_np_floor"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 1
+              },
+              "info_date": "2025-11-28",
+              "end_quarter": "2025q4",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T05:19:45.493689+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-0f9188cc799342c8ac4786e341bc9742/collection.json",
+              "sha256": "9273a20503c2f7df23564e763cf63e566d91493909fa6fcb6774995d4c972122"
+            }
+          }
+        ]
+      },
+      "historical_coverage": "earlier queries empty; documented 688795.SH example returned one row at info_date20251128/end_date20251231",
+      "delisted_coverage": "unknown",
+      "request_grain": "symbol/list, info_date and end_quarter",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [
+        "2026-11-05T04:49:06.433309+00:00",
+        "2026-11-05T04:52:48.899402+00:00",
+        "2026-11-05T05:19:45.493689+00:00"
+      ],
+      "primary_keys": [
+        "symbol",
+        "info_date",
+        "end_date",
+        "version_unknown"
+      ],
+      "fields_and_units": {
+        "forecast bounds": "per-share/amount/growth units differ, not yet admitted"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "forecast event records",
+      "temporal_fields": {
+        "info_date": "documented publication date; empty sample did not validate semantics",
+        "end_date": "documented report period",
+        "available_at": null,
+        "revision": null
+      },
+      "verified_scope": [
+        "one nonempty documented example, earlier empty results preserved"
+      ],
+      "unknown": [
+        "info_date filter inclusivity",
+        "revisions",
+        "independent unit/time validation"
+      ],
+      "allowed_uses": [
+        "raw_archive"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "earnings_express",
+      "priority": 1,
+      "research_purpose": "future earnings express event hypotheses",
+      "methods": [
+        "get_fina_performance"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_fina_performance": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, info_date: Optional[str]=None, end_quarter: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/financial_and_factors_reader.py",
+          "source_sha256": "c30afe0bda97b6142805bd62d79dc795067aa516de821a0a2f40564fcdc3358c"
+        }
+      },
+      "access": {
+        "status": "observed_nonempty",
+        "method_status": {
+          "get_fina_performance": "observed_nonempty"
+        },
+        "observations": [
+          {
+            "task": "get_fina_performance",
+            "status": "EMPTY",
+            "rows": 0,
+            "category": null,
+            "column_count": 0,
+            "column_examples": [],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 4
+              },
+              "end_quarter": "2023q4",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:49:06.771419+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "get_fina_performance_positive",
+            "status": "OK",
+            "rows": 4,
+            "category": null,
+            "column_count": 43,
+            "column_examples": [
+              "symbol",
+              "info_date",
+              "basic_eps",
+              "basic_eps_yoy",
+              "end_date",
+              "eps_weighted",
+              "eps_weighted_yoy",
+              "gross_profit",
+              "gross_profit_yoy",
+              "operating_profit",
+              "operating_profit_yoy",
+              "operating_revenue",
+              "operating_revenue_yoy",
+              "roe_weighted"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 4
+              },
+              "end_quarter": "2024q4",
+              "info_date": "2024-01-01",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:52:50.823414+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+              "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+            }
+          },
+          {
+            "task": "express_date_only",
+            "status": "OK",
+            "rows": 1,
+            "category": null,
+            "column_count": 43,
+            "column_examples": [
+              "symbol",
+              "info_date",
+              "basic_eps",
+              "basic_eps_yoy",
+              "end_date",
+              "eps_weighted",
+              "eps_weighted_yoy",
+              "gross_profit",
+              "gross_profit_yoy",
+              "operating_profit",
+              "operating_profit_yoy",
+              "operating_revenue",
+              "operating_revenue_yoy",
+              "roe_weighted"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 1
+              },
+              "info_date": "2023-01-17",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T05:19:47.084621+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-0f9188cc799342c8ac4786e341bc9742/collection.json",
+              "sha256": "9273a20503c2f7df23564e763cf63e566d91493909fa6fcb6774995d4c972122"
+            }
+          },
+          {
+            "task": "express_quarter_only",
+            "status": "EMPTY",
+            "rows": 0,
+            "category": null,
+            "column_count": 0,
+            "column_examples": [],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 1
+              },
+              "end_quarter": "2022q4",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T05:19:47.714328+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-0f9188cc799342c8ac4786e341bc9742/collection.json",
+              "sha256": "9273a20503c2f7df23564e763cf63e566d91493909fa6fcb6774995d4c972122"
+            }
+          }
+        ]
+      },
+      "historical_coverage": "double-parameter request returned four older report periods2019-2022 because SDK discards end_quarter when info_date supplied; date-only positive sample20230117/end_date20221231; quarter-only empty",
+      "delisted_coverage": "unknown",
+      "request_grain": "symbol/list, info_date and end_quarter",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [
+        "2026-11-05T04:49:06.771419+00:00",
+        "2026-11-05T04:52:50.823414+00:00",
+        "2026-11-05T05:19:47.084621+00:00",
+        "2026-11-05T05:19:47.714328+00:00"
+      ],
+      "primary_keys": [
+        "symbol",
+        "info_date",
+        "end_date",
+        "version_unknown"
+      ],
+      "fields_and_units": {
+        "operating_revenue/net_profit_parent": "documented CNY; fields require independent statement checks",
+        "growth_fields": "percentage vs ratio pending"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "express report events",
+      "temporal_fields": {
+        "info_date": "publication label, sampled against end_date below",
+        "end_date": "report period label",
+        "available_at": null,
+        "revision": null
+      },
+      "verified_scope": [
+        "nonempty schema; SDK silent quarter override identified and future dual-parameter requests rejected"
+      ],
+      "unknown": [
+        "independent date semantics",
+        "quarter-only coverage discrepancy",
+        "single vs cumulative",
+        "corrected express revisions"
+      ],
+      "allowed_uses": [
+        "raw_archive"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "corporate_actions",
+      "priority": 1,
+      "research_purpose": "future entitlements and event validation",
+      "methods": [
+        "get_stock_cash_dividend",
+        "get_stock_disclosure_date"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_stock_cash_dividend": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: str=None, end_date: str=None, market: Optional[str]='cn', fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        },
+        "get_stock_disclosure_date": {
+          "arguments": "start_date: str=None, end_date: str=None, symbol: Optional[Union[str, List[str]]]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        }
+      },
+      "access": {
+        "status": "observed_nonempty",
+        "method_status": {
+          "get_stock_cash_dividend": "observed_nonempty",
+          "get_stock_disclosure_date": "observed_nonempty"
+        },
+        "observations": [
+          {
+            "task": "get_stock_cash_dividend",
+            "status": "OK",
+            "rows": 5,
+            "category": null,
+            "column_count": 9,
+            "column_examples": [
+              "symbol",
+              "announcement_date",
+              "div_cash_gross",
+              "record_date",
+              "ex_date",
+              "payment_date",
+              "meeting_date",
+              "round_lot",
+              "quarter"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 6
+              },
+              "start_date": "2023-01-01",
+              "end_date": "2023-12-31",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:49:07.150863+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          },
+          {
+            "task": "get_stock_disclosure_date",
+            "status": "OK",
+            "rows": 20,
+            "category": null,
+            "column_count": 2,
+            "column_examples": [
+              "symbol",
+              "expected_disclosure_date"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 6
+              },
+              "start_date": "2023-01-01",
+              "end_date": "2023-12-31",
+              "fields": [
+                "symbol",
+                "expected_disclosure_date"
+              ]
+            },
+            "retrieved_at": "2026-11-05T04:49:07.694433+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          }
+        ]
+      },
+      "historical_coverage": "2023 sample 5 cash-dividend records and20 expected-disclosure records",
+      "delisted_coverage": "unknown",
+      "request_grain": "symbol/list and bounded dates",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [
+        "2026-11-05T04:49:07.150863+00:00",
+        "2026-11-05T04:49:07.694433+00:00"
+      ],
+      "primary_keys": [
+        "symbol",
+        "quarter",
+        "announcement_date",
+        "ex_date",
+        "event_type"
+      ],
+      "fields_and_units": {
+        "div_cash_gross": "dividend basis/round_lot must be verified",
+        "round_lot": "basis field, not automatic trading lot"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "corporate action events and separately forecast disclosure schedule",
+      "temporal_fields": {
+        "announcement_date": "dividend plan announcement, not payment",
+        "record_date": "record date",
+        "ex_date": "ex-rights/dividend",
+        "payment_date": "payment",
+        "expected_disclosure_date": "scheduled disclosure, not actual announcement",
+        "available_at": null
+      },
+      "verified_scope": [
+        "actual returned time columns separated",
+        "independent issuer share-action notice checked"
+      ],
+      "unknown": [
+        "entitlement quantities, tax and versioning",
+        "dividend plan cancellation/revision",
+        "actual disclosure not inferred from schedule"
+      ],
+      "allowed_uses": [
+        "raw_archive",
+        "event_contract_audit"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "margin",
+      "priority": 2,
+      "research_purpose": "leverage/short-selling context",
+      "methods": [
+        "get_margin"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_margin": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: str=None, end_date: str=None, margin_type: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        }
+      },
+      "access": {
+        "status": "observed_nonempty",
+        "method_status": {
+          "get_margin": "observed_nonempty"
+        },
+        "observations": [
+          {
+            "task": "get_margin",
+            "status": "OK",
+            "rows": 1936,
+            "category": null,
+            "column_count": 11,
+            "column_examples": [
+              "symbol",
+              "date",
+              "buy_on_margin_value",
+              "margin_balance",
+              "margin_repayment",
+              "margin_type",
+              "short_balance",
+              "short_balance_quantity",
+              "short_repayment_quantity",
+              "short_sell_quantity",
+              "total_balance"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 6
+              },
+              "start_date": "2023-01-01",
+              "end_date": "2023-12-31",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:49:08.881464+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          }
+        ]
+      },
+      "historical_coverage": "2023 sample1936rows",
+      "delisted_coverage": "unknown",
+      "request_grain": "symbol/list and date range",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [
+        "2026-11-05T04:49:08.881464+00:00"
+      ],
+      "primary_keys": [
+        "symbol",
+        "date",
+        "margin_type"
+      ],
+      "fields_and_units": {
+        "balance/value fields": "CNY meaning to verify",
+        "quantity fields": "share unit to verify"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "supplier historical records",
+      "temporal_fields": {
+        "date": "market observation date",
+        "available_at": null,
+        "revision": null
+      },
+      "verified_scope": [
+        "nonempty actual schema with margin_type"
+      ],
+      "unknown": [
+        "global completeness",
+        "release time",
+        "unit audit",
+        "eligibility changes"
+      ],
+      "allowed_uses": [
+        "raw_archive"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "dragon_tiger",
+      "priority": 2,
+      "research_purpose": "event/flow context",
+      "methods": [
+        "get_lhb_list"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_lhb_list": {
+          "arguments": "start_date: str='', end_date: str='', symbol: Optional[Union[str, List[str]]]=None, type: Optional[Union[str, List[str]]]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        }
+      },
+      "access": {
+        "status": "observed_nonempty",
+        "method_status": {
+          "get_lhb_list": "observed_nonempty"
+        },
+        "observations": [
+          {
+            "task": "get_lhb_list",
+            "status": "OK",
+            "rows": 20,
+            "category": null,
+            "column_count": 12,
+            "column_examples": [
+              "symbol",
+              "date",
+              "amount",
+              "amplitude",
+              "change_rate",
+              "deviation",
+              "end_date",
+              "reason",
+              "start_date",
+              "turnover",
+              "type",
+              "volume"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 6
+              },
+              "start_date": "2023-01-01",
+              "end_date": "2023-12-31",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:49:09.699567+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          }
+        ]
+      },
+      "historical_coverage": "2023 sample20rows",
+      "delisted_coverage": "unknown",
+      "request_grain": "symbol/list and date range",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [
+        "2026-11-05T04:49:09.699567+00:00"
+      ],
+      "primary_keys": [
+        "symbol",
+        "date",
+        "type",
+        "reason",
+        "start_date",
+        "end_date"
+      ],
+      "fields_and_units": {
+        "amount/volume/turnover": "units need independent validation"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "conditional event list",
+      "temporal_fields": {
+        "date": "list/event date",
+        "start_date/end_date": "event calculation window",
+        "available_at": null,
+        "revision": null
+      },
+      "verified_scope": [
+        "nonempty actual response; multiple reasons/windows possible"
+      ],
+      "unknown": [
+        "announcement time",
+        "event key and units",
+        "nonappearance not zero"
+      ],
+      "allowed_uses": [
+        "raw_archive"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "holders",
+      "priority": 2,
+      "research_purpose": "ownership context",
+      "methods": [
+        "get_top_holders"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_top_holders": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: str=None, end_date: str=None, start_rank: Optional[int]=None, end_rank: Optional[int]=None, stock_type: Optional[str]=None, market: Optional[str]='cn', fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        }
+      },
+      "access": {
+        "status": "observed_nonempty",
+        "method_status": {
+          "get_top_holders": "observed_nonempty"
+        },
+        "observations": [
+          {
+            "task": "get_top_holders",
+            "status": "OK",
+            "rows": 434,
+            "category": null,
+            "column_count": 13,
+            "column_examples": [
+              "symbol",
+              "date",
+              "end_date",
+              "freeze",
+              "hold_percent_float",
+              "hold_percent_total",
+              "holder_attr",
+              "holder_kind",
+              "holder_name",
+              "holder_type",
+              "pledge",
+              "rank",
+              "stock_type"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 6
+              },
+              "start_date": "2023-01-01",
+              "end_date": "2023-12-31",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:49:10.492222+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          }
+        ]
+      },
+      "historical_coverage": "2023 sample434rows",
+      "delisted_coverage": "unknown",
+      "request_grain": "symbol/list, date bounds, ranks/type",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [
+        "2026-11-05T04:49:10.492222+00:00"
+      ],
+      "primary_keys": [
+        "symbol",
+        "date",
+        "end_date",
+        "rank",
+        "holder_type",
+        "stock_type"
+      ],
+      "fields_and_units": {
+        "hold_percent_total/float": "percentage basis to verify",
+        "pledge/freeze": "units unverified"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "ownership reports; interpretation not PIT-approved",
+      "temporal_fields": {
+        "date": "supplier date; not assumed announcement",
+        "end_date": "report period to verify",
+        "available_at": null,
+        "revision": null
+      },
+      "verified_scope": [
+        "nonempty schema, holder type/rank present"
+      ],
+      "unknown": [
+        "disclosure vs report end",
+        "restatements",
+        "stock-type definitions"
+      ],
+      "allowed_uses": [
+        "raw_archive"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "block_trades",
+      "priority": 2,
+      "research_purpose": "large-trade events",
+      "methods": [
+        "get_block_trade"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_block_trade": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: Optional[str]=None, end_date: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        }
+      },
+      "access": {
+        "status": "observed_nonempty",
+        "method_status": {
+          "get_block_trade": "observed_nonempty"
+        },
+        "observations": [
+          {
+            "task": "get_block_trade",
+            "status": "OK",
+            "rows": 639,
+            "category": null,
+            "column_count": 8,
+            "column_examples": [
+              "symbol",
+              "date",
+              "amount",
+              "buyer",
+              "price",
+              "seller",
+              "sequence_id",
+              "volume"
+            ],
+            "parameters": {
+              "symbol": {
+                "explicit_count": 6
+              },
+              "start_date": "2023-01-01",
+              "end_date": "2023-12-31",
+              "fields": []
+            },
+            "retrieved_at": "2026-11-05T04:49:11.429311+00:00",
+            "collection": {
+              "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+              "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+            }
+          }
+        ]
+      },
+      "historical_coverage": "2023 sample639rows",
+      "delisted_coverage": "unknown",
+      "request_grain": "symbol/list and date range",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [
+        "2026-11-05T04:49:11.429311+00:00"
+      ],
+      "primary_keys": [
+        "symbol",
+        "date",
+        "sequence_id"
+      ],
+      "fields_and_units": {
+        "price": "price unit to verify",
+        "volume/amount": "units unverified"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "transaction event records",
+      "temporal_fields": {
+        "date": "event date",
+        "available_at": null,
+        "revision": null
+      },
+      "verified_scope": [
+        "nonempty schema with sequence_id"
+      ],
+      "unknown": [
+        "same-day duplicates/sequence stability",
+        "units and release timestamp"
+      ],
+      "allowed_uses": [
+        "raw_archive"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "additional_company_events",
+      "priority": 2,
+      "research_purpose": "directory for later hypothesis-driven audits",
+      "methods": [
+        "get_repurchase",
+        "get_restricted_list",
+        "get_investor_activity",
+        "get_stock_status_change",
+        "get_holder_count",
+        "get_stock_shareholder_change"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_repurchase": {
+          "arguments": "start_date: str='', end_date: str='', symbol: Optional[Union[str, List[str]]]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        },
+        "get_restricted_list": {
+          "arguments": "start_date: str='', end_date: str='', symbol: Optional[Union[str, List[str]]]=None, market: Optional[str]='cn', fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        },
+        "get_investor_activity": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: str=None, end_date: str=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        },
+        "get_stock_status_change": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: Optional[str]=None, end_date: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/trading_tools_reader.py",
+          "source_sha256": "5238d60e25ed495feaba201ce0cca7ecb9956a6f4d0722e6a66a08bcb118217a"
+        },
+        "get_holder_count": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: Optional[str]=None, end_date: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        },
+        "get_stock_shareholder_change": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: str=None, end_date: str=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/market_reference_reader.py",
+          "source_sha256": "69249585219136ecd08176db849585c244390d530e2c69c3930dd4d01091afc9"
+        }
+      },
+      "access": {
+        "status": "not_called",
+        "method_status": {
+          "get_repurchase": "not_called_or_no_success",
+          "get_restricted_list": "not_called_or_no_success",
+          "get_investor_activity": "not_called_or_no_success",
+          "get_stock_status_change": "not_called_or_no_success",
+          "get_holder_count": "not_called_or_no_success",
+          "get_stock_shareholder_change": "not_called_or_no_success"
+        },
+        "observations": []
+      },
+      "historical_coverage": "not newly sampled in this task; historical status sources retain their old acceptance only",
+      "delisted_coverage": "unknown",
+      "request_grain": "method-specific, reviewed SDK contract inventory only",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [],
+      "primary_keys": [
+        "method_specific_event_keys_pending"
+      ],
+      "fields_and_units": {
+        "units": "method-specific unverified"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "heterogeneous event/report interfaces",
+      "temporal_fields": {
+        "report_period": "per endpoint",
+        "announced_at": "per endpoint, unverified",
+        "effective_date": "per endpoint, unverified",
+        "available_at": null,
+        "revision": null
+      },
+      "verified_scope": [
+        "SDK signatures inventoried"
+      ],
+      "unknown": [
+        "account permissions for each new event",
+        "date semantics, coverage, revision completeness"
+      ],
+      "allowed_uses": [
+        "directory_planning"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "supplier_risk_factors",
+      "priority": 2,
+      "research_purpose": "potential future exposure references, not current models",
+      "methods": [
+        "get_factor_barra_exposure",
+        "get_factor_exposure_style",
+        "get_factor_style_residual",
+        "get_factor_style_return",
+        "get_factor_style_covariance"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_factor_barra_exposure": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: Optional[str]=None, end_date: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/financial_and_factors_reader.py",
+          "source_sha256": "c30afe0bda97b6142805bd62d79dc795067aa516de821a0a2f40564fcdc3358c"
+        },
+        "get_factor_exposure_style": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: Optional[str]=None, end_date: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, industry: Optional[Union[str, List[str]]]=None, is_state_owned: Optional[bool]=None, **kwargs",
+          "source_file": "readers/financial_and_factors_reader.py",
+          "source_sha256": "c30afe0bda97b6142805bd62d79dc795067aa516de821a0a2f40564fcdc3358c"
+        },
+        "get_factor_style_residual": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, start_date: Optional[str]=None, end_date: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/financial_and_factors_reader.py",
+          "source_sha256": "c30afe0bda97b6142805bd62d79dc795067aa516de821a0a2f40564fcdc3358c"
+        },
+        "get_factor_style_return": {
+          "arguments": "factor: Optional[Union[str, List[str]]]=None, start_date: Optional[str]=None, end_date: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/financial_and_factors_reader.py",
+          "source_sha256": "c30afe0bda97b6142805bd62d79dc795067aa516de821a0a2f40564fcdc3358c"
+        },
+        "get_factor_style_covariance": {
+          "arguments": "factor_1: Optional[Union[str, List[str]]]=None, factor_2: Optional[Union[str, List[str]]]=None, start_date: Optional[str]=None, end_date: Optional[str]=None, fields: Optional[Union[str, List[str]]]=None, **kwargs",
+          "source_file": "readers/financial_and_factors_reader.py",
+          "source_sha256": "c30afe0bda97b6142805bd62d79dc795067aa516de821a0a2f40564fcdc3358c"
+        }
+      },
+      "access": {
+        "status": "not_called",
+        "method_status": {
+          "get_factor_barra_exposure": "not_called_or_no_success",
+          "get_factor_exposure_style": "not_called_or_no_success",
+          "get_factor_style_residual": "not_called_or_no_success",
+          "get_factor_style_return": "not_called_or_no_success",
+          "get_factor_style_covariance": "not_called_or_no_success"
+        },
+        "observations": []
+      },
+      "historical_coverage": "not called",
+      "delisted_coverage": "unknown",
+      "request_grain": "SDK signatures only",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [],
+      "primary_keys": [
+        "method_specific_pending"
+      ],
+      "fields_and_units": {
+        "units": "not verified"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "supplier estimated factors; not independent alpha evidence",
+      "temporal_fields": {
+        "date": "not verified",
+        "available_at": null,
+        "revision": null
+      },
+      "verified_scope": [
+        "newer SDK candidate methods found"
+      ],
+      "unknown": [
+        "permissions, history, model version, lookahead and derived field definitions"
+      ],
+      "allowed_uses": [
+        "directory_planning"
+      ],
+      "forbidden_uses": [
+        "historical_training",
+        "historical_selection",
+        "historical_neutralization",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    },
+    {
+      "domain": "non_a_share_financial_daily",
+      "priority": 3,
+      "research_purpose": "explicitly excluded alternate interfaces",
+      "methods": [
+        "get_financial_statement_daily",
+        "get_fina_statement",
+        "get_fina_ex"
+      ],
+      "sdk_version": "1.0.4",
+      "sdk_contracts": {
+        "get_financial_statement_daily": {
+          "arguments": "symbol: Optional[Union[str, List[str]]]=None, fields: Optional[Union[str, List[str]]]=None, start_date: Optional[str]=None, end_date: Optional[str]=None, market: Optional[str]=None, interim_type: Optional[str]=None, **kwargs",
+          "source_file": "readers/financial_and_factors_reader.py",
+          "source_sha256": "c30afe0bda97b6142805bd62d79dc795067aa516de821a0a2f40564fcdc3358c"
+        },
+        "get_fina_statement": {
+          "arguments": "start_quarter: str='', end_quarter: str='', symbol: Optional[Union[str, List[str]]]=None, fields: Optional[Union[str, List[str]]]=None, date: Optional[str]=None, is_latest: Optional[bool]=True, interim_type: Optional[str]=None, **kwargs",
+          "source_file": "readers/hk_reader.py",
+          "source_sha256": "0d0eed185bdd40d630422c8fd4af621709abca5094061d00af66baa870de24a7"
+        },
+        "get_fina_ex": {
+          "arguments": "start_quarter: str='', end_quarter: str='', symbol: Optional[Union[str, List[str]]]=None, fields: Optional[Union[str, List[str]]]=None, date: Optional[str]=None, is_latest: Optional[bool]=True, interim_type: Optional[str]=None, **kwargs",
+          "source_file": "readers/us_reader.py",
+          "source_sha256": "af4de99fdae5464644ce695d6e880c23125dbec0c1d383989ee326782d6d68c8"
+        }
+      },
+      "access": {
+        "status": "not_called",
+        "method_status": {
+          "get_financial_statement_daily": "not_called_or_no_success",
+          "get_fina_statement": "not_called_or_no_success",
+          "get_fina_ex": "not_called_or_no_success"
+        },
+        "observations": []
+      },
+      "historical_coverage": "not requested",
+      "delisted_coverage": "unknown",
+      "request_grain": "HK/US market only in reviewed source",
+      "pagination": "No page/offset in reviewed SDK signatures; completeness by explicit date/security partitions, split equality, calendar/key checks. Server global row limit unknown.",
+      "update_frequency": "query on demand; supplier publication schedule not independently verified",
+      "observed_retrieval_times": [],
+      "primary_keys": [
+        "not_applicable"
+      ],
+      "fields_and_units": {
+        "units": "out_of_scope"
+      },
+      "classification_version": "not_applicable",
+      "record_nature": "out-of-scope international financial interfaces",
+      "temporal_fields": {
+        "available_at": null
+      },
+      "verified_scope": [
+        "daily method permits hk/us and single/cumulative; not A-share adapter"
+      ],
+      "unknown": [
+        "permissions not queried"
+      ],
+      "allowed_uses": [
+        "directory_only"
+      ],
+      "forbidden_uses": [
+        "A_share_financial_substitution",
+        "live_orders"
+      ],
+      "authorization": {
+        "raw_local_archive": "user_authorized official API",
+        "research_features": "only individually admitted fields and time contracts",
+        "retrospective_interpretation": "only admitted scope; no causal claims",
+        "live_market_data": "not_verified",
+        "broker_orders": "not_authorized_or_connected",
+        "redistribution": "not_verified; no raw data in Git"
+      }
+    }
+  ],
+  "agent_boundary": {
+    "read_catalog": true,
+    "arbitrary_sql_python_network": false,
+    "orders": false,
+    "feature_registration": "versioned reviewed whitelist only"
+  }
+}

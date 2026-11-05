@@ -1,0 +1,1023 @@
+{
+  "schema_version": 1,
+  "kind": "research_reference_delivery_summary_v1",
+  "research_ready": false,
+  "dataset": {
+    "path": "core/research_reference_v1/584e08f66f35a4c94168e91198a13f97574f8a16979cf7a2dac25e0104a57602/manifest.json",
+    "sha256": "de43a459a1be51584928b121ce0c9ec99d585c605a7c86df0afa9eb283940746"
+  },
+  "executed_source_archive": {
+    "path": "core/research_reference_v1/584e08f66f35a4c94168e91198a13f97574f8a16979cf7a2dac25e0104a57602/executed_source/manifest.json",
+    "sha256": "1a89036da08468e97130934665356d175e1bb6f243f069e8462eaecae330a887"
+  },
+  "diagnostic": {
+    "path": "reports/research_reference_v1/diagnostic-42b204b8edee46cabd8132afa93e87bb/diagnostic.json",
+    "sha256": "a1ea32163ceb9d7a77c004f6bab70f501129c9df65e70323562aa2e4383d4c20"
+  },
+  "coverage": {
+    "months": 70,
+    "market_dates": 1410,
+    "index_rows": 4230,
+    "mart_rows": 6939945,
+    "raw_share_rows": 6953235,
+    "valid_cap_rows": 6929856,
+    "missing_reasons": {
+      "invalid_share_structure": 10087,
+      "share_key_absent": 2
+    }
+  },
+  "network": {
+    "http_requests": 694,
+    "authentication": 7,
+    "business": 687,
+    "request_body_bytes": 6420103,
+    "response_body_bytes": 19761112,
+    "unfinished": 0,
+    "estimated_account_bytes": 55205054
+  },
+  "collections": [
+    {
+      "reference": {
+        "path": "reports/research_reference_v1/run-0f9188cc799342c8ac4786e341bc9742/collection.json",
+        "sha256": "9273a20503c2f7df23564e763cf63e566d91493909fa6fcb6774995d4c972122"
+      },
+      "tasks": 3,
+      "states": {
+        "OK": 2,
+        "EMPTY": 1
+      },
+      "reused": 0,
+      "elapsed_seconds": 4.484000000025844,
+      "peak_working_set_bytes": null
+    },
+    {
+      "reference": {
+        "path": "reports/research_reference_v1/run-4ca5c73e7a344c21893cd9ffc4a1df3c/collection.json",
+        "sha256": "56145487c7c38f6be9e21d8f2ee8eb8b70c3004f9488afee3913350162b26265"
+      },
+      "tasks": 461,
+      "states": {
+        "OK": 461
+      },
+      "reused": 276,
+      "elapsed_seconds": 254.26599999997416,
+      "peak_working_set_bytes": 261308416
+    },
+    {
+      "reference": {
+        "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+        "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+      },
+      "tasks": 21,
+      "states": {
+        "OK": 17,
+        "EMPTY": 3,
+        "ERROR": 1
+      },
+      "reused": 0,
+      "elapsed_seconds": 26.26600000000326,
+      "peak_working_set_bytes": null
+    },
+    {
+      "reference": {
+        "path": "reports/research_reference_v1/run-a14a915cb895421d89c362e6678dc435/collection.json",
+        "sha256": "a463caf270dd95794c5eb7ff464f115953f2328afcdfbe95166d65b61fb582d8"
+      },
+      "tasks": 3,
+      "states": {
+        "OK": 3
+      },
+      "reused": 0,
+      "elapsed_seconds": 4.26600000000326,
+      "peak_working_set_bytes": null
+    },
+    {
+      "reference": {
+        "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+        "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+      },
+      "tasks": 16,
+      "states": {
+        "OK": 14,
+        "ERROR": 1,
+        "EMPTY": 1
+      },
+      "reused": 0,
+      "elapsed_seconds": 13.296999999991385,
+      "peak_working_set_bytes": null
+    },
+    {
+      "reference": {
+        "path": "reports/research_reference_v1/run-bbf1271c69ad4628a6d76ccd71388f91/collection.json",
+        "sha256": "8ad9444fd60388f2d93c2a37e4cd490b2c103a3c2ba4d0859eb98d7579018a6f"
+      },
+      "tasks": 461,
+      "states": {
+        "OK": 276,
+        "ERROR": 185
+      },
+      "reused": 1,
+      "elapsed_seconds": 339.5309999999881,
+      "peak_working_set_bytes": null
+    }
+  ],
+  "resources": {
+    "build": {
+      "elapsed_seconds": 463.0469999999914,
+      "peak_working_set_bytes": 413102080,
+      "input_files": 1312,
+      "input_file_bytes": 790109204,
+      "output_bytes": 247023058
+    },
+    "diagnostic": {
+      "elapsed_seconds": 341.9059999999881,
+      "peak_working_set_bytes": 216190976,
+      "input_bytes": 140798584,
+      "output_bytes": 2755983
+    },
+    "diagnostic_complete_input_scope": {
+      "method": "unique referenced file sizes including read_reference validation, reconstructed from immutable manifests",
+      "input_files": 1605,
+      "input_file_bytes": 1091605572,
+      "direct_only_bytes_recorded_in_original_manifest": 140798584,
+      "actual_os_io_bytes": "not instrumented; repeated reads/hashing are not measured by file-size totals"
+    }
+  },
+  "benchmark_summary": [
+    {
+      "model": "M0",
+      "index_code": "000300.SH",
+      "strategy_net_return": -0.30230955222471956,
+      "index_price_return": 0.013654124920154498,
+      "return_difference_pp": -31.596367714487407
+    },
+    {
+      "model": "M0",
+      "index_code": "000852.SH",
+      "strategy_net_return": -0.30230955222471956,
+      "index_price_return": 0.03573016078423574,
+      "return_difference_pp": -33.80397130089553
+    },
+    {
+      "model": "M0",
+      "index_code": "000905.SH",
+      "strategy_net_return": -0.30230955222471956,
+      "index_price_return": 0.09588656579879284,
+      "return_difference_pp": -39.81961180235124
+    },
+    {
+      "model": "M1",
+      "index_code": "000300.SH",
+      "strategy_net_return": -0.2840882089733212,
+      "index_price_return": 0.013654124920154498,
+      "return_difference_pp": -29.77423338934757
+    },
+    {
+      "model": "M1",
+      "index_code": "000852.SH",
+      "strategy_net_return": -0.2840882089733212,
+      "index_price_return": 0.03573016078423574,
+      "return_difference_pp": -31.981836975755694
+    },
+    {
+      "model": "M1",
+      "index_code": "000905.SH",
+      "strategy_net_return": -0.2840882089733212,
+      "index_price_return": 0.09588656579879284,
+      "return_difference_pp": -37.997477477211405
+    },
+    {
+      "model": "M2",
+      "index_code": "000300.SH",
+      "strategy_net_return": -0.32453459956893393,
+      "index_price_return": 0.013654124920154498,
+      "return_difference_pp": -33.81887244890884
+    },
+    {
+      "model": "M2",
+      "index_code": "000852.SH",
+      "strategy_net_return": -0.32453459956893393,
+      "index_price_return": 0.03573016078423574,
+      "return_difference_pp": -36.02647603531697
+    },
+    {
+      "model": "M2",
+      "index_code": "000905.SH",
+      "strategy_net_return": -0.32453459956893393,
+      "index_price_return": 0.09588656579879284,
+      "return_difference_pp": -42.04211653677268
+    },
+    {
+      "model": "M3",
+      "index_code": "000300.SH",
+      "strategy_net_return": -0.26156935760466393,
+      "index_price_return": 0.013654124920154498,
+      "return_difference_pp": -27.522348252481844
+    },
+    {
+      "model": "M3",
+      "index_code": "000852.SH",
+      "strategy_net_return": -0.26156935760466393,
+      "index_price_return": 0.03573016078423574,
+      "return_difference_pp": -29.729951838889967
+    },
+    {
+      "model": "M3",
+      "index_code": "000905.SH",
+      "strategy_net_return": -0.26156935760466393,
+      "index_price_return": 0.09588656579879284,
+      "return_difference_pp": -35.74559234034568
+    }
+  ],
+  "exposure_summary": [
+    {
+      "model": "M0",
+      "group": "actual_holdings",
+      "period": "all",
+      "dates": 441,
+      "security_phase_day_rows": 32084,
+      "unknown_rows": 2580,
+      "days_without_same_day_candidate_reference": 1,
+      "unknown_fraction_daily_mean": 0.10101681353497867,
+      "total_cap_a_quote_cny_p50_daily_mean": 11903798646.770859,
+      "a_share_cap_cny_p50_daily_mean": 11140798783.342276,
+      "circulating_a_cap_cny_p50_daily_mean": 7531980362.083402,
+      "unknown_value_fraction_daily_mean": 0.07241371130039766,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.7737413545539746,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.6701435816473107,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.302388797731172
+    },
+    {
+      "model": "M0",
+      "group": "actual_holdings",
+      "period": "2025",
+      "dates": 243,
+      "security_phase_day_rows": 17804,
+      "unknown_rows": 1192,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.07062121180867119,
+      "total_cap_a_quote_cny_p50_daily_mean": 7027950143.849183,
+      "a_share_cap_cny_p50_daily_mean": 6973673712.060159,
+      "circulating_a_cap_cny_p50_daily_mean": 5910223298.287752,
+      "unknown_value_fraction_daily_mean": 0.045038008266703615,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.084059328736719,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0815179465808271,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0786138011223037
+    },
+    {
+      "model": "M0",
+      "group": "actual_holdings",
+      "period": "2026",
+      "dates": 198,
+      "security_phase_day_rows": 14280,
+      "unknown_rows": 1388,
+      "days_without_same_day_candidate_reference": 1,
+      "unknown_fraction_daily_mean": 0.13832050656271974,
+      "total_cap_a_quote_cny_p50_daily_mean": 17918170150.37475,
+      "a_share_cap_cny_p50_daily_mean": 16280958135.228342,
+      "circulating_a_cap_cny_p50_daily_mean": 9532421816.410015,
+      "unknown_value_fraction_daily_mean": 0.10601116502356761,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 2.6244658838615536,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 2.396214796475512,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.5784158240050556
+    },
+    {
+      "model": "M0",
+      "group": "high_score_q5",
+      "period": "all",
+      "dates": 441,
+      "security_phase_day_rows": 436812,
+      "unknown_rows": 443,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0010137310433551733,
+      "total_cap_a_quote_cny_p50_daily_mean": 7080301886.30779,
+      "a_share_cap_cny_p50_daily_mean": 7034967745.066633,
+      "circulating_a_cap_cny_p50_daily_mean": 5983298992.173197,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.0532191990293387,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0529914260291973,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0448355991039353
+    },
+    {
+      "model": "M0",
+      "group": "high_score_q5",
+      "period": "2024",
+      "dates": 1,
+      "security_phase_day_rows": 995,
+      "unknown_rows": 1,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0010050251256281408,
+      "total_cap_a_quote_cny_p50_daily_mean": 3814869757.3999996,
+      "a_share_cap_cny_p50_daily_mean": 3793225569.75,
+      "circulating_a_cap_cny_p50_daily_mean": 3327758193.0,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 0.692668079511389,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 0.6926689957366375,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 0.7291728856581229
+    },
+    {
+      "model": "M0",
+      "group": "high_score_q5",
+      "period": "2025",
+      "dates": 243,
+      "security_phase_day_rows": 240510,
+      "unknown_rows": 208,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0008642578153017817,
+      "total_cap_a_quote_cny_p50_daily_mean": 6439723907.363476,
+      "a_share_cap_cny_p50_daily_mean": 6402968973.731604,
+      "circulating_a_cap_cny_p50_daily_mean": 5412552015.906379,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.007622924232179,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0069793655700467,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0004204468466458
+    },
+    {
+      "model": "M0",
+      "group": "high_score_q5",
+      "period": "2026",
+      "dates": 197,
+      "security_phase_day_rows": 195307,
+      "unknown_rows": 234,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0011981508420084788,
+      "total_cap_a_quote_cny_p50_daily_mean": 7887032246.776702,
+      "a_share_cap_cny_p50_daily_mean": 7830995377.603325,
+      "circulating_a_cap_cny_p50_daily_mean": 6700796738.528578,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.111292528446738,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.1115764672569441,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.101224150941332
+    },
+    {
+      "model": "M1",
+      "group": "actual_holdings",
+      "period": "all",
+      "dates": 441,
+      "security_phase_day_rows": 32174,
+      "unknown_rows": 2188,
+      "days_without_same_day_candidate_reference": 1,
+      "unknown_fraction_daily_mean": 0.08786254446775234,
+      "total_cap_a_quote_cny_p50_daily_mean": 11378105337.521793,
+      "a_share_cap_cny_p50_daily_mean": 10944571351.552357,
+      "circulating_a_cap_cny_p50_daily_mean": 7320174583.818262,
+      "unknown_value_fraction_daily_mean": 0.06143008989252961,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.6959413226084037,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.6410546161126667,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.268847534665683
+    },
+    {
+      "model": "M1",
+      "group": "actual_holdings",
+      "period": "2025",
+      "dates": 243,
+      "security_phase_day_rows": 17802,
+      "unknown_rows": 1000,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.05888142853704905,
+      "total_cap_a_quote_cny_p50_daily_mean": 7550397413.308289,
+      "a_share_cap_cny_p50_daily_mean": 7449754274.736273,
+      "circulating_a_cap_cny_p50_daily_mean": 6156747045.062331,
+      "unknown_value_fraction_daily_mean": 0.03635195428250204,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.1677380714752275,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.1581180457531202,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.1293842778412055
+    },
+    {
+      "model": "M1",
+      "group": "actual_holdings",
+      "period": "2026",
+      "dates": 198,
+      "security_phase_day_rows": 14372,
+      "unknown_rows": 1188,
+      "days_without_same_day_candidate_reference": 1,
+      "unknown_fraction_daily_mean": 0.12343027765543362,
+      "total_cap_a_quote_cny_p50_daily_mean": 16099592777.033882,
+      "a_share_cap_cny_p50_daily_mean": 15255437085.899097,
+      "circulating_a_cap_cny_p50_daily_mean": 8755265405.735477,
+      "unknown_value_fraction_daily_mean": 0.09220780177756344,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 2.3474813734985656,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 2.2367581013785034,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.4408758159263328
+    },
+    {
+      "model": "M1",
+      "group": "high_score_q5",
+      "period": "all",
+      "dates": 441,
+      "security_phase_day_rows": 436998,
+      "unknown_rows": 387,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0008848439098475751,
+      "total_cap_a_quote_cny_p50_daily_mean": 6781117669.050421,
+      "a_share_cap_cny_p50_daily_mean": 6742103918.509761,
+      "circulating_a_cap_cny_p50_daily_mean": 5776695138.61339,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.0102808845923767,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0107620644061104,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.010744172479419
+    },
+    {
+      "model": "M1",
+      "group": "high_score_q5",
+      "period": "2024",
+      "dates": 1,
+      "security_phase_day_rows": 993,
+      "unknown_rows": 0,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0,
+      "total_cap_a_quote_cny_p50_daily_mean": 4539921971.95,
+      "a_share_cap_cny_p50_daily_mean": 4528882179.64,
+      "circulating_a_cap_cny_p50_daily_mean": 3814790932.8,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 0.824316223992241,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 0.8270049364313298,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 0.8358906961760182
+    },
+    {
+      "model": "M1",
+      "group": "high_score_q5",
+      "period": "2025",
+      "dates": 243,
+      "security_phase_day_rows": 240415,
+      "unknown_rows": 186,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0007732977780710599,
+      "total_cap_a_quote_cny_p50_daily_mean": 6236558885.643785,
+      "a_share_cap_cny_p50_daily_mean": 6206254062.966933,
+      "circulating_a_cap_cny_p50_daily_mean": 5278258360.739137,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 0.9782093563108478,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 0.9784519024100645,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 0.978508208207514
+    },
+    {
+      "model": "M1",
+      "group": "high_score_q5",
+      "period": "2026",
+      "dates": 197,
+      "security_phase_day_rows": 195590,
+      "unknown_rows": 201,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0010269279399569191,
+      "total_cap_a_quote_cny_p50_daily_mean": 7464208938.415458,
+      "a_share_cap_cny_p50_daily_mean": 7414310703.462944,
+      "circulating_a_cap_cny_p50_daily_mean": 6401477073.787286,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.0507851791761926,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0515495085330848,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.051394897323969
+    },
+    {
+      "model": "M2",
+      "group": "actual_holdings",
+      "period": "all",
+      "dates": 441,
+      "security_phase_day_rows": 32149,
+      "unknown_rows": 2188,
+      "days_without_same_day_candidate_reference": 1,
+      "unknown_fraction_daily_mean": 0.08797445500751823,
+      "total_cap_a_quote_cny_p50_daily_mean": 11362770972.476128,
+      "a_share_cap_cny_p50_daily_mean": 10908087923.52385,
+      "circulating_a_cap_cny_p50_daily_mean": 7591114477.821551,
+      "unknown_value_fraction_daily_mean": 0.06344859523727817,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.6829913174664222,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.6248582142747185,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.3069644296299523
+    },
+    {
+      "model": "M2",
+      "group": "actual_holdings",
+      "period": "2025",
+      "dates": 243,
+      "security_phase_day_rows": 17876,
+      "unknown_rows": 1000,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0587317917564831,
+      "total_cap_a_quote_cny_p50_daily_mean": 7209472267.226877,
+      "a_share_cap_cny_p50_daily_mean": 7100649315.743923,
+      "circulating_a_cap_cny_p50_daily_mean": 6000386744.464231,
+      "unknown_value_fraction_daily_mean": 0.03737314425966309,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.1130300538701725,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.1019294680860132,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0967702810036348
+    },
+    {
+      "model": "M2",
+      "group": "actual_holdings",
+      "period": "2026",
+      "dates": 198,
+      "security_phase_day_rows": 14273,
+      "unknown_rows": 1188,
+      "days_without_same_day_candidate_reference": 1,
+      "unknown_fraction_daily_mean": 0.12386317808833407,
+      "total_cap_a_quote_cny_p50_daily_mean": 16485875466.768347,
+      "a_share_cap_cny_p50_daily_mean": 15604573109.770155,
+      "circulating_a_cap_cny_p50_daily_mean": 9553281174.297838,
+      "unknown_value_fraction_daily_mean": 0.09545028507344212,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 2.3860399827145877,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 2.269892149928807,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.5662394454482018
+    },
+    {
+      "model": "M2",
+      "group": "high_score_q5",
+      "period": "all",
+      "dates": 441,
+      "security_phase_day_rows": 436955,
+      "unknown_rows": 427,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0009763075901402767,
+      "total_cap_a_quote_cny_p50_daily_mean": 7220661149.787426,
+      "a_share_cap_cny_p50_daily_mean": 7174641315.19203,
+      "circulating_a_cap_cny_p50_daily_mean": 6110373980.673221,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.0747739433408237,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0745757151035769,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0681214803891066
+    },
+    {
+      "model": "M2",
+      "group": "high_score_q5",
+      "period": "2024",
+      "dates": 1,
+      "security_phase_day_rows": 991,
+      "unknown_rows": 0,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0,
+      "total_cap_a_quote_cny_p50_daily_mean": 3760739945.91,
+      "a_share_cap_cny_p50_daily_mean": 3726389158.2,
+      "circulating_a_cap_cny_p50_daily_mean": 3267972187.8,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 0.6828396987399716,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 0.6804642087510773,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 0.7160726748238871
+    },
+    {
+      "model": "M2",
+      "group": "high_score_q5",
+      "period": "2025",
+      "dates": 243,
+      "security_phase_day_rows": 240425,
+      "unknown_rows": 202,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0008393355205448037,
+      "total_cap_a_quote_cny_p50_daily_mean": 6639960736.704218,
+      "a_share_cap_cny_p50_daily_mean": 6600943208.734692,
+      "circulating_a_cap_cny_p50_daily_mean": 5590866148.825001,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.0400462873020415,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0392341473372566,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0349207671347487
+    },
+    {
+      "model": "M2",
+      "group": "high_score_q5",
+      "period": "2026",
+      "dates": 197,
+      "security_phase_day_rows": 195539,
+      "unknown_rows": 225,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0011502188617232222,
+      "total_cap_a_quote_cny_p50_daily_mean": 7954519634.980813,
+      "a_share_cap_cny_p50_daily_mean": 7899803203.649518,
+      "circulating_a_cap_cny_p50_daily_mean": 6765616645.302614,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.1196001091379046,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.1201701946648377,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.1108616942285694
+    },
+    {
+      "model": "M3",
+      "group": "actual_holdings",
+      "period": "all",
+      "dates": 441,
+      "security_phase_day_rows": 32229,
+      "unknown_rows": 2184,
+      "days_without_same_day_candidate_reference": 1,
+      "unknown_fraction_daily_mean": 0.08765411523139614,
+      "total_cap_a_quote_cny_p50_daily_mean": 11370880316.835745,
+      "a_share_cap_cny_p50_daily_mean": 10927509405.77466,
+      "circulating_a_cap_cny_p50_daily_mean": 7229545175.374609,
+      "unknown_value_fraction_daily_mean": 0.06254668946946379,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.6874040520399727,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.631851999323758,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.245913137407896
+    },
+    {
+      "model": "M3",
+      "group": "actual_holdings",
+      "period": "2025",
+      "dates": 243,
+      "security_phase_day_rows": 17826,
+      "unknown_rows": 996,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.05913188320595726,
+      "total_cap_a_quote_cny_p50_daily_mean": 7173648739.6752205,
+      "a_share_cap_cny_p50_daily_mean": 7081561038.131802,
+      "circulating_a_cap_cny_p50_daily_mean": 5821602072.560109,
+      "unknown_value_fraction_daily_mean": 0.03766678265050318,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.1064336187373842,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0985217808520864,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0662505024696045
+    },
+    {
+      "model": "M3",
+      "group": "actual_holdings",
+      "period": "2026",
+      "dates": 198,
+      "security_phase_day_rows": 14403,
+      "unknown_rows": 1188,
+      "days_without_same_day_candidate_reference": 1,
+      "unknown_fraction_daily_mean": 0.12265867271716202,
+      "total_cap_a_quote_cny_p50_daily_mean": 16548176120.135271,
+      "a_share_cap_cny_p50_daily_mean": 15671496478.552402,
+      "circulating_a_cap_cny_p50_daily_mean": 8966246566.155945,
+      "unknown_value_fraction_daily_mean": 0.09308112056546092,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 2.4040325560629627,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 2.289716177438561,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.4675274536008136
+    },
+    {
+      "model": "M3",
+      "group": "high_score_q5",
+      "period": "all",
+      "dates": 441,
+      "security_phase_day_rows": 436837,
+      "unknown_rows": 366,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.000836998585642869,
+      "total_cap_a_quote_cny_p50_daily_mean": 6817116807.67288,
+      "a_share_cap_cny_p50_daily_mean": 6776282654.586757,
+      "circulating_a_cap_cny_p50_daily_mean": 5807817026.420896,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.0157283547609048,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0159432162238127,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.016405679393322
+    },
+    {
+      "model": "M3",
+      "group": "high_score_q5",
+      "period": "2024",
+      "dates": 1,
+      "security_phase_day_rows": 993,
+      "unknown_rows": 0,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0,
+      "total_cap_a_quote_cny_p50_daily_mean": 4539921971.95,
+      "a_share_cap_cny_p50_daily_mean": 4524720136.12,
+      "circulating_a_cap_cny_p50_daily_mean": 3786514620.0,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 0.824316223992241,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 0.8262449187492279,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 0.8296948371609254
+    },
+    {
+      "model": "M3",
+      "group": "high_score_q5",
+      "period": "2025",
+      "dates": 243,
+      "security_phase_day_rows": 240345,
+      "unknown_rows": 171,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0007109718751408394,
+      "total_cap_a_quote_cny_p50_daily_mean": 6283323397.171728,
+      "a_share_cap_cny_p50_daily_mean": 6251031837.956378,
+      "circulating_a_cap_cny_p50_daily_mean": 5318501078.742449,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 0.9858016455492357,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 0.985729939803852,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 0.9864502127506287
+    },
+    {
+      "model": "M3",
+      "group": "high_score_q5",
+      "period": "2026",
+      "dates": 197,
+      "security_phase_day_rows": 195499,
+      "unknown_rows": 195,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.000996701576696859,
+      "total_cap_a_quote_cny_p50_daily_mean": 7487111698.9800005,
+      "a_share_cap_cny_p50_daily_mean": 7435610121.387005,
+      "circulating_a_cap_cny_p50_daily_mean": 6421649908.107613,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.0536146617111801,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0541743048914523,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.054303594298941
+    },
+    {
+      "model": "common_pool",
+      "group": "all_candidates",
+      "period": "all",
+      "dates": 441,
+      "security_phase_day_rows": 2183160,
+      "unknown_rows": 1602,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0007331384270455852,
+      "total_cap_a_quote_cny_p50_daily_mean": 6742456733.025227,
+      "a_share_cap_cny_p50_daily_mean": 6699946017.792255,
+      "circulating_a_cap_cny_p50_daily_mean": 5733382386.210918,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.0,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0
+    },
+    {
+      "model": "common_pool",
+      "group": "all_candidates",
+      "period": "2024",
+      "dates": 1,
+      "security_phase_day_rows": 4960,
+      "unknown_rows": 1,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.00020161290322580645,
+      "total_cap_a_quote_cny_p50_daily_mean": 5507500446.81,
+      "a_share_cap_cny_p50_daily_mean": 5476245642.72,
+      "circulating_a_cap_cny_p50_daily_mean": 4563743740.96,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.0,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0
+    },
+    {
+      "model": "common_pool",
+      "group": "all_candidates",
+      "period": "2025",
+      "dates": 243,
+      "security_phase_day_rows": 1201168,
+      "unknown_rows": 645,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.0005365867486454961,
+      "total_cap_a_quote_cny_p50_daily_mean": 6395009797.044156,
+      "a_share_cap_cny_p50_daily_mean": 6361677741.110556,
+      "circulating_a_cap_cny_p50_daily_mean": 5412264606.511069,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.0,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0
+    },
+    {
+      "model": "common_pool",
+      "group": "all_candidates",
+      "period": "2026",
+      "dates": 197,
+      "security_phase_day_rows": 977032,
+      "unknown_rows": 956,
+      "days_without_same_day_candidate_reference": 0,
+      "unknown_fraction_daily_mean": 0.000978283520319907,
+      "total_cap_a_quote_cny_p50_daily_mean": 7177302224.038503,
+      "a_share_cap_cny_p50_daily_mean": 7123412472.658883,
+      "circulating_a_cap_cny_p50_daily_mean": 6135419234.496778,
+      "unknown_value_fraction_daily_mean": null,
+      "total_cap_a_quote_cny_median_ratio_to_same_day_pool_daily_mean": 1.0,
+      "a_share_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0,
+      "circulating_a_cap_cny_median_ratio_to_same_day_pool_daily_mean": 1.0
+    }
+  ],
+  "holding_unknown_reasons": [
+    {
+      "model": "M0",
+      "reason": "invalid_share_structure",
+      "n": 32
+    },
+    {
+      "model": "M0",
+      "reason": "outside_original_mart_key",
+      "n": 2548
+    },
+    {
+      "model": "M1",
+      "reason": "invalid_share_structure",
+      "n": 4
+    },
+    {
+      "model": "M1",
+      "reason": "outside_original_mart_key",
+      "n": 2184
+    },
+    {
+      "model": "M2",
+      "reason": "invalid_share_structure",
+      "n": 4
+    },
+    {
+      "model": "M2",
+      "reason": "outside_original_mart_key",
+      "n": 2184
+    },
+    {
+      "model": "M3",
+      "reason": "outside_original_mart_key",
+      "n": 2184
+    }
+  ],
+  "join_checks": {
+    "checks": 180,
+    "all_counts_unchanged": true
+  },
+  "protection": {
+    "raw_batches": {
+      "existing_rows_unchanged": 32,
+      "new_rows": 481
+    },
+    "snapshots": {
+      "existing_rows_unchanged": 1,
+      "new_rows": 0
+    },
+    "current_snapshot": {
+      "existing_rows_unchanged": 1,
+      "new_rows": 0
+    },
+    "network_existing_rows_unchanged": 3011,
+    "private_files_unchanged_since_checkpoint": 1
+  },
+  "protection_limits": [
+    "Pre-audit full row checkpoint script failed before writing its file; original manifest hashes were checked, logical ledger/private-file snapshot was successfully captured after initial audit",
+    "Published hashes verify actually used immutable inputs and five UBJ files; no blanket warehouse scan"
+  ],
+  "current_frontend": "old results; no frontend changes; previous complete AppTest interaction remained incomplete",
+  "tests": {
+    "relevant_suite": 69,
+    "passed": 69,
+    "initial_environment_failure": "8 frozen replay setups could not create sandbox system-temp subdirectories; rerun using existing repository temp convention passed",
+    "full_suite": "not repeated; bounded relevant checks only",
+    "new_reference_tests": 16,
+    "elapsed_seconds": 28.604,
+    "final_log": "local ignored test log; exact test modules documented below",
+    "modules": [
+      "test_research_reference",
+      "test_provider",
+      "test_lake",
+      "test_pipeline",
+      "test_codec",
+      "test_interface_probe",
+      "test_frozen_replay_inputs"
+    ],
+    "post_final_reader_root_check": {
+      "new_reference_tests": 16,
+      "passed": 16,
+      "elapsed_seconds": 2.24
+    },
+    "published_results_cli": "PASS: expected manifest hash, output/input hashes and 12 model/index summaries"
+  },
+  "phase_returns": {
+    "M0": [
+      -0.5239583211049661,
+      -0.21280143420236042,
+      -0.19372910970063872,
+      -0.47140607255976974,
+      -0.13954097208082883,
+      -0.2662730448389443,
+      -0.1859993423949733,
+      0.038944482023489435,
+      -0.29150753889330416,
+      -0.31669871971334285,
+      -0.3106716766252876,
+      -0.5301829196499479,
+      -0.375715264426701,
+      -0.1726044484418945,
+      -0.2823064987393633,
+      -0.5052258598476945,
+      -0.3932878323504707,
+      -0.30230955222471956,
+      -0.44325724293826285,
+      -0.16738969558355532,
+      -0.3038231294270094
+    ],
+    "M1": [
+      -0.4000527612767697,
+      -0.1502381973016106,
+      -0.057307535643198015,
+      -0.405273662919323,
+      -0.2589895672210001,
+      -0.31917674515110905,
+      -0.0666016720232272,
+      0.23553528877755858,
+      -0.4269117185763963,
+      -0.28969190303157055,
+      -0.39096177492244044,
+      -0.50343277288602,
+      -0.22318593228529793,
+      -0.13944407805356085,
+      -0.34458020473250706,
+      -0.42854127775118356,
+      -0.12988457826514144,
+      -0.023160172084205732,
+      -0.4004970601670178,
+      0.22407694858691185,
+      -0.2840882089733212
+    ],
+    "M2": [
+      -0.35042727242288974,
+      -0.14043132461845909,
+      -0.32453459956893393,
+      -0.4123261914468297,
+      -0.1570114044808526,
+      -0.012120862086280715,
+      -0.1681997548819183,
+      0.08460580586678046,
+      -0.3814916551296784,
+      -0.535457319971573,
+      -0.45481150375475765,
+      -0.4016575166531934,
+      -0.24980032596516633,
+      0.04291709098218899,
+      -0.2986300762098809,
+      -0.5303320277031784,
+      -0.43260489638304045,
+      0.0567744568398858,
+      -0.5503825806985576,
+      0.16874621859776928,
+      -0.3773227957083465
+    ],
+    "M3": [
+      -0.41956434783208596,
+      -0.12713874734673913,
+      -0.21333755034307966,
+      -0.4515677934292902,
+      -0.2266506297544132,
+      -0.26156935760466393,
+      -0.2462215598859977,
+      0.06307057864563914,
+      -0.345987243856388,
+      -0.4002684249066524,
+      -0.40415592159372704,
+      -0.5301681884236359,
+      -0.1557393908995609,
+      -0.24852807891676587,
+      -0.3020849842095248,
+      -0.4738713822530414,
+      -0.1843071101511221,
+      -0.1688000738582549,
+      -0.45195776592623527,
+      -0.054380250122061935,
+      -0.3036927877757851
+    ]
+  },
+  "phase_return_summary": [
+    {
+      "model": "M0",
+      "phases": 21,
+      "minimum": -0.5301829196499479,
+      "p25": -0.3932878323504707,
+      "median": -0.30230955222471956,
+      "p75": -0.19372910970063872,
+      "maximum": 0.038944482023489435,
+      "main_phase": -0.5239583211049661,
+      "positive": 1
+    },
+    {
+      "model": "M1",
+      "phases": 21,
+      "minimum": -0.50343277288602,
+      "p25": -0.4000527612767697,
+      "median": -0.2840882089733212,
+      "p75": -0.12988457826514144,
+      "maximum": 0.23553528877755858,
+      "main_phase": -0.4000527612767697,
+      "positive": 2
+    },
+    {
+      "model": "M2",
+      "phases": 21,
+      "minimum": -0.5503825806985576,
+      "p25": -0.4123261914468297,
+      "median": -0.32453459956893393,
+      "p75": -0.14043132461845909,
+      "maximum": 0.16874621859776928,
+      "main_phase": -0.35042727242288974,
+      "positive": 4
+    },
+    {
+      "model": "M3",
+      "phases": 21,
+      "minimum": -0.5301681884236359,
+      "p25": -0.40415592159372704,
+      "median": -0.26156935760466393,
+      "p75": -0.1843071101511221,
+      "maximum": 0.06307057864563914,
+      "main_phase": -0.41956434783208596,
+      "positive": 1
+    }
+  ],
+  "implementation_revisions": [
+    "First 461-task collection retained 185 interface errors and did not publish; recovery reused 276 completed tasks and fetched185 missing tasks; consecutive failure stop added",
+    "After publication, stricter financial dual-parameter and historical-industry interval validation, narrowed-date audit context and early cached-result read added; published numerical outputs not recomputed; exact executed source archived",
+    "Diagnostic original input_bytes excluded read_reference provenance validation; complete unique-file scope reconstructed in delivery summary; future runs share the reader. Original diagnostic manifest and numerical outputs preserved; executed source archived."
+  ],
+  "index_definition_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/000300_Index_Methodology_cn.pdf",
+  "share_independent_source": "https://static.cninfo.com.cn/finalpage/2023-04-18/1216457838.PDF",
+  "diagnostic_executed_source_archive": {
+    "path": "reports/research_reference_v1/diagnostic-42b204b8edee46cabd8132afa93e87bb/executed_source/manifest.json",
+    "sha256": "d1890c9798b29a76953ecec632eafe2edd9bc7534db9d4493b1a2c7568ad4111"
+  },
+  "dependencies": {
+    "python": "3.12.15",
+    "panda_data": "1.0.4",
+    "duckdb": "2.0.0",
+    "pandas": "3.0.6",
+    "numpy": "1.26.4",
+    "requests": "2.34.2"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "name": "research_reference_20261105_v1",
+  "start": "2021-01-01",
+  "end": "2026-10-30",
+  "inputs": {
+    "baseline": {
+      "path": "models/xgb_open20_baseline/run-tvo5kw2x/experiment.json",
+      "sha256": "37b71242707056f519a60a7aec9f6a39272839490db8009547acee23d5f5d557"
+    },
+    "acceptance": {
+      "path": "reports/history_completion_batch_acceptance_a9c71d219514acc8d9f65fc42713c1b5a6d7bc1f59b2afed273419d5e792039f.json",
+      "sha256": "6cfbc7d45b18a28ac6bc95de5423bfa3c2188f1241d308a757692a62e217f8db"
+    }
+  },
+  "audit_collections": [
+    {
+      "path": "reports/research_reference_v1/run-99de249dd3134d2f8f2a8d6ee4797531/collection.json",
+      "sha256": "c0f61a4693afb4ead397c845129de9341d2f5558a2d8c65c3144322a6471edad"
+    },
+    {
+      "path": "reports/research_reference_v1/run-b766ab3abb9645578889bbdde934ce9c/collection.json",
+      "sha256": "c8a06ee896d16db6f5d0b28f3b568f35614899190388aed252426d65143450e0"
+    },
+    {
+      "path": "reports/research_reference_v1/run-a14a915cb895421d89c362e6678dc435/collection.json",
+      "sha256": "a463caf270dd95794c5eb7ff464f115953f2328afcdfbe95166d65b61fb582d8"
+    }
+  ],
+  "index_symbols": [
+    "000300.SH",
+    "000905.SH",
+    "000852.SH"
+  ],
+  "share_batch_size": 1000,
+  "share_use": "retrospective_exposure_only",
+  "industry_use": "quarantine_until_historical_intervals_verified",
+  "output_namespace": "research_reference_v1"
+}

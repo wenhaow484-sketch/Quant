@@ -1,5 +1,7 @@
 # 第一版数据字典与字段映射
 
+独立参考层字段（指数、股本、A股市值及未知原因）的逐项映射见[研究参考字段表](research_reference_data.md#已审核口径)。这些字段没有加入旧模型特征白名单。财务字段仍是Raw调查证据，尚未建立历史训练标准列；不能把旧示例“公告日加一天”的规则当成PIT验证，具体新准入边界见[财务时间审查](financial_data_admission.md)。
+
 现有 Core 表保持 `core-v1`；2026-10-27 增补的沪深研究候选使用 `shsz-research-v1`，实际落在 Mart candidate，不将下面第一版的 unknown 自动升级为正式金融验收。最新研究范围和结果见[沪深专题](shsz_research_dataset.md)。
 
 本字典是新系统的最小数据契约，配合[架构说明](architecture.md)阅读。来源为 PandaData，长期数据以 Parquet 保存，DuckDB 负责查询和小型 catalog。具体物理列以新代码和运行产生的 schema 为准；下文中的业务主键和未知语义不得因物理表示不同而改变。

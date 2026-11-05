@@ -202,6 +202,8 @@ return_identity是收益计算的薄适配，复用identity_alias的单例证据
 
 ## 配置驱动的量价实验
 
+长期能力依赖由[ROADMAP](ROADMAP.md)维护，当前验收与未完成项由[PROJECT_STATE](PROJECT_STATE.md)维护；本架构文档不重复维护实验结果数字。
+
 `scripts/experiment.py`仅组织命令；`experiment_plan`校验类型、字段、日期和支持的金融组合，`experiment_inputs`绑定冻结基线、Mart、Core和来源保护。它们复用`frozen_inputs`及`FrozenReader`，不从当前推荐数据版本反推旧输入。预注册方案及哈希先于特征审计和新模型结果持久化。
 
 `price_volume_features`是两项新增量价特征的唯一公式实现；旧`top4_diagnostics`通过兼容包装复用。`experiment_features`按市场日历计算必要前史，构建内容寻址月分区并审计训练覆盖。每月只增加稳定身份、当日代码、两个值、缺失原因和可得时间，不复制旧行情和标签。依赖和输出SHA匹配的完整分区直接复用。
@@ -209,3 +211,11 @@ return_identity是收益计算的薄适配，复用identity_alias的单例证据
 `experiment_samples`保留基础候选分母并按显式名称形成float32矩阵；`experiment_runner`共用一套训练、全池预测和组合管线。M0先核对旧模型、完整分数、原评价及C账本，扩展模型核对同一候选键和监督键。新入选证券按实际身份从冻结执行行情补读。`experiment_evaluation`计算原分数IC/平均秩RankIC；`experiment_compare`报告全部模型和相位，复用旧日级区块抽样和来源完全匹配的反向动量C结果。
 
 运行目录可包含中断文件，但只有全部验收后最后写出的`experiment.json`/`comparison.json`才是发布标记。结果读取验证配置、输入和输出哈希，不要求当前源码等于历史运行源码；新计算记录实际代码内容和Git基点。无调度框架、后台任务、网页训练入口或数据库迁移。新清单与旧`xgb_open20_baseline_v1`分型，现有前端继续显示旧结果。[设计](price_volume_experiment_design.md) · [结果与复现](price_volume_experiments.md)
+
+## 研究参考与能力目录
+
+`scripts/research_reference.py`组织目录读取、接口调查、按月构建、结果读取及只读诊断。`reference_data`只允许已审核接口和已冻结请求，复用PandaDataProvider认证隔离/同源网络控制及Lake Raw/catalog；不扩展旧两股适配器或旧Core标准化规则。连续失败停止新增请求，成功Raw按哈希恢复。
+
+`reference_build`从明确冻结验收和原Mart恢复月份、身份及未复权价格，`reference_quality`执行用途门、完整日历、唯一键、LEFT JOIN分母保护及同日价格×股数验证。独立`core/research_reference_v1/<plan_hash>`不替换原candidate视图；只有完整验收后写manifest。数据未通过历史PIT或行业区间验收时，不能由清单状态推断适用于特征。
+
+`reference_diagnostics`只读M0—M3已发布预测/持仓/NAV，输出日级和相位级参照及未知率，不触发训练或回测。`config/pandadata_capabilities_v1.json`是未来研究流程可读取的用途目录，包含证据引用而不是新行情数据库；本轮没有研究Agent执行器、后台调度或交易适配。

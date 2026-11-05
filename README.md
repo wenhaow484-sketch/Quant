@@ -1,12 +1,14 @@
-# A 股量化研究数据库
+# A 股 AI 辅助量化研究系统
 
 以 PandaData 为数据源、Parquet 为长期数据文件、DuckDB 为查询引擎。当前投资范围仅沪深普通 A 股，包含历史已退市证券，不研究北交所。已发布2021年1月—2026年10月的70个月候选Core/Mart、三项动量特征的XGBoost基线及冻结Top4模拟回测；实际版本以明确验收和实验清单为准。保持research_ready=false，尚未证明历史市场全集完整性、历史PIT或实际可成交收益；旧QMT/PTrade接口不是活动依赖。
 
-长期研究方向包括 A 股历史数据工程、因子研究、XGBoost 选股和策略回测；当前实现范围仍以本文及验收报告为准。
+长期目标是将自然语言研究问题转为经过审核的假设、数据需求和可复现实验，保留成功与失败结果，再逐步建立前瞻记录、影子运行及独立交易风控。研究与实盘权限分开。路线、阶段依赖及验收见 [ROADMAP](docs/ROADMAP.md)，真实完成状态、限制及下一步见 [PROJECT_STATE](docs/PROJECT_STATE.md)。
+
+四组配置驱动量价实验已发布，第一批指数/股本研究参照与数据能力目录见[本轮数据说明](docs/research_reference_data.md)，对照结果见[只读参照报告](docs/research_reference_results.md)。当前前端仍展示旧结果；新结果通过命令行和独立报告读取。
 
 ## 开发与接续
 
-长期开发规则见根目录 [AGENTS.md](AGENTS.md)。在此项目中新建聊天时先核对工作目录、Git 状态及 Python，再读相关实现和文档；独立工作树须核对分支和所需本地配置，不假定继承其他聊天的临时环境。
+长期开发规则见根目录 [AGENTS.md](AGENTS.md)。在此项目中新建聊天时先核对工作目录、Git 状态及 Python，阅读路线、当前状态和相关实现；独立工作树须核对分支和所需本地配置，不假定继承其他聊天的临时环境。
 
 文档分工：README 维护项目介绍和运行方式，[架构文档](docs/architecture.md) 维护系统设计，[数据契约](docs/data_contract.md) 维护字段与金融口径，[问题清单](docs/open_issues.md) 维护未解决事项。逐列映射保留在配套[数据字典](docs/data_dictionary.md)，不复制到 AGENTS.md。当前不需要子目录 AGENTS.md；将来某目录出现独有的命令或约束时，仅增加差异规则。
 

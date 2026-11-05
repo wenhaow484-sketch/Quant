@@ -25,6 +25,24 @@ PARAMS = {
     "get_st_list": {"symbol","start_date","end_date","is_st"},
     "get_stock_daily_post": {"symbol","start_date","end_date","fields","indicator","st"},
     "get_adj_factor": {"symbol","start_date","end_date","fields"},
+    # 研究参考/能力调查 Raw；准入由独立参考数据质量门决定，不进入旧Core。
+    "get_index_detail": {"symbol", "status", "fields", "date"},
+    "get_index_daily": {"symbol", "start_date", "end_date", "fields"},
+    "get_index_indicator": {"symbol", "start_date", "end_date", "fields"},
+    "get_industry_detail": {"level", "fields", "reference", "date"},
+    "get_industry_constituents": {"industry_code", "stock_symbol", "level", "fields", "reference", "date"},
+    "get_stock_industry": {"stock_symbol", "level", "reference", "date"},
+    "get_share_float": {"symbol", "start_date", "end_date", "fields"},
+    "get_fina_reports": {"symbol", "start_quarter", "end_quarter", "fields", "date", "is_latest"},
+    "get_fina_forecast": {"symbol", "info_date", "end_quarter", "fields"},
+    "get_fina_performance": {"symbol", "info_date", "end_quarter", "fields"},
+    "get_factor": {"symbol", "start_date", "end_date", "type", "factors", "index_component"},
+    "get_stock_cash_dividend": {"symbol", "start_date", "end_date", "market", "fields"},
+    "get_stock_disclosure_date": {"symbol", "start_date", "end_date", "fields"},
+    "get_margin": {"symbol", "start_date", "end_date", "margin_type", "fields"},
+    "get_lhb_list": {"symbol", "start_date", "end_date", "type", "fields"},
+    "get_top_holders": {"symbol", "start_date", "end_date", "start_rank", "end_rank", "stock_type", "market", "fields"},
+    "get_block_trade": {"symbol", "start_date", "end_date", "fields"},
 }
 
 
