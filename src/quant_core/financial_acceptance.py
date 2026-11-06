@@ -62,12 +62,17 @@ def audit_calculations(events, checks):
         verified = events.loc[events[factor].notna()]
         observed = set()
         maximum = 0.0
-        for period, actual, sources in verified[['report_period', factor, factor + '_sources']].itertuples(
+        for period, actual, sources, usable in verified[['report_period', factor, factor + '_sources','usable_from']].itertuples(
             index=False, name=None
         ):
             if (period, actual, sources) in observed:
                 continue
-            expected = independent_ratio(factor, period, json.loads(sources), amounts)
+            origins=json.loads(sources)
+            if any(p['scope']!='consolidated' or p['currency']!='CNY' or
+                   pd.Timestamp(p['disclosure_date']).date()>=pd.Timestamp(usable).tz_convert('Asia/Shanghai').date()
+                   for p in origins):
+                raise ValueError('财报来源范围或可用时间不符')
+            expected = independent_ratio(factor, period, origins, amounts)
             if not math.isclose(expected, actual, rel_tol=1e-10, abs_tol=1e-10):
                 raise ValueError('独立公告重算与发布因子不一致 ' + factor)
             maximum = max(maximum, abs(actual - expected))
@@ -76,6 +81,10 @@ def audit_calculations(events, checks):
             valid_events=len(verified),
             distinct_calculations=len(observed),
             nonannual_calculations=sum(not p.endswith('q4') for p, _, _ in observed),
+            by_quarter={q:sum(p.endswith(q) for p,_,_ in observed) for q in ('q1','q2','q3','q4')},
+            issuers_by_quarter={q:verified.loc[verified.report_period.str.endswith(q),'security_id'].nunique()
+                                for q in ('q1','q2','q3','q4')},
+            verified_issuers=verified.security_id.nunique(),
             max_absolute_difference=maximum,
         )
     return counts
@@ -127,8 +136,14 @@ def check_original_dates(archive, checks, controls):
             evidence = checks.loc[checks.stock_code.eq(code)]
             before = state_before(history, evidence, verified, day)
             after = state_before(history, evidence, verified, day + pd.Timedelta(days=1))
+            if before.periods and max(after.periods)<max(before.periods):
+                raise ValueError('旧报告期更正使最新适用报告期倒退')
             old = before.periods.get(q, {}).get(field)
             actual = after.periods.get(q, {}).get(field)
+            if not isinstance(actual, tuple) and actual in ('same_day_field_conflict','independent_check_failed','unresolved_correction_notice'):
+                revisions.append(dict(code=code,period=period,field=field,changed=later['disclosure_date'],
+                                      isolated=actual,latest_report_after=str(max(after.periods)).lower()))
+                continue
             if not isinstance(actual, tuple) or abs(actual[0] - later['amount_cny']) > 0.011:
                 raise ValueError('实际更正公告后未选用核准版本')
             if isinstance(old, tuple) and old[1]['disclosure_date'] >= later['disclosure_date']:
@@ -200,7 +215,9 @@ def verify_financial(settings, mart_path):
     with duckdb.connect() as con:
         events = con.execute('SELECT * FROM read_parquet(?)', [str(path)]).df()
         checks = con.execute('SELECT * FROM read_parquet(?)', [str(cells)]).df()
-        archive = con.execute("SELECT * FROM read_parquet(?) WHERE stock_code='600519.SH'", [parts]).df()
+        verified_ids=sorted(checks.loc[checks.admission_class.eq('B'),'security_id'].unique())
+        histories=con.execute('SELECT * FROM read_parquet(?) WHERE security_id IN (SELECT unnest(?))',[parts,verified_ids]).df()
+        archive=histories.loc[histories.stock_code.eq('600519.SH')]
         endpoints = [
             con.execute(f'SELECT {fn}(trade_date) FROM read_parquet(?)', [str(scope.months[m])])
             .fetchone()[0]
@@ -220,10 +237,14 @@ def verify_financial(settings, mart_path):
     if not revisions:
         raise ValueError('具名样本没有可独立验证的重述金额')
     day = pd.Timestamp('2024-04-03')
-    past = event_stream(
-        archive.loc[archive.announced_on.lt(day)], sample.loc[pd.to_datetime(sample.disclosure_date).lt(day)]
-    )
-    full = events.loc[events.security_id.eq(archive.security_id.iloc[0])].copy()
+    expanded=core.get('edition')=='continuous-field-evidence-v2'
+    prefix_history=histories if expanded else archive
+    prefix_checks=checks if expanded else sample
+    past = event_stream(prefix_history.loc[prefix_history.announced_on.lt(day)],
+                        prefix_checks.loc[pd.to_datetime(prefix_checks.disclosure_date).lt(day)])
+    full = events.loc[events.security_id.isin(prefix_history.security_id)].sort_values(['security_id','usable_from']).reset_index(drop=True)
+    if any(not group.report_period.is_monotonic_increasing for _,group in full.groupby('security_id')):
+        raise ValueError('追加旧期披露使最新报告期倒退')
     past_dates = full.usable_from.dt.tz_convert('Asia/Shanghai').dt.tz_localize(None).le(day)
     for table in (full, past):
         table['usable_from'] = pd.to_datetime(table.usable_from, utc=True).astype('datetime64[us, UTC]')
@@ -232,9 +253,9 @@ def verify_financial(settings, mart_path):
             table[factor] = pd.to_numeric(table[factor], errors='raise').astype('float64')
             date_column = factor + '_last_disclosure'
             table[date_column] = pd.to_datetime(table[date_column], errors='raise').astype('datetime64[us]')
-    pd.testing.assert_frame_equal(
-        full.loc[past_dates, past.columns].reset_index(drop=True), past, check_dtype=False, check_exact=True
-    )
+    cols=list(full.columns)
+    pd.testing.assert_frame_equal(full.loc[past_dates,cols].reset_index(drop=True),past[cols],
+                                  check_dtype=False,check_exact=True)
     report = dict(
         kind='financial_acceptance_v1',
         mart=file_reference(settings, mart_path),
@@ -245,13 +266,21 @@ def verify_financial(settings, mart_path):
         first_admission_boundary_verified_securities=len(first_event),
         report_period_prehistory=history,
         future_append_unchanged=dict(
-            stock_code='600519.SH', through='2024-04-03 15:01 Asia/Shanghai', events=len(past)
+            scope='all_admitted_issuers' if expanded else '600519.SH',
+            through='2024-04-03 15:01 Asia/Shanghai', events=len(past),issuers=past.security_id.nunique()
         ),
         implementation_sha256=sha256(Path(__file__)),
     )
+    if expanded:
+        from .financial_page_checks import page_sample
+        documents=json.loads(within_root(settings.warehouse,core['dependencies']['evidence']['documents']['path']).read_text(encoding='utf8'))
+        report['independent_pdf_engine']=page_sample(settings,documents,events,checks,independent_ratio)
     root = settings.reports / 'financial_acceptance_v1' / mart_path.parent.name
     root.mkdir(parents=True, exist_ok=True)
-    dest = root / (report['implementation_sha256'] + '.json')
+    from .bulk_month import fingerprint
+    version=fingerprint([report['implementation_sha256'],report['independent_pdf_engine'].get('implementation'),
+                         report['independent_pdf_engine'].get('engine')]) if expanded else report['implementation_sha256']
+    dest = root / (version + '.json')
     with exclusive_file_lock(root / 'verify.lock'):
         if dest.exists():
             if json.loads(dest.read_text(encoding='utf-8')) != report:

@@ -3,6 +3,7 @@
 *.md text eol=lf
 *.toml text eol=lf
 *.json text eol=lf
+docs/financial_continuity_*.csv text eol=lf
 *.ipynb text eol=lf
 *.ps1 text eol=crlf
 *.png binary

@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from .bulk_month import fingerprint
+from .config import within_root
 from .financial_collection import (
     HistoricalScope,
     bind_collection,
@@ -18,7 +19,7 @@ from .financial_collection import (
     collection_frames,
     multiset,
 )
-from .financial_fields import KEYS, NATIVE
+from .financial_fields import KEYS, NATIVE, STATEMENTS
 from .lake import json_new, parquet_new, sha256, utc_now
 from .locking import exclusive_file_lock
 from .market_month import file_reference
@@ -86,12 +87,21 @@ def evidence_index(settings, evidence_path):
     ):
         raise ValueError('独立证据未绑定原公告')
     docs = {}
-    for d in json.loads(manifest.read_text(encoding='utf-8'))['files']:
-        path = manifest.parent / d['file']
-        if path.resolve().parent != manifest.parent.resolve() or sha256(path) != d['sha256']:
+    documents = json.loads(manifest.read_text(encoding='utf-8'))
+    for d in documents['files']:
+        if documents.get('file_root') == 'warehouse':
+            path = within_root(settings.warehouse, d['file'])
+            if not path.is_relative_to(settings.reports) or path.suffix.lower() != '.pdf':
+                raise ValueError('公告证据必须位于报告目录')
+        else:
+            path = within_root(manifest.parent, d['file'])
+            if path.parent != manifest.parent.resolve():
+                raise ValueError('公告引用越过样本目录')
+        if sha256(path) != d['sha256']:
             raise ValueError('原公告丢失或哈希不符')
         docs[(d['symbol'], d['announced_on'], d['url'], d['sha256'])] = d
     by_report = defaultdict(list)
+    balances={field for field,_,_ in STATEMENTS['balance']}
     for fact in source['observations']:
         ident = fact['stock_code'], fact['disclosure_date'], fact['source_url'], fact['document_sha256']
         if (
@@ -99,6 +109,8 @@ def evidence_index(settings, evidence_path):
             or fact['field'] not in NATIVE
             or fact['scope'] != 'consolidated'
             or fact['currency'] != 'CNY'
+            or fact['period_basis'] != ('instant' if fact['field'] in balances else 'ytd')
+            or pd.Period(fact['report_period'],freq='Q').end_time.date()>pd.Timestamp(ident[1]).date()
             or not np.isfinite(fact['amount_cny'])
         ):
             raise ValueError('公告对账来源、会计范围或金额异常')
@@ -106,7 +118,8 @@ def evidence_index(settings, evidence_path):
     for facts in by_report.values():
         amounts = defaultdict(set)
         for f in facts:
-            amounts[f['field']].add(f['amount_cny'])
+            if not f.get('evidence_issue'):
+                amounts[f['field']].add(f['amount_cny'])
         for f in facts:
             f['independent_conflict'] = len(amounts[f['field']]) > 1
     return by_report, dict(
@@ -121,7 +134,9 @@ def reconcile(frame, evidence):
     for row in frame.itertuples(index=False):
         for fact in evidence.get((row.stock_code, row.report_period, row.announced_on), ()):
             value = getattr(row, fact['field'])
-            if fact['independent_conflict']:
+            if fact.get('evidence_issue'):
+                reason=fact['evidence_issue']
+            elif fact['independent_conflict']:
                 reason = 'independent_conflict'
             elif pd.isna(value):
                 reason = 'supplier_missing'
@@ -324,6 +339,11 @@ def read_core(settings, path):
     reader.file(manifest['dependencies']['collection'])
     reader.file(manifest['dependencies']['evidence']['observations'])
     reader.file(manifest['dependencies']['evidence']['documents'])
+    if manifest.get('edition')=='continuous-field-evidence-v2':
+        if fingerprint(manifest['selection_verification'])!=manifest['dependencies']['selection_audit_sha256']:
+            raise ValueError('公告目录抽取核验指纹不符')
+        for key in ('base_core','campaign','parse_audit'):
+            reader.file(manifest['dependencies'][key])
     reader.file(manifest['period_coverage'])
     parts = [str(reader.file(p['file'])) for p in manifest['partitions']]
     return (

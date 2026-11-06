@@ -11,6 +11,14 @@ python scripts/financials.py query --security 600519.SH --at 2025-04-07T15:01:00
 
 查询返回每个因子的值或阻断原因、来源版本及报表年龄。省略 `--factor-only` 可查看逐期报表与单季换算。历史范围、采集恢复与诊断结果见[历史财报仓库](docs/financial_warehouse.md)。
 
+核心财务因子的新版覆盖可逐月查看。以下命令只读本机已发布数据，旧版查询可指定 `--release config/financial_release_v1.json`。[连续覆盖与恢复说明](docs/financial_continuity.md) · [70 个月覆盖表](docs/financial_continuity_monthly.csv) · [发布引用](config/financial_release_v2.json)
+
+```powershell
+python scripts/financials.py coverage-table --table monthly
+python scripts/financials.py coverage-table --table reasons
+python scripts/financial_filing_sample.py --campaign config/financial_expansion_v2.json
+```
+
 长期目标是将自然语言研究问题转为经过审核的假设、数据需求和可复现实验，保留成功与失败结果，再逐步建立前瞻记录、影子运行及独立交易风控。研究与实盘权限分开。路线、阶段依赖及验收见 [ROADMAP](docs/ROADMAP.md)，真实完成状态、限制及下一步见 [PROJECT_STATE](docs/PROJECT_STATE.md)。
 
 四组配置驱动量价实验已发布，第一批指数/股本研究参照与数据能力目录见[数据说明](docs/research_reference_data.md)，对照结果见[只读参照报告](docs/research_reference_results.md)。[研究工作流 V0.1](docs/research_workflow.md) 将结构化提案、五个因子、显式单因子诊断与已发布的量价、季度实验贯通；原六个研究页面仍保留自己的冻结来源。

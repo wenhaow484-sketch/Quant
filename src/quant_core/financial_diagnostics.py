@@ -11,7 +11,7 @@ from .config import within_root
 from .experiment_inputs import json_values
 from .experiment_runner import PROJECTION, audit_sample_times
 from .experiment_samples import classify_samples
-from .factor_diagnostics import evaluate_factor_day, summarize
+from .factor_diagnostics import diagnostic_publication_summary, evaluate_factor_day, summarize
 from .factor_registry import factor_record
 from .financial_collection import HistoricalScope
 from .financial_factors import FACTORS
@@ -102,10 +102,8 @@ def compute_financial_diagnostic(settings, request, directory, progress):
                 )
                 for factor in FACTORS:
                     for pool, results, tiers_out in [(own, own_daily, own_strata), (common, daily, strata)]:
-                        if pool.empty:
-                            raise ValueError('诊断日期没有候选')
                         result, tiers = evaluate_factor_day(
-                            pool, factor, request['groups'], request['min_samples']
+                            pool, factor, request['groups'], request['min_samples'], trade_date=day
                         )
                         results.append(result)
                         tiers_out.extend(tiers)
@@ -119,10 +117,16 @@ def compute_financial_diagnostic(settings, request, directory, progress):
                                 factor_id=factor,
                                 entry_candidate=entry,
                                 common_candidate=base,
-                                reason=reason,
+                                reason=reason, kind='factor',
                                 rows=n,
                             )
                         )
+                unknown = common.loc[~common.observed]
+                label_reasons = np.where(~unknown.label_open_post_valid_20, 'label_invalid',
+                                         'not_mature_by_stage_or_evaluation')
+                for reason, n in pd.Series(label_reasons).value_counts().items():
+                    reasons.append(dict(trade_date=day, factor_id='all', entry_candidate=True,
+                                        common_candidate=True, reason=reason, rows=int(n), kind='label'))
                 for left, right in combinations(FACTORS, 2):
                     valid = common[[left, right]].dropna()
                     enough = len(valid) >= request['min_samples'] and valid.nunique().gt(1).all()
@@ -136,7 +140,11 @@ def compute_financial_diagnostic(settings, request, directory, progress):
                         )
                     )
     if not daily:
-        raise ValueError('指定历史诊断段无候选日期')
+        absent = pd.DataFrame(columns=['factor_id', 'rank_ic', 'candidates', 'pairs', 'status'])
+        table = directory/'reasons.parquet'
+        parquet_new(pd.DataFrame([dict(kind='coverage', reason='no_candidate_dates', rows=0)]), table)
+        diagnostic_publication_summary(absent, directory, request,
+            {'reasons': dict(path=table.name, sha256=sha256(table), rows=1)})
     daily = pd.DataFrame(daily)
     tables = dict(
         daily=daily,
@@ -153,20 +161,15 @@ def compute_financial_diagnostic(settings, request, directory, progress):
         path_out = directory / (name + '.parquet')
         parquet_new(frame, path_out)
         outputs[name] = dict(path=path_out.name, sha256=sha256(path_out), rows=len(frame))
-    summary = {
-        factor: dict(
-            mean_rank_ic=g.rank_ic.mean(),
-            valid_days=int(g.rank_ic.count()),
-            days=len(g),
-            candidates=int(g.candidates.sum()),
-            pairs=int(g.pairs.sum()),
-            flagged_days=int(g.status.ne('ok').sum()),
-        )
-        for factor, g in daily.groupby('factor_id')
-    }
+    scope.reader.confirm_unchanged()
+    if implementation_record(FILES)['files_sha256'] != request['implementation']:
+        raise ValueError('财务诊断期间实现发生变化')
+    summary = diagnostic_publication_summary(daily, directory, request, outputs)
     report = dict(
         kind='single_factor_diagnostic_v1',
         status='complete',
+        computation_status='complete',
+        evaluation_status='evaluated' if all(v['valid_days'] for v in summary.values()) else 'partially_evaluated',
         method=METHOD,
         research_ready=False,
         generated_at=now(),
@@ -188,8 +191,5 @@ def compute_financial_diagnostic(settings, request, directory, progress):
         interpretation='以原公告有逐字段证据的历史证券作有界报价诊断。结论受披露窗口和覆盖限制，未做模型或组合试验。',
         binning='先按因子平均秩分组，再统计成熟的20日开盘报价标签；共同候选与因子自身可用范围分别报告。',
     )
-    scope.reader.confirm_unchanged()
-    if report['implementation']['files_sha256'] != request['implementation']:
-        raise ValueError('财务诊断期间实现发生变化')
     json_new(directory / 'report.json', json_values(report))
     return dict(path='report.json', sha256=sha256(directory / 'report.json'))

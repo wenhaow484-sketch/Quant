@@ -48,7 +48,7 @@ def make_request(source_id, factors, start, end, stage='diagnostic', groups=5, m
                 implementation=implementation_record(FILES)['files_sha256'])
 
 
-def evaluate_factor_day(frame, factor, groups=5, min_samples=20):
+def evaluate_factor_day(frame, factor, groups=5, min_samples=20, *, trade_date=None):
     """分组只看当日原始因子；平均秩同值同层，标签仅用于事后评价。"""
     values = frame[factor]
     valid = np.isfinite(values.to_numpy(dtype=float))
@@ -79,7 +79,7 @@ def evaluate_factor_day(frame, factor, groups=5, min_samples=20):
     present = int(buckets.nunique())
     if present != groups:
         flags.append('empty_strata')
-    day = frame.trade_date.iloc[0]
+    day = frame.trade_date.iloc[0] if trade_date is None else trade_date
     result = dict(trade_date=day, factor_id=factor, candidates=len(frame), factor_valid=n,
         factor_missing=len(frame)-n, labels_observed=int(frame.observed.sum()), pairs=len(pairs),
         distinct_values=int(distinct), max_tie_share=tie_share, rank_ic=rank_ic,
@@ -103,6 +103,22 @@ def summarize(daily):
             candidates=int(part.candidates.sum()),pairs=int(part.pairs.sum()),
             flagged_days=int(part.status.ne('ok').sum())))
     return pd.DataFrame(records)
+
+
+def diagnostic_publication_summary(daily, directory, request, outputs):
+    """共同候选上至少一项有可评价日。计算完成且全部不足时，只发布阻断明细。"""
+    summary = {}
+    for factor in request['factor_ids']:
+        g = daily.loc[daily.factor_id.eq(factor)]
+        valid = int(g.rank_ic.count())
+        summary[factor] = dict(mean_rank_ic=g.rank_ic.mean(), valid_days=valid, days=len(g),
+            candidates=int(g.candidates.sum()), pairs=int(g.pairs.sum()), flagged_days=int(g.status.ne('ok').sum()),
+            evaluation_status='evaluated' if valid else 'insufficient_data')
+    if not any(row['valid_days'] for row in summary.values()):
+        json_new(directory/'blocked.json', json_values(dict(status='blocked', computation_status='complete',
+            evaluation_status='insufficient_data', request=request, summary=summary, outputs=outputs)))
+        raise ValueError('全部因子均无可评价日期（样本、成熟标签或横截面差异不足）；诊断明细保留，未发布成功报告')
+    return summary
 
 
 def compute_diagnostic(settings, request, directory, progress=lambda message:None):
@@ -175,12 +191,7 @@ def compute_diagnostic(settings, request, directory, progress=lambda message:Non
         path = directory/(name+'.parquet')
         parquet_new(frame, path)
         outputs[name] = dict(path=path.name,sha256=sha256(path),rows=len(frame))
-    summary = {factor:dict(mean_rank_ic=g.rank_ic.mean(), valid_days=int(g.rank_ic.count()),days=len(g),
-                           candidates=int(g.candidates.sum()),pairs=int(g.pairs.sum()),flagged_days=int(g.status.ne('ok').sum()))
-               for factor,g in daily.groupby('factor_id')}
-    if not any(row['valid_days'] for row in summary.values()):
-        json_new(directory/'blocked.json',json_values(dict(status='blocked',request=request,summary=summary,outputs=outputs)))
-        raise ValueError('全部因子均无可评价日期（样本、成熟标签或横截面差异不足）；诊断明细保留，未发布成功报告')
+    summary = diagnostic_publication_summary(daily, directory, request, outputs)
     report = dict(kind='single_factor_diagnostic_v1',status='complete',research_ready=False,method=METHOD,
         generated_at=now(),evaluated_at=evaluated_at,request=request,source=study.reference,input_refs=input_refs,calendar=snapshot,
         factors=[factor_record(f) | dict(references=study.factor_sources(f)) for f in factors],outputs=outputs,summary=summary,

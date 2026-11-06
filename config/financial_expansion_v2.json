@@ -1,0 +1,20 @@
+{
+  "schema": "financial_evidence_campaign_v2",
+  "baseline_release": "config/financial_release_v1.json",
+  "stage_plan": "config/price_volume_experiment_v1.json",
+  "population": "frozen_historical_security_union",
+  "directory_source": "listing_exchange",
+  "first_wave": "all_baseline_B_issuers",
+  "additional_batches": [16, 16],
+  "order_salt": "financial-continuity-v2-20261106",
+  "report_from": "2018q1",
+  "report_to": "2026q3",
+  "disclosure_from": "2018-01-01",
+  "disclosure_to": "2026-11-06",
+  "report_types": ["q1", "half", "q3", "annual", "correction"],
+  "core_fields": ["net_profit", "operating_cashflow", "total_assets", "total_liabilities", "total_equity"],
+  "factor_ids": ["net_profit_to_assets_ttm", "operating_cash_to_assets_ttm"],
+  "campaign_goal": {"consecutive_quarters": 8, "issuers_with_run": 12, "min_real_nonannual_calculations_per_quarter": 5},
+  "broad_model_gate": {"min_monthly_mean_joint_rate": 0.50, "min_monthly_daily_p10_joint_rate": 0.40, "min_distinct_joint_issuers_per_stage": 200, "minimum_months": 70},
+  "max_report_age_days": 183
+}

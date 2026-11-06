@@ -4,7 +4,8 @@
 
 ## 本轮起点与有效研究版本
 
-- 财务阶段从 `660e32b` 接续。5,435个目标历史代码均已归档，新增46项标准字段和6项按披露时点计算的财务因子。原公告核准覆盖32家发行人，当前只用于有界历史诊断。[本轮财务报告](financial_warehouse.md)、[发布清单](../config/financial_release_v1.json)
+- 核心财务因子从 `b0c778d` 的财务仓库接续。三批固定的 64 家均取得逐字段公告证据；12 家在实际冻结信号上双因子连续有效至少 8 季，最长 20 季。70 个月、6,939,945 个原证券日中的双有效数从 763 增至 35,495。量价共同候选的训练、验证、历史诊断阶段分别只有 51、53、54 家曾双有效，广市场增量模型条件尚未满足。财务诊断若所有因子均无可评价日会保留统计并阻断发布。[连续覆盖与核验](financial_continuity.md)、[逐月覆盖](financial_continuity_monthly.csv)、[本版引用](../config/financial_release_v2.json)
+- 首版已归档 5,435 个历史代码、46 项候选标准字段和 6 项披露时点因子，原公告核准覆盖 32 家发行人。原五个 Core 报表分区和首版 Mart 均保留。[首版财务报告](financial_warehouse.md)、[首版引用](../config/financial_release_v1.json)
 - 上一轮研究工作流从 `671183cb46cb0c9ea4b6d222551c7de0b304abf3` 接续。原季度及量价实验继续以各自的不可变引用读取。
 - [研究工作流 V0.1](research_workflow.md)：已登记五个量价因子，用明确冻结输入逐月完成真实单因子评价；新增研究任务、因子诊断、新版实验与组合三个入口。网页不自动采集、训练或回测。
 - [季度四格研究](quarterly_experiments.md)、[完整对照表](quarterly_experiment_tables.md)、[结构化摘要](quarterly_experiment_summary.json)：同一首次成熟训练、M0/M1各自static与expanding_quarterly，完整候选和连续全局21相位已实际运行。波动率与更新均改善历史RankIC，尚未转化为稳定Top4尾部或组合改善；负结果完整保留。

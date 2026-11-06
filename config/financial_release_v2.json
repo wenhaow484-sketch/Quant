@@ -1,0 +1,29 @@
+{
+  "kind": "financial_continuous_release_v2",
+  "cutoff": "2026-11-06",
+  "baseline_release": "config/financial_release_v1.json",
+  "campaign": {
+    "path": "reports/financial_filing_campaigns_v2/4ab9bd7286fdbab86c7c7268ad0919f26074edf20f2fe5b44a48228cd94cdaba/inventory-2fffaa5f3c28c93979b7febc0f40af0e4ea8d5e5ea14ba1aa4b155eadaaf257c.json",
+    "sha256": "6bfb61fa46d2c73676b8e66eaca3cb34134313ae5a4036776ac0ca2e07a8b70e"
+  },
+  "core": {
+    "path": "core/financial_evidence_v2/3b95ba90665b843dcbbfb55dd3f312ef0d9bfe05a9cc0b324094ca0e6632e035/manifest.json",
+    "sha256": "f7ff968fda609590058c98a1b0abae8e8e7b94acb457c6ce214919af12ec0309"
+  },
+  "mart": {
+    "path": "mart/financial_factors_v1/b9d6a668765a7d8a0033df3c411218455a295aba1a7256272b2ac1280ca62aea/manifest.json",
+    "sha256": "b7a4cfbb6f615ae3e468792c4b509faf0211a42c3d5371ea97fd39c881c92076"
+  },
+  "acceptance": {
+    "path": "reports/financial_acceptance_v1/b9d6a668765a7d8a0033df3c411218455a295aba1a7256272b2ac1280ca62aea/392eb920e465b14e8eda313b8cf25bd6d4031108cdd95d167aea459ae1251751.json",
+    "sha256": "50bb991cbc08b8c5c5a9b64ebcf96fca788b7b0e4ff4a7364f6994faa94c6238"
+  },
+  "coverage": {
+    "path": "reports/financial_coverage_v2/6bd9775332197a6df943be8a073b148dfa31e80d2ee962290e4ea7090c7d6668/manifest.json",
+    "sha256": "b25748273c765558bbe5db1dbe90f109649d8cffa9bc96dcb9d6d79b8deea9ce"
+  },
+  "comparative_spot_check": {
+    "path": "reports/research_reference_v1/run-371165fc0d9647889d018c4689a4dfd2/comparative_spot_check_3b95ba90665b.json",
+    "sha256": "53d7b5434fa4fd165d20f4126e9178d435fd72375776c99e243fd842262b4293"
+  }
+}

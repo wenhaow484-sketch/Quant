@@ -121,12 +121,12 @@ class FinancialState:
         used[(field, str(q))] = source
         return value
 
-    def missing_version(self, period, day, fields):
+    def missing_version(self, period, day, fields, reason='missing_supplier_disclosure_version'):
         q = pd.Period(period, freq='Q')
         self.disclosures[q] = pd.Timestamp(day)
         current = self.periods.setdefault(q, {})
         for field in fields:
-            current[field] = 'missing_supplier_disclosure_version'
+            current[field] = reason
 
     def ttm(self, field, q, used):
         # 流量只按累计公式；当前为全年时不再依赖上一年。
@@ -188,6 +188,8 @@ class FinancialState:
             report_end=q.end_time.normalize(),
             report_disclosed_on=self.disclosures[q],
         )
+        for field in ('net_profit','operating_cashflow','total_assets'):
+            result[field+'_current_verified'] = isinstance(self.periods[q].get(field),tuple)
         for factor in FACTORS:
             used = {}
             try:
@@ -231,12 +233,29 @@ def check_comparable(used):
 
 
 def proof_lookup(checks):
+    def priority(proof):
+        return (
+            proof['accounting_standard'] != 'PRC_CAS',
+            proof['format'] == 'unverified',
+            bool(proof.get('prior_basis_document')),
+            proof['document_sha256'],
+            proof['pdf_page'],
+        )
+
     proofs = {}
+    admitted = checks.loc[checks.admission_class.eq('B'), ['version_id', 'field']]
+    positive_keys = set(admitted.itertuples(index=False, name=None))
     for fact in checks.to_dict('records'):
         if pd.isna(fact['version_id']):
             continue
         key = (fact['version_id'], fact['field'])
         if fact['admission_class'] != 'B':
+            # 另一本原件少了恒等式对照项，不推翻相同版本已有的独立完整证据；金额冲突始终阻断。
+            missing_support = fact['reason'] in (
+                'independent_balance_components_missing', 'opening_comparison_period_unconfirmed'
+            )
+            if missing_support and key in positive_keys:
+                continue
             proofs[key] = {'block_reason': fact['reason']}
             continue
         if 'block_reason' in proofs.get(key, {}):
@@ -257,7 +276,12 @@ def proof_lookup(checks):
                 'period_basis',
             )
         }
-        proofs[key] = proof
+        for k in ('prior_basis_document', 'prior_basis_disclosure', 'basis_confirmation', 'currency_confirmation'):
+            if k in fact and pd.notna(fact[k]):
+                proof[k] = fact[k]
+        current = proofs.get(key)
+        if current is None or priority(proof) < priority(current):
+            proofs[key] = proof
     return proofs
 
 
@@ -266,7 +290,7 @@ def disclosed_states(history, checks, *, fields=REQUIRED, proofs=None):
     if proofs is None:
         proofs = proof_lookup(checks)
     groups = dict(iter(history.groupby('announced_on', sort=False)))
-    missing = checks.loc[checks.reason.eq('no_supplier_disclosure_version')].copy()
+    missing = checks.loc[checks.reason.isin(['no_supplier_disclosure_version','unresolved_correction_notice'])].copy()
     missing['day'] = pd.to_datetime(missing.disclosure_date)
     gaps = dict(iter(missing.groupby('day', sort=False)))
     state = FinancialState(fields=fields)
@@ -276,8 +300,9 @@ def disclosed_states(history, checks, *, fields=REQUIRED, proofs=None):
             for period, group in batch.groupby('report_period', sort=False):
                 state.apply(period, list(group.itertuples(index=False)), proofs)
         if day in gaps:
-            for period, group in gaps[day].groupby('report_period'):
-                state.missing_version(period, day, group.field)
+            for (period, reason), group in gaps[day].groupby(['report_period','reason']):
+                state.missing_version(period,day,group.field,'missing_supplier_disclosure_version'
+                                      if reason=='no_supplier_disclosure_version' else reason)
         yield day, state
 
 

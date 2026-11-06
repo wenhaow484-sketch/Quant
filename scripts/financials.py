@@ -43,6 +43,9 @@ def main():
             'inspect',
             'audit-versions',
             'compare',
+            'extend-evidence',
+            'coverage',
+            'coverage-table',
         ],
     )
     parser.add_argument('--cutoff', type=date.fromisoformat)
@@ -56,6 +59,11 @@ def main():
     parser.add_argument('--core')
     parser.add_argument('--previous-core', help='上次独立财务 Core 清单，用于只读对照')
     parser.add_argument('--mart')
+    parser.add_argument('--campaign', type=Path, default=PROJECT_ROOT / 'config/financial_expansion_v2.json')
+    parser.add_argument('--acceptance')
+    parser.add_argument('--coverage', help='覆盖报告清单')
+    parser.add_argument('--table', choices=('monthly', 'reasons'), default='monthly')
+    parser.add_argument('--release', type=Path, help='显式选择已冻结发布，如 config/financial_release_v1.json')
     parser.add_argument('--security')
     parser.add_argument('--at', help='带时区的决策时间')
     parser.add_argument('--factor-only', action='store_true', help='时点查询只返回六项因子及其来源')
@@ -65,19 +73,44 @@ def main():
     args = parser.parse_args()
     settings = load_settings(args.config)
 
+    from quant_core.replay_inputs import FrozenReader
+
     def source(name):
         value = getattr(args, name)
-        release = PROJECT_ROOT / 'config/financial_release_v1.json'
-        if not value and name in ('core', 'mart') and release.is_file():
-            from quant_core.replay_inputs import FrozenReader
-
-            return FrozenReader(settings).file(json.loads(release.read_text(encoding='utf-8'))[name])
+        release = args.release or PROJECT_ROOT / 'config/financial_release_v2.json'
+        if args.release is None and not release.exists():
+            release = PROJECT_ROOT / 'config/financial_release_v1.json'
+        if not value and name in ('core', 'mart', 'acceptance', 'coverage') and release.is_file():
+            ref = json.loads(release.read_text(encoding='utf-8')).get(name)
+            if ref is None:
+                parser.error(f'所选发布没有 {name} 清单，请选择相应发布或指定 --{name}')
+            return FrozenReader(settings).file(ref)
         if not value:
             parser.error(f'缺少 --{name} 的明确来源')
         path = Path(value)
         if path.is_absolute():
             path = path.resolve().relative_to(settings.warehouse)
         return within_root(settings.warehouse, path)
+
+    if args.command == 'extend-evidence':
+        from quant_core.financial_evidence_core import extend_core
+
+        baseline = json.loads(args.campaign.read_text(encoding='utf8'))['baseline_release']
+        base_release = json.loads(within_root(PROJECT_ROOT, baseline).read_text(encoding='utf8'))
+        base = FrozenReader(settings).file(base_release['core'])
+        print(extend_core(settings, base, source('evidence')) if args.write else '复用冻结分区，以新公告证据发布独立Core')
+        return
+    if args.command == 'coverage':
+        from quant_core.financial_coverage import coverage
+
+        print(coverage(settings, args.campaign, source('mart'), source('acceptance'))
+              if args.write else '全研究期原候选日覆盖，不读取标签')
+        return
+    if args.command == 'coverage-table':
+        from quant_core.financial_coverage import public_table
+
+        print(public_table(settings, source('coverage'), args.table).to_csv(index=False, float_format='%.8f'), end='')
+        return
 
     if args.command == 'build':
         receipt, evidence = source('collection'), source('evidence')

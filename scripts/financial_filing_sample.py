@@ -97,12 +97,34 @@ def discover(session):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--campaign', type=Path, help='独立财务公告扩展配置')
+    parser.add_argument('--inventory', type=Path, help='已完成的不可变公告目录清单')
+    parser.add_argument('--warm-cache', action='store_true', help='仅离线解析已采集的证券，不发布证据')
     parser.add_argument('--write', action='store_true')
     parser.add_argument('--extract', action='store_true', help='离线用已安装的 PyMuPDF 从合并报表提取对账列')
     parser.add_argument(
         '--supplement', action='store_true', help='含独立单季、TTM和平均资产对账所需的早期财报'
     )
     args = parser.parse_args()
+    if args.campaign:
+        from quant_core.financial_filing_campaign import campaign, collect_public
+        settings = load_settings()
+        if args.warm_cache:
+            from quant_core.financial_expansion_evidence import warm_campaign
+            if not args.write:
+                parser.error('保存逐文件解析缓存须显式 --write')
+            print(warm_campaign(settings,args.campaign))
+        elif args.extract:
+            from quant_core.financial_expansion_evidence import extract_campaign
+            if not args.write:
+                parser.error('解析并保存逐字段证据须显式 --write')
+            print(extract_campaign(settings,args.campaign,args.inventory))
+        elif args.write:
+            print(collect_public(settings,args.campaign))
+        else:
+            plan, directory, _ = campaign(settings,args.campaign)
+            print(directory, [len(w) for w in plan['issuer_waves']])
+        return
     if not args.write:
         print(WEEK, '最多36个发行人，加上具名普通/银行/保险样本')
         return
