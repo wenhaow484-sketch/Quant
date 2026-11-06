@@ -68,7 +68,7 @@ def workspace_page(research, workspace, start, end):
             restore_context(payload)
             st.session_state["restored_view"] = {"id": current["id"], "name": current["name"]}
             st.rerun()
-    editing_allowed = kind != "draft" or (research.review is not None
+    editing_allowed = kind != "draft" or (research is not None and research.review is not None
                          and (not payload or payload.get("versions") == research.provenance))
     if not editing_allowed:
         st.info("此草稿需切换到记录中的发布版本后才能编辑。")
@@ -79,9 +79,10 @@ def workspace_page(research, workspace, start, end):
         with st.form(f"record_form_{kind}_{chosen}"):
             name = st.text_input("名称", current.get("name", ""), max_chars=100)
             if kind == "note":
-                target = payload.get("target") or context().get("note_target") or {
-                    "kind": "model", "id": research.model_ref.sha256, "versions": research.provenance}
-                kind_name = {"stock": "股票", "trade": "模拟交易", "model": "模型实验", "quality": "质量异常"}.get(target["kind"], target["kind"])
+                default_target = {"kind": "model", "id": research.model_ref.sha256, "versions": research.provenance} if research else {
+                    "kind": "general", "id": "personal", "versions": {}}
+                target = payload.get("target") or context().get("note_target") or default_target
+                kind_name = {"stock": "股票", "trade": "模拟交易", "model": "模型实验", "quality": "质量异常", "general": "个人研究"}.get(target["kind"], target["kind"])
                 st.caption(f"备注对象 · {kind_name}" + (f" {target['id']}" if target["kind"] == "stock" else "（保留原始来源与版本）"))
                 with detail("备注对象与版本", technical=True):
                     st.json(target, expanded=False)

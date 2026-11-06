@@ -1,0 +1,16 @@
+{
+  "price_volume_v1": {
+    "title": "量价研究 · XGBoost M0—M3",
+    "comparison": {
+      "path": "models/price_volume_experiments_v1/ebc244a83f581230ed748f1f736ab98f3eb42508300275b1a4cefae96b016250/comparisons/comparison-l8vsp5v3/comparison.json",
+      "sha256": "d4bb50d45a94f3a06f9333649a9664b760b6ea796634a4c94ab6d1eaa2cec655"
+    }
+  },
+  "quarterly_v1": {
+    "title": "季度研究 · XGBoost 静态与季度更新",
+    "comparison": {
+      "path": "models/quarterly_experiments_v1/7508e90ef46fb0d11802e09f649191ba35fe7ac29057e2f2e68e55a39c8dfb07/comparisons/comparison-v1t6_f97/comparison.json",
+      "sha256": "ead68b63bda79ae297f3abecdd46bfa96124af6421d68fce433ba20240fc2ec8"
+    }
+  }
+}

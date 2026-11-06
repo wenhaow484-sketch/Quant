@@ -13,6 +13,7 @@ from ui.presentation import (CORE_COLUMNS, HELP, LABELS, MONEY, QUANTILES, STRAT
 
 
 PAGES = ("研究总览", "数据质量中心", "模型研究中心", "策略回测实验室", "个股诊断中心", "研究记录与实验管理")
+WORKFLOW_PAGES = ("研究任务", "因子登记与诊断", "新版实验与组合")
 
 
 def context():
@@ -248,11 +249,11 @@ def save_context():
 
 def restore_context(payload):
     values = payload.copy()
-    if values["page"] not in PAGES:
+    if values["page"] not in PAGES + WORKFLOW_PAGES:
         raise ValueError("保存的研究页面不可用")
     if "dates" in values:
         values["dates"] = tuple(date.fromisoformat(day) for day in values["dates"])
-    for key in ("cycle", "inspect_day"):
+    for key in ("cycle", "inspect_day", "workflow_start", "workflow_end"):
         if values.get(key):
             values[key] = date.fromisoformat(values[key])
     for key in ("cost", "fill", "last_nav_point"):

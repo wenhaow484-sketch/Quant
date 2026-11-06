@@ -13,7 +13,7 @@ for folder in (ROOT, ROOT / "src"):
 
 from quant_core.config import load_settings
 from ui.backtest_page import lab
-from ui.components import PAGES, apply_style, context, field, range_input, save_context, source_caption
+from ui.components import PAGES, WORKFLOW_PAGES, apply_style, context, field, range_input, save_context, source_caption
 from ui.presentation import MODES, STRATEGIES
 from ui.data import Catalog, Reader, Ref, Research, SourceError
 from ui.model_page import model_page
@@ -45,15 +45,23 @@ def run():
     apply_style()
     st.title("Quant 研究工作台")
     st.sidebar.caption("Quant Research Workbench · V0.1.1")
-    page = field("page", st.sidebar.radio, "研究页面", PAGES[0], options=list(PAGES))
+    page = field("page", st.sidebar.radio, "研究页面", PAGES[0], options=list(WORKFLOW_PAGES + PAGES))
     field("mode", st.sidebar.radio, "阅读模式", "simple", options=list(MODES), format_func=MODES.get,
           help="两种模式共用数据与计算结果。专业模式展开统计详情并展示表格全部字段。")
     dates_container = st.sidebar.container()
     settings = load_settings()
     workspace = Workspace(ROOT, settings.data_root)
+    if page in WORKFLOW_PAGES:
+        from ui.workflow_page import workflow_page
+        workflow_page(settings, ROOT, page, workspace)
+        return
     catalog = Catalog(Reader(settings.warehouse))
     if not catalog.models:
+        if page == PAGES[5]:
+            workspace_page(None, workspace, None, None)
+            return
         st.warning("未找到已发布的 XGBoost 实验。请检查 Quant 本地数据根及已有发布清单。")
+        st.info("研究任务、因子登记、新版实验及个人研究记录仍可从侧栏进入。")
         return
     histories = list(dict.fromkeys(Ref.parse(item["acceptance"]) for item in catalog.models.values()))
     with st.sidebar.expander("高级设置 · 数据与实验版本"):
@@ -113,6 +121,8 @@ def main():
         run()
     except (SourceError, ValueError) as error:
         st.error(str(error))
+    except FileNotFoundError as error:
+        st.error('所选冻结来源缺少必要文件：'+(Path(error.filename).name if error.filename else '请核对发布清单'))
     except (OSError, sqlite3.Error, KeyError, TypeError):
         st.error("工作区不可读，或发布清单缺少所需字段。请核对本地配置、来源及版本。")
 

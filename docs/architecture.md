@@ -214,7 +214,13 @@ schema 2在同一配置/CLI上增加`experiment_schedule`与`scheduled_runner`�
 
 `experiment_samples`保留基础候选分母并按显式名称形成float32矩阵；`experiment_runner`共用一套训练、全池预测和组合管线。M0先核对旧模型、完整分数、原评价及C账本，扩展模型核对同一候选键和监督键。新入选证券按实际身份从冻结执行行情补读。`experiment_evaluation`计算原分数IC/平均秩RankIC；`experiment_compare`报告全部模型和相位，复用旧日级区块抽样和来源完全匹配的反向动量C结果。
 
-运行目录可包含中断文件，但只有全部验收后最后写出的`experiment.json`/`comparison.json`才是发布标记。结果读取验证配置、输入和输出哈希，不要求当前源码等于历史运行源码；新计算记录实际代码内容和Git基点。无调度框架、后台任务、网页训练入口或数据库迁移。新清单与旧`xgb_open20_baseline_v1`分型，现有前端继续显示旧结果。[设计](price_volume_experiment_design.md) · [结果与复现](price_volume_experiments.md)
+运行目录可包含中断文件，但只有全部验收后最后写出的`experiment.json`/`comparison.json`才是发布标记。结果读取验证配置、输入和输出哈希，不要求当前源码等于历史运行源码；新计算记录实际代码内容和Git基点。无调度框架、后台任务或网页训练入口。新清单与旧`xgb_open20_baseline_v1`分型：原六页保留旧语义，研究工作流用下述独立适配器读取新结果。[设计](price_volume_experiment_design.md) · [结果与复现](price_volume_experiments.md)
+
+## 研究任务、因子和证据
+
+`ui/workflow_page.py` 和 `scripts/research.py` 共用 `research_workflow` 的提案校验、追加版本和诊断状态。它与旧个人工作区共用一个本地 SQLite 文件，使用独立表，不迁移或改写旧 `records`。资料引用仅是文字；不自动访问外部链接，不执行提案内容。任务页在旧模型目录发现之前分流。
+
+`factor_registry` 登记已审核公式与实现摘要；`published_experiments` 从版本化来源索引选择 comparison，调用 `read_experiment()` 验证发布、输入和输出，分别解释 schema 1 的多运行与 schema 2 的多单元/模型版本。`factor_diagnostics` 读取该实验明确引用的月度 Mart 和特征审计，复用原候选、市场日时钟与成熟门；仅在显式执行时写入独立 UUID 报告。使用既有 OS 文件锁及本地事务，崩溃、并发和重复点击不能发布伪成功结果。详细边界见[工作流设计与验收](research_workflow.md)。
 
 ## 研究参考与能力目录
 

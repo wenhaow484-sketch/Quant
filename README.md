@@ -4,7 +4,7 @@
 
 长期目标是将自然语言研究问题转为经过审核的假设、数据需求和可复现实验，保留成功与失败结果，再逐步建立前瞻记录、影子运行及独立交易风控。研究与实盘权限分开。路线、阶段依赖及验收见 [ROADMAP](docs/ROADMAP.md)，真实完成状态、限制及下一步见 [PROJECT_STATE](docs/PROJECT_STATE.md)。
 
-四组配置驱动量价实验已发布，第一批指数/股本研究参照与数据能力目录见[本轮数据说明](docs/research_reference_data.md)，对照结果见[只读参照报告](docs/research_reference_results.md)。当前前端仍展示旧结果；新结果通过命令行和独立报告读取。
+四组配置驱动量价实验已发布，第一批指数/股本研究参照与数据能力目录见[数据说明](docs/research_reference_data.md)，对照结果见[只读参照报告](docs/research_reference_results.md)。[研究工作流 V0.1](docs/research_workflow.md) 将结构化提案、五个因子、显式单因子诊断与已发布的量价、季度实验贯通；原六个研究页面仍保留自己的冻结来源。
 
 ## 开发与接续
 
@@ -248,7 +248,7 @@ python scripts/experiment.py compare --plan $experimentPlan --experiment $experi
 python scripts/prediction_archive.py inspect
 ```
 
-季度版本发布在独立`models/quarterly_experiments_v1/`，预测记录在`reports/prediction_archive_v1/`。历史模拟与迟生成记录不能标成真实前瞻；目前真实前瞻未启动，需下一轮验收增量快照。前端继续展示旧模型和旧回测清单，不会自动切换为新结果。
+季度版本发布在独立`models/quarterly_experiments_v1/`，预测记录在`reports/prediction_archive_v1/`。历史模拟与迟生成记录不能标成真实前瞻；真实前瞻尚未启动，决策前增量快照是近期独立任务。工作台「新版实验与组合」按类型读取两类新清单；旧模型和旧回测页面不切换解释口径。
 
 ## 本地研究工作台
 
@@ -268,6 +268,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\workbench.ps1 -Act
 - 移动项目后，先移走指向旧位置的同名桌面快捷方式，再从新位置执行 `InstallShortcuts`。
 
 V0.1.1 默认使用「简洁研究模式」，先看页面摘要和核心图表。侧栏切换「专业分析模式」可展开统计详情、查看完整表格字段；两种模式的数据、计算与导出相同。版本筛选位于「高级设置」，完整哈希和字段解释位于页尾「技术来源与金融口径」。
+
+日常研究从侧栏 **研究任务** 开始：新建或导入 JSON 提案，选择所需因子、填写资料和假设；进入 **因子登记与诊断**，选择冻结来源、分段和信号日期，点击「启动单因子诊断」。已完成报告可直接重看、切换因子和导出 CSV。点击「继续查看同源模型增量与组合」，比较模型排序、Top4报价收益和全部21相位的成本后账户。新增记录、待审核公式和诊断统计只保存在本机 `.quant-workbench/`；浏览、筛选和保存不会启动研究计算。缺少旧XGBoost清单时，独立研究任务仍可使用。
+
+等价 CLI 为 `python scripts/research.py sources`、`import --proposal <提案.json>`、`export --research-id <研究ID>`、`diagnose --research-id <研究ID> --source quarterly_v1 --factor realized_vol_20 --start 2025-01-01 --end 2025-01-31` 和 `report --job-id <诊断ID>`（子命令均接在 `python scripts/research.py` 后）。提案格式、数据边界、真实验收与失败恢复见[研究工作流说明](docs/research_workflow.md)。
 
 切换到「策略回测实验室」，选 XGBoost、相位 0，在「研究参数与成交假设」中选择基础成本与成交约束，可直接查看 2025-03-11 调仓。曲线点选会联动当日账本，交易表选行后可进入个股。摘要使用完整冻结区间，顶部日期只筛选曲线与明细；TopN 价格收益诊断不代表模拟账户收益。
 

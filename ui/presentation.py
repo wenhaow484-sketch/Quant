@@ -121,6 +121,23 @@ for _column in ("status", "official_status", "first_sell_block", "label_open_pos
 
 PERCENT = set("xgb total_return cumulative_return drawdown max_drawdown mean_quote daily_mean_quote worst_quote mean_below_q05 quote median_vol realized_vol mom_5 mom_10 mom_20 label_open_post_5 label_open_post_10 label_open_post_20 plain post_open post_close st suspended features label worst_five_share_of_losses".split())
 PERCENT.update(f"q{n}_return" for n in range(1, 6))
+PERCENT.update(('quote_return','top4_quote','phase0_return','max_tie_share','positive_rate'))
+LABELS.update(dict(factor_id='因子',realized_vol_20='20日实现波动率',amount_ratio_5_20='5/20日相对成交额',
+    mean_rank_ic='单因子平均RankIC',rank_ic_mean='单因子平均RankIC',rank_ic_sd='日RankIC标准差',
+    valid_days='有效评价日数',days='日期数',pairs='有效配对证券日',flagged_days='存在诊断提示的日数',
+    factor_valid='因子非缺失数',factor_missing='因子缺失数',labels_observed='标签可观察数',
+    distinct_values='不同因子值数',max_tie_share='最大同值占比',strata_present='非空层数',quantile='分层（1为最高）',
+    quote_return='可观察价格收益',positive_rate='RankIC为正的日期比例',year='年份',
+    mart_stage_rows='所选阶段Mart证券日',base_candidates='基础可预测候选数',entry_excluded='入场条件不满足数',
+    base_features_missing='基础动量缺失数',in_base_pool='属于基础候选池',kind='诊断类别',rows='记录数',
+    left='因子一',right='因子二',spearman='因子秩相关系数',model='实验单元 / 参照',comparison='配对比较',
+    metric='评价指标',mean_delta='平均增量（原单位）',block21_low='21日区块下界',block21_high='21日区块上界',
+    block42_low='42日区块下界',block42_high='42日区块上界',top4_quote='Top4可观察价格收益',
+    phase0_return='相位0账户收益',positive_phases='收益为正的相位数'))
+_FACTOR_NAMES = {key:LABELS[key] for key in ('mom_5','mom_10','mom_20','realized_vol_20','amount_ratio_5_20')}
+VALUES.update(factor_id=_FACTOR_NAMES,left=_FACTOR_NAMES,right=_FACTOR_NAMES,
+              metric={'ic':'IC','rank_ic':'RankIC','top4_return':'Top4可观察价格收益'},
+              kind={'factor':'因子缺失','label':'标签缺失'})
 MONEY = {name for name, label in LABELS.items() if "（人民币元）" in label or "价（元）" in label}
 QUANTILES = {"return_quantiles": ("价格收益", (1, 5, 50, 95)),
              "score_quantiles": ("预测分数", (5, 50, 95)),
@@ -136,6 +153,9 @@ CORE_COLUMNS = {
     "scatter_rows": ["stock_code", "trade_date", "xgb", "xgb_rank", "label_open_post_20", "amount_cny", "realized_vol", "label_open_post_status_20"],
     "phase_results": ["strategy", "phase", "total_return", "max_drawdown", "costs", "last_locked_value"],
     "topn_comparison": ["tier", "selected", "observed", "daily_mean_quote", "mean_below_q05", "median_vol", "median_amount_cny"],
+    "workflow_models": ["model","rank_ic","ic","top4_quote","phase0_return","total_return_median","max_drawdown_median","positive_phases"],
+    "workflow_phases": ["model","phase","total_return","max_drawdown","costs","locked_value"],
+    "workflow_ledger": ["stock_code","date","entry_date","sale_date","net_pnl","outcome","status","cost","value","equity","cash","side","units"],
 }
 
 
