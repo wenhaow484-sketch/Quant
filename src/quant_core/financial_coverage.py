@@ -163,9 +163,8 @@ def coverage(settings, config_path, mart_path, acceptance_path):
     stage_path = within_root(PROJECT_ROOT, cfg['stage_plan'])
     study = json.loads(stage_path.read_text(encoding='utf8'))
     reader = FrozenReader(settings)
-    old = json.loads(within_root(PROJECT_ROOT, cfg['baseline_release']).read_text(encoding='utf8'))
-    base, old_events = read_mart(settings, reader.file(old['mart']))
     mart, event_path = read_mart(settings, mart_path)
+    v3 = 'field_policy' in mart['dependencies']
     receipt = json.loads(acceptance_path.read_text(encoding='utf8'))
     if (
         receipt['mart'] != file_reference(settings, mart_path)
@@ -174,6 +173,11 @@ def coverage(settings, config_path, mart_path, acceptance_path):
     ):
         raise ValueError('验收引用、因子或过期规则不匹配')
     core, parts, cells, _ = read_core(settings, reader.file(mart['dependencies']['core']))
+    old = (dict(mart=core['dependencies']['previous_mart']) if v3 else
+           json.loads(within_root(PROJECT_ROOT, cfg['baseline_release']).read_text(encoding='utf8')))
+    base, old_events = read_mart(settings, reader.file(old['mart']))
+    if v3 and base['dependencies']['core'] != core['dependencies']['previous_core']:
+        raise ValueError('财务比较基线不属于同一原件发布')
     campaign = reader.json(core['dependencies']['campaign'])
     if reader.json(campaign['plan'])['config'] != cfg:
         raise ValueError('预设范围与财报证据不符')
@@ -193,7 +197,9 @@ def coverage(settings, config_path, mart_path, acceptance_path):
         implementation=sha256(__file__),
         scope=scope.inputs['acceptance'],
     )
-    root = settings.reports / 'financial_coverage_v2' / fingerprint(deps)
+    if v3:
+        deps['baseline_coverage'] = core['dependencies']['previous_coverage']
+    root = settings.reports / ('financial_coverage_v3' if v3 else 'financial_coverage_v2') / fingerprint(deps)
     root.mkdir(parents=True, exist_ok=True)
     manifest = root / 'manifest.json'
     with exclusive_file_lock(root / 'build.lock'):
@@ -202,12 +208,33 @@ def coverage(settings, config_path, mart_path, acceptance_path):
                 reader.file(ref)
             return manifest
         summaries, all_daily, reasons = [], [], []
+        changes, periods = [], []
         sequences, stage_issuers = defaultdict(set), defaultdict(set)
         with duckdb.connect(config={'threads': 2}) as con:
             con.execute("SET TimeZone='Asia/Shanghai'")
             con.execute(raw_period_sql(), [parts])
             events = read_events(con, event_path, True)
             previous = read_events(con, old_events, False)
+            if v3:
+                prior_report = reader.json(deps['baseline_coverage'])
+                if prior_report['dependencies']['mart'] != old['mart']:
+                    raise ValueError('旧覆盖报告的 Mart 不同')
+                old_months = con.execute('SELECT * FROM read_parquet(?)',
+                    [str(reader.file(prior_report['outputs']['monthly']))]).df()
+                signatures = {}
+                src = con.execute('SELECT security_id,usable_from,' + ','.join(f+'_sources' for f in PAIR)
+                                  + ' FROM read_parquet(?)',[str(event_path)]).df()
+                for sid, stamp, profit, cash in src.itertuples(index=False,name=None):
+                    for metric, values in [('profit', [profit]), ('cash', [cash]), ('joint', [profit,cash])]:
+                        used = [p for value in values for p in json.loads(value)]
+                        flags = set()
+                        if any(p.get('confirmed_without_supplier') for p in used):
+                            flags.add('same_value_retained')
+                        if any(p.get('source_type')=='official_filing' for p in used):
+                            flags.add('official_field')
+                        if any(p.get('action')=='revision' for p in used):
+                            flags.add('revision')
+                        signatures[sid,stamp,metric] = '+'.join(sorted(flags)) or 'other_verified_components'
             origins = {}
             source_sql = (
                 'SELECT security_id,usable_from,'
@@ -256,6 +283,29 @@ def coverage(settings, config_path, mart_path, acceptance_path):
                     & frame.feature_available_at.lt(frame.earliest_decision_at)
                 )
                 month_docs = disclosures.loc[disclosures.disclosure_date.str.startswith(month)]
+                if v3:
+                    for vintage, panel in [('v2',before),('v3',frame)]:
+                        valid = panel[list(PAIR)].notna()
+                        mask = valid.any(axis=1)
+                        selected = panel.loc[mask,['security_id','report_period']].assign(
+                            profit=valid.iloc[:,0].loc[mask],cash=valid.iloc[:,1].loc[mask],
+                            joint=valid.all(axis=1).loc[mask],stage=frame.stage.loc[mask])
+                        periods.append(selected.groupby(['security_id','report_period','stage'],as_index=False)
+                                       [['profit','cash','joint']].sum().assign(month=month,vintage=vintage))
+                    for metric, fs in [('profit',PAIR[:1]),('cash',PAIR[1:]),('joint',PAIR)]:
+                        was = before[list(fs)].notna().all(axis=1)
+                        now = frame[list(fs)].notna().all(axis=1)
+                        delta = frame.loc[was.ne(now),['security_id','usable_from','stage']].copy()
+                        delta['change'] = now.loc[delta.index].map({True:'gained',False:'lost'})
+                        for name, panel in [('old_status',before),('new_status',frame)]:
+                            delta[name] = panel.loc[delta.index,fs[0]+'_status']
+                            if len(fs)>1:
+                                delta[name] = delta[name] + '|' + panel.loc[delta.index,fs[1]+'_status']
+                        delta['source_evidence'] = [signatures.get((sid,t,metric),'no_verified_components')
+                                                   for sid,t in zip(delta.security_id,delta.usable_from)]
+                        cols = ['stage','change','old_status','new_status','source_evidence']
+                        changes.append(delta.groupby(cols).size().rename('rows').reset_index()
+                                       .assign(month=month,metric=metric))
                 for pool, use in [
                     ('frozen', frame),
                     ('entry', frame.loc[frame.entry_candidate]),
@@ -351,6 +401,26 @@ def coverage(settings, config_path, mart_path, acceptance_path):
         )
         scope.reader.confirm_unchanged()
         tables = dict(monthly=monthly, daily=daily, reasons=reason_table, consecutive=runs)
+        if v3:
+            transitions = pd.concat(changes,ignore_index=True)
+            old_keys = old_months.set_index(keys).sort_index()
+            new_keys = monthly.set_index(keys).sort_index()
+            if (not old_keys.index.equals(new_keys.index) or not
+                    old_keys.original_rows.equals(new_keys.original_rows) or not
+                    old_keys.joint_valid.equals(new_keys.baseline_joint)):
+                raise ValueError('新旧分母或逐月基线共同覆盖不一致')
+            comparative = new_keys.loc[(slice(None),'frozen','all'),:].reset_index()
+            for metric in ('profit','cash','joint'):
+                valid = metric+'_valid'
+                comparative['v2_'+valid] = old_keys.loc[(slice(None),'frozen','all'),valid].to_numpy()
+                counts = transitions.loc[transitions.metric.eq(metric)].groupby(['month','change']).rows.sum()
+                for change in ('gained','lost'):
+                    comparative[metric+'_'+change] = [int(counts.get((m,change),0)) for m in comparative.month]
+                if not (comparative[valid] - comparative['v2_'+valid]).equals(
+                        comparative[metric+'_gained'] - comparative[metric+'_lost']):
+                    raise ValueError('同一证券日的新增和退出无法对账')
+            tables.update(comparison=comparative,transitions=transitions,
+                          issuer_periods=pd.concat(periods,ignore_index=True))
         out = root / ('run-' + uuid.uuid4().hex)
         outputs = {}
         for k, table in tables.items():
@@ -360,7 +430,7 @@ def coverage(settings, config_path, mart_path, acceptance_path):
         json_new(
             manifest,
             dict(
-                kind='frozen_financial_coverage_v2',
+                kind='frozen_financial_coverage_v3' if v3 else 'frozen_financial_coverage_v2',
                 dependencies=deps,
                 outputs=outputs,
                 months=len(common),
@@ -380,12 +450,19 @@ def coverage(settings, config_path, mart_path, acceptance_path):
 def public_table(settings, manifest, kind):
     """只导出月度聚合；原件、公司逐日值、因子收益和个人路径均不进入公开表。"""
     receipt = json.loads(manifest.read_text(encoding='utf8'))
-    if receipt['kind'] != 'frozen_financial_coverage_v2' or manifest.parent.name != fingerprint(
+    if receipt['kind'] not in ('frozen_financial_coverage_v2','frozen_financial_coverage_v3') or manifest.parent.name != fingerprint(
         receipt['dependencies']
     ):
         raise ValueError('覆盖清单指纹不符')
     reader = FrozenReader(settings)
     with duckdb.connect() as con:
+        if kind == 'comparison':
+            columns = ['month','original_rows'] + [prefix + suffix for prefix in ('profit','cash','joint')
+                       for suffix in ('_valid','_gained','_lost')] + ['v2_'+x+'_valid' for x in ('profit','cash','joint')]
+            columns += ['joint_issuers','joint_report_periods','daily_mean_joint','daily_p10_joint',
+                        'profit_stale','cash_stale']
+            return con.execute('SELECT '+','.join(columns)+' FROM read_parquet(?) ORDER BY month',
+                               [str(reader.file(receipt['outputs']['comparison']))]).df()
         monthly = con.execute(
             "SELECT * FROM read_parquet(?) WHERE stage='all' ORDER BY month,pool",
             [str(reader.file(receipt['outputs']['monthly']))],

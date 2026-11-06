@@ -206,6 +206,9 @@ def prehistory_coverage(con, scope, parts, day, first):
 
 def verify_financial(settings, mart_path):
     mart, path = read_mart(settings, mart_path)
+    if 'field_policy' in mart['dependencies']:
+        from .financial_field_acceptance import verify_field_history
+        return verify_field_history(settings, mart_path, mart, path)
     core, parts, cells, _ = read_core(
         settings, within_root(settings.warehouse, mart['dependencies']['core']['path'])
     )

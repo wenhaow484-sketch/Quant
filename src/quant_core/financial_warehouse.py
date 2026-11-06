@@ -339,11 +339,16 @@ def read_core(settings, path):
     reader.file(manifest['dependencies']['collection'])
     reader.file(manifest['dependencies']['evidence']['observations'])
     reader.file(manifest['dependencies']['evidence']['documents'])
-    if manifest.get('edition')=='continuous-field-evidence-v2':
+    if manifest.get('edition') in ('continuous-field-evidence-v2','official-field-history-v3'):
         if fingerprint(manifest['selection_verification'])!=manifest['dependencies']['selection_audit_sha256']:
             raise ValueError('公告目录抽取核验指纹不符')
         for key in ('base_core','campaign','parse_audit'):
             reader.file(manifest['dependencies'][key])
+    if manifest.get('edition')=='official-field-history-v3':
+        for key in ('previous_core','previous_mart','previous_coverage','previous_acceptance','subjects',
+                    'cutoff_audit','audit_cells'):
+            reader.file(manifest['dependencies'][key])
+        reader.file(manifest['field_journal'])
     reader.file(manifest['period_coverage'])
     parts = [str(reader.file(p['file'])) for p in manifest['partitions']]
     return (

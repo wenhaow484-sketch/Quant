@@ -21,6 +21,7 @@ from quant_core.financial_collection import (
 )
 from quant_core.experiment_inputs import json_values
 from quant_core.financial_factors import FACTORS
+from quant_core.financial_fields import NATIVE
 from quant_core.financial_mart import build_mart, query, read_mart
 from quant_core.financial_warehouse import build_core, read_core
 from quant_core.lake import json_new
@@ -46,6 +47,9 @@ def main():
             'extend-evidence',
             'coverage',
             'coverage-table',
+            'filing-subjects',
+            'match-fields',
+            'field-versions',
         ],
     )
     parser.add_argument('--cutoff', type=date.fromisoformat)
@@ -62,11 +66,13 @@ def main():
     parser.add_argument('--campaign', type=Path, default=PROJECT_ROOT / 'config/financial_expansion_v2.json')
     parser.add_argument('--acceptance')
     parser.add_argument('--coverage', help='覆盖报告清单')
-    parser.add_argument('--table', choices=('monthly', 'reasons'), default='monthly')
+    parser.add_argument('--table', choices=('monthly', 'reasons', 'comparison'), default='monthly')
     parser.add_argument('--release', type=Path, help='显式选择已冻结发布，如 config/financial_release_v1.json')
     parser.add_argument('--security')
     parser.add_argument('--at', help='带时区的决策时间')
     parser.add_argument('--factor-only', action='store_true', help='时点查询只返回六项因子及其来源')
+    parser.add_argument('--period', help='字段版本查询的报告期')
+    parser.add_argument('--field', choices=sorted(NATIVE))
     parser.add_argument('--start', type=date.fromisoformat)
     parser.add_argument('--end', type=date.fromisoformat)
     parser.add_argument('--research-id')
@@ -77,10 +83,11 @@ def main():
 
     def source(name):
         value = getattr(args, name)
-        release = args.release or PROJECT_ROOT / 'config/financial_release_v2.json'
-        if args.release is None and not release.exists():
-            release = PROJECT_ROOT / 'config/financial_release_v1.json'
-        if not value and name in ('core', 'mart', 'acceptance', 'coverage') and release.is_file():
+        release = args.release
+        if release is None:
+            candidates = (PROJECT_ROOT / f'config/financial_release_v{n}.json' for n in (3, 2, 1))
+            release = next((path for path in candidates if path.is_file()), None)
+        if not value and name in ('core', 'mart', 'acceptance', 'coverage') and release and release.is_file():
             ref = json.loads(release.read_text(encoding='utf-8')).get(name)
             if ref is None:
                 parser.error(f'所选发布没有 {name} 清单，请选择相应发布或指定 --{name}')
@@ -92,6 +99,19 @@ def main():
             path = path.resolve().relative_to(settings.warehouse)
         return within_root(settings.warehouse, path)
 
+    if args.command in ('filing-subjects', 'match-fields'):
+        from quant_core.financial_filing_subjects import subjects
+        from quant_core.financial_field_facts import build_field_core
+        action = subjects if args.command == 'filing-subjects' else build_field_core
+        print(action(settings) if args.write else '复用冻结的 64 家原件。--write 独立发布，不调用供应商。')
+        return
+    if args.command == 'field-versions':
+        from quant_core.financial_field_query import field_versions
+        if not all((args.security,args.period,args.field,args.at)):
+            parser.error('field-versions 需要 --security --period --field --at')
+        print(json.dumps(field_versions(settings,source('core'),args.security,args.period,args.field,args.at),
+                         ensure_ascii=False,allow_nan=False))
+        return
     if args.command == 'extend-evidence':
         from quant_core.financial_evidence_core import extend_core
 
@@ -109,7 +129,17 @@ def main():
     if args.command == 'coverage-table':
         from quant_core.financial_coverage import public_table
 
-        print(public_table(settings, source('coverage'), args.table).to_csv(index=False, float_format='%.8f'), end='')
+        manifest = source('coverage')
+        if args.table == 'comparison' and json.loads(manifest.read_text(encoding='utf8'))['kind'] != 'frozen_financial_coverage_v3':
+            parser.error('新旧字段覆盖对照表需要 v3 发布')
+        table = public_table(settings, manifest, args.table)
+        if args.table == 'comparison':
+            monthly = public_table(settings, manifest, 'monthly').set_index('month')
+            columns = ['daily_mean_profit', 'daily_mean_cash', 'daily_p10_profit', 'daily_p10_cash',
+                       'common_original_rows', 'common_joint_valid', 'common_daily_mean_joint',
+                       'common_daily_p10_joint']
+            table = table.join(monthly[columns], on='month', validate='one_to_one')
+        print(table.to_csv(index=False, float_format='%.8f', lineterminator='\n'), end='')
         return
 
     if args.command == 'build':

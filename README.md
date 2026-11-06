@@ -13,11 +13,13 @@ python scripts/financials.py query --security 600519.SH --at 2025-04-07T15:01:00
 
 要核实过去某日能查到哪一版财报，可按股票、报告期和披露事件查看原公告、`date` 截止与两种 `is_latest` 响应的逐案对照。[财报截止日审计及离线复查方法](docs/financial_cutoff_audit.md)
 
-核心财务因子的新版覆盖可逐月查看。以下命令只读本机已发布数据，旧版查询可指定 `--release config/financial_release_v1.json`。[连续覆盖与恢复说明](docs/financial_continuity.md) · [70 个月覆盖表](docs/financial_continuity_monthly.csv) · [发布引用](config/financial_release_v2.json)
+财务查询默认读取 v3。可以按决策时点查看单个字段历次披露的原件、确认、更正与阻断，也可以对照同一冻结证券日上 v2 与 v3 的覆盖。旧版用 `--release config/financial_release_v2.json` 或 `--release config/financial_release_v1.json` 读取。[字段版本与验收](docs/financial_field_versions.md) · [70 个月新旧对照](docs/financial_field_coverage_monthly.csv) · [v3 发布引用](config/financial_release_v3.json) · [v2 历史记录](docs/financial_continuity.md)
 
 ```powershell
 python scripts/financials.py coverage-table --table monthly
 python scripts/financials.py coverage-table --table reasons
+python scripts/financials.py coverage-table --table comparison
+python scripts/financials.py field-versions --security 600810.SH --period 2025q1 --field net_profit --at 2026-04-23T15:01:00+08:00
 python scripts/financial_filing_sample.py --campaign config/financial_expansion_v2.json
 ```
 

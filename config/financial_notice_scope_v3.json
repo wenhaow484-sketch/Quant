@@ -1,0 +1,16 @@
+{
+  "excluded_period": {
+    "symbol": "002255.SZ", "quarter": "2019q2", "field": "net_profit", "day": "2022-05-31",
+    "supporting_filing": "17411ea957bcc612a5693a22db1652397725bcc7fd7ecfcfdcc76e18f62d8f32",
+    "notices": [
+      {"sha256": "6f1f3b35f29b40ab748d514a0e160e4c11fbbb29dd2146bd5dd6b6e7533558e9", "page": 8, "scope_text": "相应调整2020年度、2021年度、2022年第一季度合并财务报表"},
+      {"sha256": "953db97777bcde683f695a9ea8e880b42c9dc5f532d44bb7335b200005f73b5c", "page": 14, "scope_text": "相应对2020年度、2021年度合并财务报表进行了追溯调整"}
+    ]
+  },
+  "confirmed_notice_cell": {
+    "symbol": "600810.SH", "quarter": "2025q1", "field": "net_profit", "day": "2026-04-23",
+    "sha256": "aae773e4b5308382f1f7d0d23b69e53337ac0625a59fb1cc9a4e77b8ce83381d",
+    "supporting_filing": "7142362017aab1abde3a6b0bf1e19da98ebfbfad8cc360cc2da8a29880c7ecbd",
+    "scope_page": 44, "value_page": 45, "scope_text": "合并利润表2025年1-3月单位：元币种:人民币项目2025年第一季度2024年第一季度"
+  }
+}

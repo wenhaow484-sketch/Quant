@@ -1,0 +1,37 @@
+{
+  "kind": "financial_field_history_release_v3",
+  "cutoff": "2026-11-06",
+  "baseline_release": "config/financial_release_v2.json",
+  "campaign": {
+    "path": "reports/financial_filing_campaigns_v2/4ab9bd7286fdbab86c7c7268ad0919f26074edf20f2fe5b44a48228cd94cdaba/inventory-2fffaa5f3c28c93979b7febc0f40af0e4ea8d5e5ea14ba1aa4b155eadaaf257c.json",
+    "sha256": "6bfb61fa46d2c73676b8e66eaca3cb34134313ae5a4036776ac0ca2e07a8b70e"
+  },
+  "cutoff_audit": {
+    "path": "reports/financial_date_audit_v1/20261107/result-1c1231ae5aa8cbcb/summary.json",
+    "sha256": "1c1231ae5aa8cbcb847ec9d605f1aa610ab1d4ee48d52f5a47dd88d52013af72"
+  },
+  "audited_filing_cells": {
+    "path": "reports/financial_date_audit_v1/20261107/delivery-checks.json",
+    "sha256": "0c75c4c051a25aaa54255a0b7b09254869940e6c2192a8fcf114b8b075f7c5fb"
+  },
+  "filing_subjects": {
+    "path": "reports/financial_filing_subjects_v3/3488288bcb6c018c3121aaef8873f3f68676cc772490ad3480e3d17aada8c28a/subjects.json",
+    "sha256": "25679769ffeaab6cffb5be0357e656394de672682beb5232021e4930e32994fd"
+  },
+  "core": {
+    "path": "core/financial_field_facts_v3/8d0208508106ef2c45292715796dcf8812572810d94b0f360c5123527c3e8d69/manifest.json",
+    "sha256": "53f033b82bb678328e4d14e5bc71ca73a847d24f92f8274bcf571b10fd1693a5"
+  },
+  "mart": {
+    "path": "mart/financial_factors_v3/1385ecabce50ab7c2e6e664b60aeee7197abdd643ec8bec7954e38d0f8e07f42/manifest.json",
+    "sha256": "3fe0eeb7c2db5c3c71a8031e36c8cbbf2101184ae876000d6c32686addd8b864"
+  },
+  "acceptance": {
+    "path": "reports/financial_field_acceptance_v3/1385ecabce50ab7c2e6e664b60aeee7197abdd643ec8bec7954e38d0f8e07f42/27ae5904f22bc5b44064d85fbe95375cda92f827b14df658f78497f1add0bb47.json",
+    "sha256": "ba6e0d25372b133ad7411e5bfdfe433dfe1417d8de75bf3b619f7200ec8ce542"
+  },
+  "coverage": {
+    "path": "reports/financial_coverage_v3/1368eead6053bca01c7eacfd8bb81394174e17c3ceb298bde3e034dffc73d059/manifest.json",
+    "sha256": "09f879446e0c46c76d4e799808ca1a0e2e335337537420e554c089050ec20496"
+  }
+}

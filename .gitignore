@@ -69,6 +69,7 @@ backups/
 # 发布文档中的月度覆盖计数与原因分布，不含个股数值或收益。
 !/docs/financial_continuity_monthly.csv
 !/docs/financial_continuity_reasons.csv
+!/docs/financial_field_coverage_monthly.csv
 *.tsv
 *.h5
 *.hdf5

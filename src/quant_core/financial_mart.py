@@ -21,6 +21,7 @@ from .financial_factors import (
 )
 from .financial_fields import NATIVE
 from .financial_warehouse import RULE, read_core
+from .financial_field_facts import EDITION, field_event_stream, field_states
 from .lake import json_new, parquet_new, sha256, utc_now
 from .locking import exclusive_file_lock
 from .market_month import file_reference
@@ -38,7 +39,10 @@ def build_mart(settings, core_path):
             n: sha256(Path(__file__).with_name(n)) for n in ('financial_factors.py', 'financial_mart.py')
         },
     )
-    root = settings.mart / 'financial_factors_v1' / fingerprint(deps)
+    v3 = core.get('edition') == EDITION
+    if v3:
+        deps.update(field_policy=EDITION, field_journal=core['field_journal'])
+    root = settings.mart / ('financial_factors_v3' if v3 else 'financial_factors_v1') / fingerprint(deps)
     root.mkdir(parents=True, exist_ok=True)
     manifest = root / 'manifest.json'
     with exclusive_file_lock(root / 'build.lock'):
@@ -46,14 +50,18 @@ def build_mart(settings, core_path):
             read_mart(settings, manifest)
             return manifest
         with duckdb.connect(config={'threads': 2}) as con:
-            checks = con.execute('SELECT * FROM read_parquet(?)', [str(cell_path)]).df()
-            ids = sorted(set(checks.loc[checks.admission_class.eq('B'), 'security_id']))
-            if not ids:
-                raise ValueError('没有逐字段原公告匹配，财报因子发布受阻')
-            archive = con.execute(
-                'SELECT * FROM read_parquet(?) WHERE security_id IN (SELECT unnest(?))', [parts, ids]
-            ).df()
-        events = event_stream(archive, checks)
+            if v3:
+                journal = FrozenReader(settings).file(core['field_journal'])
+                events = field_event_stream(con.execute('SELECT * FROM read_parquet(?)', [str(journal)]).df())
+            else:
+                checks = con.execute('SELECT * FROM read_parquet(?)', [str(cell_path)]).df()
+                ids = sorted(set(checks.loc[checks.admission_class.eq('B'), 'security_id']))
+                archive = con.execute(
+                    'SELECT * FROM read_parquet(?) WHERE security_id IN (SELECT unnest(?))', [parts, ids]
+                ).df()
+                events = event_stream(archive, checks)
+        if events.empty:
+            raise ValueError('没有逐字段原公告证据，财报因子发布受阻')
         if events.duplicated(['security_id', 'usable_from']).any():
             raise ValueError('财务事件键重复')
         path = root / ('events-' + uuid.uuid4().hex + '.parquet')
@@ -68,11 +76,11 @@ def build_mart(settings, core_path):
                 cutoff=core['cutoff'],
                 inputs=core['inputs'],
                 research_ready=False,
-                security_count=len(ids),
+                security_count=events.security_id.nunique(),
                 events=len(events),
                 partition=file_reference(settings, path),
                 event_valid={k: int(events[k].notna().sum()) for k in FACTORS},
-                admission='B_only_field_matched; prospective_A_count_zero',
+                admission=EDITION if v3 else 'B_only_field_matched; prospective_A_count_zero',
             ),
         )
     return manifest
@@ -142,7 +150,7 @@ def query(settings, mart_path, security, at, *, factor_only=False):
     if decision.date().isoformat() > meta['cutoff']:
         raise ValueError('决策日期超出本次采集截止日')
     core_path = within_root(settings.warehouse, meta['dependencies']['core']['path'])
-    _, parts, cell_path, ids_path = read_core(settings, core_path)
+    core, parts, cell_path, ids_path = read_core(settings, core_path)
     with duckdb.connect() as con:
         matches = con.execute(
             'SELECT DISTINCT security_id FROM read_parquet(?) WHERE stock_code=? OR security_id=?',
@@ -161,12 +169,13 @@ def query(settings, mart_path, security, at, *, factor_only=False):
             'SELECT * FROM read_parquet(?) WHERE security_id=? AND announced_on < ?',
             [parts, sid, decision.date()],
         ).df()
-        checks = con.execute(
-            "SELECT * FROM read_parquet(?) WHERE security_id=? AND disclosure_date < ?",
-            [str(cell_path), sid, decision.date().isoformat()],
-        ).df()
+        v3 = core.get('edition') == EDITION
+        state_path = FrozenReader(settings).file(core['field_journal']) if v3 else cell_path
+        checks = con.execute("SELECT * FROM read_parquet(?) WHERE security_id=? AND disclosure_date < ?",
+                             [str(state_path), sid, decision.date().isoformat()]).df()
     state = FinancialState(fields=list(NATIVE))
-    for _, current in disclosed_states(archive, checks, fields=list(NATIVE)):
+    stream = field_states(checks,list(NATIVE)) if v3 else disclosed_states(archive, checks, fields=list(NATIVE))
+    for _, current in stream:
         state = current
     reports = {}
     for q, fields in sorted(state.periods.items()):
