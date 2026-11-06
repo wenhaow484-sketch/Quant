@@ -4,15 +4,25 @@ from pathlib import Path
 
 from .experiment_plan import BASE_FEATURES, EXTRA_FEATURES, FEATURE_DEFINITIONS, FEATURE_VERSION
 from .lake import sha256
+from .financial_factors import FACTORS as FINANCIAL_FACTORS, VERSION as FINANCIAL_VERSION
 
 FACTOR_IDS = BASE_FEATURES + EXTRA_FEATURES
 NAMES = dict(mom_5='5日动量', mom_10='10日动量', mom_20='20日动量',
              realized_vol_20='20日实现波动率', amount_ratio_5_20='5/20日相对成交额')
+NAMES.update({k: v[0] for k, v in FINANCIAL_FACTORS.items()})
 SCOPE = '沪深普通A股历史候选池，保留历史退市证券；不代表全市场完整或实盘准入'
 AVAILABILITY = '信号日15:01 Asia/Shanghai为历史假设；实际历史接收时间未验证'
 
 
 def factor_record(factor_id):
+    if factor_id in FINANCIAL_FACTORS:
+        return dict(factor_id=factor_id, version=FINANCIAL_VERSION, name=NAMES[factor_id],
+            definition=dict(formula=FINANCIAL_FACTORS[factor_id][1], unit='decimal_ratio'),
+            availability='B级逐字段合并公告对账，日期型公告自上海次日零点起允许进入后续信号',
+            scope=SCOPE, admission='仅独立财务版本的有界诊断；不加入旧模型特征白名单',
+            missing_policy='缺前史、报表口径、修订冲突、非正分母、陈旧及未对账字段逐项阻断',
+            implementation=dict(module='src/quant_core/financial_factors.py', callable='FinancialState.snapshot',
+                                sha256=sha256(Path(__file__).with_name('financial_factors.py'))))
     if factor_id not in FACTOR_IDS:
         raise ValueError('未审核的因子不能计算或训练')
     base = factor_id in BASE_FEATURES

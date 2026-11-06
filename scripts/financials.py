@@ -1,0 +1,217 @@
+"""历史三表独立版本入口；显式 --write 才采集或发布。"""
+
+import argparse
+from datetime import date
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+
+from quant_core.config import PROJECT_ROOT, load_settings, within_root
+from quant_core.financial_collection import (
+    HistoricalScope,
+    KEYS,
+    bind_collection,
+    bulk_tasks,
+    check_pilot,
+    collection_frames,
+    multiset,
+    pilot_tasks,
+)
+from quant_core.experiment_inputs import json_values
+from quant_core.financial_factors import FACTORS
+from quant_core.financial_mart import build_mart, query, read_mart
+from quant_core.financial_warehouse import build_core, read_core
+from quant_core.lake import json_new
+from quant_core.market_month import file_reference
+from quant_core.reference_data import collect
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        'command',
+        choices=[
+            'pilot',
+            'collect',
+            'build',
+            'factors',
+            'query',
+            'diagnose',
+            'verify',
+            'inspect',
+            'audit-versions',
+            'compare',
+        ],
+    )
+    parser.add_argument('--cutoff', type=date.fromisoformat)
+    parser.add_argument('--config')
+    parser.add_argument('--write', action='store_true')
+    parser.add_argument('--https-only', action='store_true')
+    parser.add_argument('--first', default='2018q1')
+    parser.add_argument('--batch-size', type=int, default=24)
+    parser.add_argument('--collection', help='financial_collection.json，相对数据仓库根目录')
+    parser.add_argument('--evidence', help='原公告逐列对账输入，相对仓库数据根')
+    parser.add_argument('--core')
+    parser.add_argument('--previous-core', help='上次独立财务 Core 清单，用于只读对照')
+    parser.add_argument('--mart')
+    parser.add_argument('--security')
+    parser.add_argument('--at', help='带时区的决策时间')
+    parser.add_argument('--factor-only', action='store_true', help='时点查询只返回六项因子及其来源')
+    parser.add_argument('--start', type=date.fromisoformat)
+    parser.add_argument('--end', type=date.fromisoformat)
+    parser.add_argument('--research-id')
+    args = parser.parse_args()
+    settings = load_settings(args.config)
+
+    def source(name):
+        value = getattr(args, name)
+        release = PROJECT_ROOT / 'config/financial_release_v1.json'
+        if not value and name in ('core', 'mart') and release.is_file():
+            from quant_core.replay_inputs import FrozenReader
+
+            return FrozenReader(settings).file(json.loads(release.read_text(encoding='utf-8'))[name])
+        if not value:
+            parser.error(f'缺少 --{name} 的明确来源')
+        path = Path(value)
+        if path.is_absolute():
+            path = path.resolve().relative_to(settings.warehouse)
+        return within_root(settings.warehouse, path)
+
+    if args.command == 'build':
+        receipt, evidence = source('collection'), source('evidence')
+        print(
+            build_core(settings, receipt, evidence)
+            if args.write
+            else '已选定财报采集和公告证据，--write 发布独立 Core'
+        )
+        return
+    if args.command == 'factors':
+        path = source('core')
+        print(build_mart(settings, path) if args.write else list(FACTORS))
+        return
+    if args.command == 'inspect':
+        meta = read_mart(settings, source('mart'))[0] if args.mart else read_core(settings, source('core'))[0]
+        print(json.dumps(meta, ensure_ascii=False))
+        return
+    if args.command == 'compare':
+        from quant_core.financial_revisions import compare_snapshots
+
+        print(
+            json.dumps(
+                compare_snapshots(settings, source('previous_core'), source('core')), ensure_ascii=False
+            )
+        )
+        return
+    if args.command == 'verify':
+        from quant_core.financial_acceptance import verify_financial
+
+        print(
+            verify_financial(settings, source('mart'))
+            if args.write
+            else '独立单季、TTM、同比、平均资产及真实重述复算'
+        )
+        return
+    if args.command == 'audit-versions':
+        from quant_core.financial_collection import audit_versions
+
+        if args.write:
+            print(audit_versions(settings, allow_http=not args.https_only))
+        else:
+            print('核对全列/投影、具名更正前后及旧文档同日重复案例。')
+        return
+    if args.command == 'query':
+        if not args.security or not args.at:
+            parser.error('query 需要 --security 和 --at')
+        result = query(settings, source('mart'), args.security, args.at, factor_only=args.factor_only)
+        # Parquet 中使用 JSON 文本保存可变长来源；命令行提供可直接遍历的来源列表。
+        for factor in FACTORS:
+            column = factor + '_sources'
+            encoded = result['factors'][column]
+            result['factors'][column] = json.loads(encoded) if isinstance(encoded, str) else []
+        print(json.dumps(json_values(result), ensure_ascii=False, allow_nan=False))
+        return
+    if args.command == 'diagnose':
+        from quant_core.factor_diagnostics import run_diagnostic
+        from quant_core.financial_diagnostics import financial_request
+        from quant_core.research_workflow import WorkflowStore
+        from quant_core.locking import exclusive_file_lock
+
+        if not args.start or not args.end:
+            parser.error('diagnose 需要固定 --start 和 --end')
+        request = financial_request(settings, source('mart'), str(args.start), str(args.end))
+        if not args.write:
+            print(json.dumps(request, ensure_ascii=False))
+            return
+        store = WorkflowStore(PROJECT_ROOT, settings.data_root)
+        research_id = args.research_id
+        if research_id is None:
+            proposal = dict(
+                schema_version=1,
+                question='原公告核准的六项财务因子在指定历史披露窗口覆盖多少候选？',
+                hypothesis='已披露的盈利、获现和负债特征可能与未来报价收益有关。',
+                mechanism='合并范围匹配的每单位资产利润和经营现金反映不同的会计信息。',
+                horizon=20,
+                origin='codex',
+                sources=[],
+                data_requirements=['原公告逐字段B级证据与冻结历史证券日'],
+                factor_ids=list(FACTORS),
+                evaluations=['single_factor'],
+                evidence=[],
+                next_step='仅在同一既有算法、相同候选与标签下做少量财务因子的固定增量比较。',
+            )
+            with exclusive_file_lock(store.root / 'financial_proposal.lock'):
+                existing = [t['research_id'] for t in store.tasks() if t['proposal'] == proposal]
+                research_id = existing[0] if existing else store.save(proposal)
+        job = run_diagnostic(settings, store, research_id, request, progress=print)
+        print(research_id, job['job_id'], job['state'], store.diagnostic_dir(job['job_id']))
+        if job['state'] != 'complete':
+            raise ValueError(job['reason'])
+        return
+    if args.cutoff is None:
+        parser.error('采集需要显式 --cutoff')
+    cutoff = args.cutoff.isoformat()
+    scope = HistoricalScope(settings)
+    pilot = pilot_tasks(cutoff)
+    tasks = bulk_tasks(scope.codes, args.first, cutoff, args.batch_size)
+    print(f'{len(scope.codes)} historical codes, {len(pilot)} pilot / {len(tasks)} bulk requests')
+    if not args.write:
+        return
+
+    def fetch(requests):
+        return collect(settings, requests, allow_http=not args.https_only)
+
+    evidence = fetch(pilot)
+    print(check_pilot(settings, evidence, cutoff))
+    if args.command == 'pilot':
+        print(evidence)
+        return
+    capacity = fetch(tasks[:3])
+    samples = [frame for _, frame in collection_frames(settings, capacity, tasks[:3])]
+    if multiset(samples[0], KEYS) != multiset(samples[1], KEYS) + multiset(samples[2], KEYS):
+        raise ValueError('容量样本发现截断或分拆差异，缩小批次后恢复')
+    path = fetch(tasks)
+    result = json.loads(path.read_text(encoding='utf-8'))
+    if any(x['status'] not in ('OK', 'EMPTY') for x in result['results']):
+        raise ValueError(f'财报采集有未完成请求；恢复时复用成功Raw。详见 {path}')
+    output = path.with_name('financial_collection.json')
+    json_new(
+        output,
+        dict(
+            kind='financial_collection_v1',
+            inputs=scope.inputs,
+            first=args.first,
+            cutoff=cutoff,
+            batch_size=args.batch_size,
+            scope_codes=len(scope.codes),
+            pilot=file_reference(settings, evidence),
+            capacity=file_reference(settings, capacity),
+            collection=file_reference(settings, path),
+        ),
+    )
+    print(bind_collection(settings, output))
+
+
+if __name__ == '__main__':
+    main()

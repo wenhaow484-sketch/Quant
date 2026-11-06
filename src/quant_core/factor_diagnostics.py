@@ -222,7 +222,11 @@ def _run_diagnostic(settings, store, research_id, request, progress):
         def update(message):
             store.update_job(job_id,'running',message)
             progress(message)
-        result = compute_diagnostic(settings,request,directory,update)
+        if request.get('method') == 'financial-disclosure-single-factor-v1':
+            from .financial_diagnostics import compute_financial_diagnostic
+            result = compute_financial_diagnostic(settings,request,directory,update)
+        else:
+            result = compute_diagnostic(settings,request,directory,update)
         store.update_job(job_id,'complete','诊断完成',result=result)
     except (ValueError,FileNotFoundError) as error:
         store.update_job(job_id,'blocked','输入或契约阻断',reason=str(error))

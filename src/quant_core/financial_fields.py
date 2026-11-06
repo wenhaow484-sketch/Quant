@@ -1,0 +1,60 @@
+"""沪深三表返回列。映射是标准化候选，历史使用权另由逐版本公告证据授予。"""
+
+# 标准列，供方原列，中文会计项目。流量为年初至期末累计，余额为期末时点。
+STATEMENTS = {
+    'income': (
+        ('revenue', 'is_revenue', '营业收入'),
+        ('total_revenue', 'is_total_revenue', '营业总收入'),
+        ('operating_cost', 'is_oper_cost', '营业成本'),
+        ('operating_profit', 'is_operate_profit', '营业利润'),
+        ('pretax_profit', 'is_total_profit', '利润总额'),
+        ('net_profit', 'is_n_income', '合并净利润'),
+        ('parent_profit', 'is_n_income_attr_p', '归母净利润'),
+        ('adjusted_parent_profit', 'is_net_after_nr', '扣非归母净利润'),
+        ('income_tax', 'is_income_tax', '所得税费用'),
+        ('selling_expense', 'is_sell_exp', '销售费用'),
+        ('admin_expense', 'is_admin_exp', '管理费用'),
+        ('rd_expense', 'is_rd_exp', '研发费用'),
+        ('finance_expense', 'is_fin_exp', '财务费用'),
+        ('credit_impairment', 'is_adj_credit_impair', '信用减值损失（带符号）'),
+        ('asset_impairment', 'is_adj_asset_impair', '资产减值损失（带符号）'),
+    ),
+    'balance': (
+        ('total_assets', 'bs_total_assets', '总资产'),
+        ('total_liabilities', 'bs_total_liab', '总负债'),
+        ('total_equity', 'bs_total_hldr_eqy_inc_min_int', '所有者权益合计'),
+        ('parent_equity', 'bs_total_hldr_eqy_exc_min_int', '归母股东权益'),
+        ('current_assets', 'bs_total_cur_assets', '流动资产'),
+        ('current_liabilities', 'bs_total_cur_liab', '流动负债'),
+        ('cash', 'bs_money_cap', '货币资金'),
+        ('accounts_receivable', 'bs_net_accts_receive', '应收账款'),
+        ('notes_receivable', 'bs_notes_receive', '应收票据'),
+        ('receivables_financing', 'bs_receiv_financing', '应收款项融资'),
+        ('inventory', 'bs_inventory', '存货'),
+        ('contract_assets', 'bs_contract_assets', '合同资产'),
+        ('contract_liabilities', 'bs_contract_liab', '合同负债'),
+        ('prepayments', 'bs_prepayment', '预付款项'),
+        ('accounts_payable', 'bs_acct_payable', '应付账款'),
+        ('notes_payable', 'bs_notes_payable', '应付票据'),
+        ('short_borrowings', 'bs_st_borr', '短期借款'),
+        ('long_borrowings', 'bs_lt_borr', '长期借款'),
+        ('noncurrent_liabilities_due_within_one_year', 'bs_ncl_due_1y', '一年内到期的非流动负债'),
+        ('bonds_payable', 'bs_bond_payable', '应付债券'),
+        ('lease_liabilities', 'bs_lease_liab', '租赁负债'),
+        ('fixed_assets', 'bs_total_fix_assets', '固定资产（报表列示合计）'),
+        ('construction_in_progress', 'bs_cip_total', '在建工程（报表列示合计）'),
+        ('intangible_assets', 'bs_intan_assets', '无形资产'),
+        ('goodwill', 'bs_goodwill', '商誉'),
+    ),
+    'cashflow': (
+        ('operating_cashflow', 'cfs_net_cash_operating', '经营活动现金流量净额'),
+        ('cash_from_sales', 'cfs_cash_received_sales', '销售商品、提供劳务收到的现金'),
+        ('capex_paid', 'cfs_cash_paid_asset', '购建固定资产、无形资产和其他长期资产支付的现金'),
+        ('investing_cashflow', 'cfs_net_cash_investing', '投资活动现金流量净额'),
+        ('financing_cashflow', 'cfs_net_cash_financing', '筹资活动现金流量净额'),
+        ('cash_equivalents_change', 'cfs_net_inc_cash_equiv', '现金及现金等价物净增加额'),
+    ),
+}
+NATIVE = {standard: native for fields in STATEMENTS.values() for standard, native, _ in fields}
+KEYS = ['symbol', 'quarter', 'date', 'if_adjusted']
+PROJECTION = KEYS + sorted(NATIVE.values())

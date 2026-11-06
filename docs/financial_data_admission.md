@@ -1,5 +1,7 @@
 # 财务与事件数据：后续采集设计及准入边界
 
+本页保存2026-11-05接口调查及当时的准入结论。2026-11-06 的显式字段调查取得了 `get_stock_disclosure_date.actual_disclosure_date`；原默认投影只见预披露日。财报现按独立版本逐字段进行历史重建，实际范围见[财报仓库与验收](financial_warehouse.md)。原接口调查中的 `available_at=NULL` 保留。
+
 本轮审查接口与时间语义，不构建财务因子，不全量下载财务库。实际权限、SDK签名、样本请求及列名以[能力清单](../config/pandadata_capabilities_v1.json)和本地Raw引用为准；下载成功不自动取得历史训练资格。
 
 ## 本机1.0.4与旧文档的差异

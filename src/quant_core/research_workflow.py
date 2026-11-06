@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from .bulk_month import fingerprint
 from .experiment_plan import exact_keys
-from .factor_registry import FACTOR_IDS
+from .factor_registry import FACTOR_IDS, FINANCIAL_FACTORS
 from .locking import exclusive_file_lock
 from .published_experiments import research_sources
 
@@ -176,7 +176,7 @@ class WorkflowStore:
     def propose_factor(self, record):
         exact_keys(record, ('factor_id', 'name', 'formula', 'data_requirements'), '待审核因子')
         identifier(record['factor_id'])
-        if record['factor_id'] in FACTOR_IDS:
+        if record['factor_id'] in FACTOR_IDS or record['factor_id'] in FINANCIAL_FACTORS:
             raise ValueError('不能覆盖已审核公式')
         for key in ('name', 'formula', 'data_requirements'):
             text(record[key], key)

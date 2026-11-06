@@ -1,6 +1,6 @@
 # 第一版数据字典与字段映射
 
-独立参考层字段（指数、股本、A股市值及未知原因）的逐项映射见[研究参考字段表](research_reference_data.md#已审核口径)。这些字段没有加入旧模型特征白名单。财务字段仍是Raw调查证据，尚未建立历史训练标准列；不能把旧示例“公告日加一天”的规则当成PIT验证，具体新准入边界见[财务时间审查](financial_data_admission.md)。
+独立参考层的指数、股本和A股市值见[研究参考字段表](research_reference_data.md#已审核口径)。财务 Core 的46个业务字段、供方列、单位、会计范围、验证数量和允许用途见[财务字段字典](financial_fields.md)。既有研究与模型契约以各自的冻结清单为准。
 
 现有 Core 表保持 `core-v1`；2026-10-27 增补的沪深研究候选使用 `shsz-research-v1`，实际落在 Mart candidate，不将下面第一版的 unknown 自动升级为正式金融验收。最新研究范围和结果见[沪深专题](shsz_research_dataset.md)。
 

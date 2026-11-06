@@ -1,0 +1,20 @@
+{
+  "kind": "financial_disclosure_release_v1",
+  "cutoff": "2026-11-06",
+  "core": {
+    "path": "core/financial_reports_v1/fd037ee70d4c55472e87bad68659eb5726f249004cc2e466cfc3730deccc015b/manifest.json",
+    "sha256": "32492f31e890b463f3c598e9e132b1a306354958729df99ada3a8228a858f8c4"
+  },
+  "mart": {
+    "path": "mart/financial_factors_v1/1e8bfae0bf4c77226bf75b19d86003f48442b02084702eef8ee4600892f735b6/manifest.json",
+    "sha256": "3f6d3664e8f380a70fb7d898c6f81ae330823a1324502dc582e2314564e035fa"
+  },
+  "acceptance": {
+    "path": "reports/financial_acceptance_v1/1e8bfae0bf4c77226bf75b19d86003f48442b02084702eef8ee4600892f735b6/3a1d28542eac32633de1f560515c66f16f2a884ae1632bc2bb96aac1a5e6ea36.json",
+    "sha256": "706267b040bd9a067234721218e26ada1e454fa7e865f9c726d40b6a069f414a"
+  },
+  "version_checks": {
+    "path": "reports/research_reference_v1/run-87f59aa4fa674048b635e594856d28c8/financial_version_checks.json",
+    "sha256": "af30dc93e49cd4019b3966ab40eeab405a3d98813d5fc40d894df27c185d75f9"
+  }
+}

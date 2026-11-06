@@ -1,6 +1,15 @@
 # A 股 AI 辅助量化研究系统
 
-以 PandaData 为数据源、Parquet 为长期数据文件、DuckDB 为查询引擎。当前投资范围仅沪深普通 A 股，包含历史已退市证券，不研究北交所。已发布2021年1月—2026年10月的70个月候选Core/Mart、三项动量特征的XGBoost基线及冻结Top4模拟回测；实际版本以明确验收和实验清单为准。保持research_ready=false，尚未证明历史市场全集完整性、历史PIT或实际可成交收益；旧QMT/PTrade接口不是活动依赖。
+以 PandaData 为数据源、Parquet 为长期数据文件、DuckDB 为查询引擎。当前投资范围为沪深普通 A 股，保留历史已退市证券，北交所在本阶段范围外。已发布2021年1月—2026年10月的70个月候选Core/Mart、三项动量特征的XGBoost基线及冻结Top4模拟回测。各版本以相应验收与实验清单为准；历史市场全集完整性和实际可成交收益仍待验证，整体保持 `research_ready=false`。旧QMT/PTrade接口已退出活动依赖。
+
+沪深历史财报使用独立的财务 Core 与披露事件 Mart。下面的命令分别查看发布范围，以及指定证券在决策时点的六项因子。
+
+```powershell
+python scripts/financials.py inspect
+python scripts/financials.py query --security 600519.SH --at 2025-04-07T15:01:00+08:00 --factor-only
+```
+
+查询返回每个因子的值或阻断原因、来源版本及报表年龄。省略 `--factor-only` 可查看逐期报表与单季换算。历史范围、采集恢复与诊断结果见[历史财报仓库](docs/financial_warehouse.md)。
 
 长期目标是将自然语言研究问题转为经过审核的假设、数据需求和可复现实验，保留成功与失败结果，再逐步建立前瞻记录、影子运行及独立交易风控。研究与实盘权限分开。路线、阶段依赖及验收见 [ROADMAP](docs/ROADMAP.md)，真实完成状态、限制及下一步见 [PROJECT_STATE](docs/PROJECT_STATE.md)。
 

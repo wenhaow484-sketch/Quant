@@ -1,5 +1,7 @@
 # 数据仓库第一版架构
 
+财报采集复用 `reference_data.collect`、受控供应商、请求台账、写锁及主 Raw catalog。独立的 `financial_reports_v1` Core 按报告期窗口保存标准列和行级来源，`financial_factors_v1` Mart 按稳定身份与信息可用事件保存因子。DuckDB 只读显式发布分区，信号查询左连冻结证券日。公告核对、标准化、历史查询和报价诊断见[财报仓库](financial_warehouse.md)。
+
 本阶段重新建立 PandaData → Raw Parquet → Core Parquet → DuckDB 查询与质量报告的最小链路。旧 QMT/PTrade 代码不作为运行依赖；旧测试库和指定旧 QMT Parquet 已在备份、恢复验证及依赖核查后按授权清理，其他原始记录及历史审计保留在本地，见[清理报告](cleanup_report.md)。第一版使用独立 `warehouse_v1/catalog.duckdb`，不读取兼容位置的空 `db/quant.duckdb`，也不递归扫描旧 Parquet 目录；后续审计/批量catalog在同一warehouse的state下隔离。本阶段不进行全市场行情下载。
 
 本文保留第一版契约及后续扩展记录。实际范围以各阶段验收报告为准，不能从设计推断已完成采集。当前已具备冻结价格预测和日线报价模拟回测；财务、估值、公司行为的正式Core和真实成交仍未验收。最新量价实验模块见文末，历史阶段的“尚未实现”仅描述当时状态。
