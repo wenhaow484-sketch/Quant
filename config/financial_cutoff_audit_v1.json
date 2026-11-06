@@ -1,0 +1,158 @@
+{
+  "schema": "financial_cutoff_audit_v1",
+  "source_release": "config/financial_release_v2.json",
+  "later": "2026-11-06",
+  "cases": [
+    {
+      "symbol": "002255.SZ",
+      "quarter": "2019q2",
+      "field": "net_profit",
+      "events": [
+        {
+          "day": "2019-08-21",
+          "event": "first",
+          "pdf_sha256": "37aee2daa5a19e76e5ed6eff2c44136415d3490385e246785c66b343e32c9f87"
+        },
+        {
+          "day": "2020-04-28",
+          "event": "corrected_report",
+          "pdf_sha256": "3a6bdf4a4bb76053ccefea2e53e439665a6e287a5a2dc30e18224571690cfce1"
+        },
+        {
+          "day": "2020-08-27",
+          "event": "unchanged_comparative",
+          "pdf_sha256": "13e5f4f47b03bd67625d1869636ff90615de5ac208a0332cd2f68da1dbfd3481"
+        },
+        {
+          "day": "2022-05-31",
+          "event": "unchanged_comparative",
+          "pdf_sha256": "17411ea957bcc612a5693a22db1652397725bcc7fd7ecfcfdcc76e18f62d8f32"
+        }
+      ]
+    },
+    {
+      "symbol": "300697.SZ",
+      "quarter": "2025q3",
+      "field": "total_assets",
+      "events": [
+        {
+          "day": "2025-10-21",
+          "event": "first",
+          "pdf_sha256": "009f709331144e2317013ef6c11ca5b75e47c46145540596925476518a67be23"
+        },
+        {
+          "day": "2025-11-20",
+          "event": "corrected_report",
+          "pdf_sha256": "07d7c7068f6bc32446ddfd4193c4e9239e520e9cf62213c42f7c49fe5a74467d"
+        }
+      ]
+    },
+    {
+      "symbol": "600589.SH",
+      "quarter": "2020q1",
+      "field": "operating_cashflow",
+      "events": [
+        {
+          "day": "2020-06-23",
+          "event": "first",
+          "pdf_sha256": "af812f8dc7c3de00344d1e77e3435520c9595fd2c9b88feb31d29906ca88b300"
+        },
+        {
+          "day": "2020-08-19",
+          "event": "corrected_report",
+          "pdf_sha256": "804c3be6268f0dc19004f9566c0913738576e6a91125131a902880d6857b3c9d"
+        }
+      ]
+    },
+    {
+      "symbol": "600810.SH",
+      "quarter": "2025q1",
+      "field": "net_profit",
+      "events": [
+        {
+          "day": "2025-04-30",
+          "event": "first",
+          "pdf_sha256": "b465f6059a7ea3214be6777f074f699c5b864fdec5c4876c863c2985394fb56d"
+        },
+        {
+          "day": "2026-04-22",
+          "event": "corrected_report",
+          "pdf_sha256": "7142362017aab1abde3a6b0bf1e19da98ebfbfad8cc360cc2da8a29880c7ecbd"
+        },
+        {
+          "day": "2026-04-30",
+          "event": "unchanged_comparative",
+          "pdf_sha256": "3f67521f2156b673665c9abfe1177196a6d5f2e376dd5c0492444b6d84797cd3"
+        }
+      ]
+    },
+    {
+      "symbol": "600519.SH",
+      "quarter": "2022q4",
+      "field": "net_profit",
+      "events": [
+        {
+          "day": "2023-03-31",
+          "event": "first",
+          "pdf_sha256": "de394171306b9f2c7d79f54990de2a9e9c99feb54413150180179e24f0d83358"
+        },
+        {
+          "day": "2024-04-03",
+          "event": "restated_comparative",
+          "pdf_sha256": "2125ff97a452ea79b0d784e2432f7d224b6aecc330b644b593477d69e22f4ed1"
+        }
+      ]
+    },
+    {
+      "symbol": "600519.SH",
+      "quarter": "2022q4",
+      "field": "operating_cashflow",
+      "events": [
+        {
+          "day": "2023-03-31",
+          "event": "first",
+          "pdf_sha256": "de394171306b9f2c7d79f54990de2a9e9c99feb54413150180179e24f0d83358"
+        },
+        {
+          "day": "2024-04-03",
+          "event": "unchanged_comparative",
+          "pdf_sha256": "2125ff97a452ea79b0d784e2432f7d224b6aecc330b644b593477d69e22f4ed1"
+        }
+      ]
+    },
+    {
+      "symbol": "000099.SZ",
+      "quarter": "2025q2",
+      "field": "operating_cashflow",
+      "events": [
+        {
+          "day": "2025-08-26",
+          "event": "first",
+          "pdf_sha256": "aea9071857fde37ca0d3c29a6f9f56d97aafd3e23e916d8fc53cd799afd0357d"
+        },
+        {
+          "day": "2026-08-25",
+          "event": "unchanged_comparative",
+          "pdf_sha256": "6de5f5d10ac9fe231f1ee1c522d7b9b765217685038f57cc5f23a317b27a1ac2"
+        }
+      ]
+    },
+    {
+      "symbol": "000001.SZ",
+      "quarter": "2025q3",
+      "field": "net_profit",
+      "events": [
+        {
+          "day": "2025-10-25",
+          "event": "first",
+          "pdf_sha256": "09df63b2ea3a10438f705682c584f11bc22b2bb7dc758f3e068443463552e93c"
+        },
+        {
+          "day": "2026-10-24",
+          "event": "unchanged_comparative",
+          "pdf_sha256": "0f398bf5504cc64c9a51b7563cdaea8a69ee57ddb238e2888345f7d7aaf0a016"
+        }
+      ]
+    }
+  ]
+}

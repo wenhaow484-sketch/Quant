@@ -1,0 +1,34 @@
+{
+  "kind": "financial_cutoff_audit_release_v1",
+  "run": "20261107",
+  "config_path": "config/financial_cutoff_audit_v1.json",
+  "config_sha256": "240df7b0cefbfb962ff15b2aba3b24957d415a77f3a5ebb57202bcb7d4d0ef2a",
+  "raw_receipt": {
+    "path": "reports/financial_date_audit_v1/20261107/raw-receipt.json",
+    "sha256": "fb8d823b1130fe26b4a32b326217249aa1aeaaacb0ccc9c52cf41876ada08d19"
+  },
+  "result": {
+    "path": "reports/financial_date_audit_v1/20261107/result-1c1231ae5aa8cbcb/summary.json",
+    "sha256": "1c1231ae5aa8cbcb847ec9d605f1aa610ab1d4ee48d52f5a47dd88d52013af72"
+  },
+  "ipo_cells": {
+    "path": "reports/financial_date_audit_v1/20261107/ipo-cells.json",
+    "sha256": "1e3cc203bd77e69ba283ca1435f41b7a441d619fa42a4e48c6112023f845d0c1"
+  },
+  "ipo_directory": {
+    "path": "reports/financial_date_audit_v1/20261107/ipo-directory.json",
+    "sha256": "2576a68d26b3aba26ea2a7172e7741508ea20093380785c775c127a09f64a630"
+  },
+  "ipo_documents": {
+    "path": "reports/financial_date_audit_v1/20261107/ipo-copies.json",
+    "sha256": "3a866afa60a8adbbd8c5144bf44cc1c94a66ac08c3aa606988d0bc3b5211808b"
+  },
+  "intervening_policy_notices": {
+    "path": "reports/financial_date_audit_v1/20261107/intervening-policy.json",
+    "sha256": "f4304c0379ca6942bd5a6b46bf27d74e787d760d8636bb4f6ec9e24d00ec74a9"
+  },
+  "delivery_checks": {
+    "path": "reports/financial_date_audit_v1/20261107/delivery-checks.json",
+    "sha256": "0c75c4c051a25aaa54255a0b7b09254869940e6c2192a8fcf114b8b075f7c5fb"
+  }
+}

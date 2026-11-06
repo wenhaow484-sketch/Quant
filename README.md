@@ -11,6 +11,8 @@ python scripts/financials.py query --security 600519.SH --at 2025-04-07T15:01:00
 
 查询返回每个因子的值或阻断原因、来源版本及报表年龄。省略 `--factor-only` 可查看逐期报表与单季换算。历史范围、采集恢复与诊断结果见[历史财报仓库](docs/financial_warehouse.md)。
 
+要核实过去某日能查到哪一版财报，可按股票、报告期和披露事件查看原公告、`date` 截止与两种 `is_latest` 响应的逐案对照。[财报截止日审计及离线复查方法](docs/financial_cutoff_audit.md)
+
 核心财务因子的新版覆盖可逐月查看。以下命令只读本机已发布数据，旧版查询可指定 `--release config/financial_release_v1.json`。[连续覆盖与恢复说明](docs/financial_continuity.md) · [70 个月覆盖表](docs/financial_continuity_monthly.csv) · [发布引用](config/financial_release_v2.json)
 
 ```powershell
