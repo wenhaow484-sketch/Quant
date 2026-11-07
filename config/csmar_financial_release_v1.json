@@ -1,0 +1,15 @@
+{
+  "kind": "csmar_manual_corrections_release_v1",
+  "manifest": {
+    "path": "reports/csmar_financial_v1/cb3c87146a3cbf983a15fea6/manifest.json",
+    "sha256": "9b80d6e6becedb26cef159558df504e12baedf7a7a090fb37ac01ce600c091d2"
+  },
+  "acceptance": {
+    "path": "reports/csmar_financial_v1/cb3c87146a3cbf983a15fea6/acceptance-9aa359359eec407e46be.json",
+    "sha256": "f0c79b8c6850464ffe8044cace62649ed335e57a2f9f056f012d4eecc6c5762d"
+  },
+  "scope": "correction-event archive and bounded filing cross-check",
+  "full_historical_panel": "missing_required_inputs",
+  "factors": "not_run",
+  "models": "not_run"
+}

@@ -1,0 +1,22 @@
+{
+  "schema": "csmar_manual_financial_v1",
+  "download": [
+    {"table":"FS_Combas","fields":["A001000000","A002000000","A003000000","A004000000"],"priority":"required","axis":"Accper","purpose":"closing balance and accounting identity"},
+    {"table":"FS_Comins","fields":["B002000000"],"priority":"required","axis":"Accper","purpose":"consolidated net profit, cumulative"},
+    {"table":"FS_Comscfd","fields":["C001000000"],"priority":"required","axis":"Accper","purpose":"operating cash, cumulative, direct method"},
+    {"table":null,"purpose":"actual original publication dates and their native dictionary","priority":"required","axis":"actual disclosure and corresponding reporting period"},
+    {"table":"FS_Comscfi","priority":"recommended","purpose":"independent presentation of operating cash within CSMAR"},
+    {"table":"FI_T2","priority":"recommended","purpose":"disclosed metrics"},
+    {"table":"FI_T5","fields":["F050204C"],"priority":"optional","purpose":"formula comparison"},
+    {"table":"FI_T6","fields":["F061701B"],"priority":"optional","purpose":"different denominator, not the cash factor"}
+  ],
+  "export_scope":"historical Shanghai and Shenzhen A shares including delisted and ST; 2018-01-01 until actually disclosed, all quarters and January 1 balances",
+  "common":["Stkcd","ShortName","Accper","Typrep","IfCorrect","DeclareDate"],
+  "regression_cases":["002317.SZ/2020-12-31","601330.SH/2018-12-31","600519.SH/2018-12-31","601318.SH/2023-12-31","300697.SZ/2025-09-30","600519.SH/2022-12-31"],
+  "stress_selection":"First source digest and numeric byte offset in each of multiple corrections, missing original disclosure and opening-policy records. Existing cases only, no population error estimate.",
+  "publication_clock":"Asia/Shanghai, next calendar midnight for date-only disclosures",
+  "maximum_age_days":183,
+  "future_columns_excluded":["IfCorrect","DeclareDate","ChgNum"],
+  "unit":"AEC monetary columns in yuan (4 decimal places); currency and accounting basis verified separately for research",
+  "factor_and_model_status":"not_run"
+}
