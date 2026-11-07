@@ -15,6 +15,8 @@ python scripts/financials.py query --security 600519.SH --at 2025-04-07T15:01:00
 
 财务查询默认读取 v3。可以按决策时点查看单个字段历次披露的原件、确认、更正与阻断，也可以对照同一冻结证券日上 v2 与 v3 的覆盖。旧版用 `--release config/financial_release_v2.json` 或 `--release config/financial_release_v1.json` 读取。[字段版本与验收](docs/financial_field_versions.md) · [70 个月新旧对照](docs/financial_field_coverage_monthly.csv) · [v3 发布引用](config/financial_release_v3.json) · [v2 历史记录](docs/financial_continuity.md)
 
+全市场供应商历史探索有独立入口。运行 `python scripts/financial_exploration.py status` 查看已发布数据和模型质量门，运行 `python scripts/financial_exploration.py field --security 600519.SH --period 2022q4 --field net_profit --at 2024-04-04T15:01:00+08:00` 可追溯当时的字段值、日期假设和来源。两项核心因子有 89.61% 的冻结证券日可计算，双向独立公告抽样阻断了模型对照。[分级规则、抽样与真实覆盖](docs/financial_exploration.md) · [逐月表](docs/financial_exploration_monthly.csv) · [本地版本引用](config/financial_exploration_release_v1.json)
+
 ```powershell
 python scripts/financials.py coverage-table --table monthly
 python scripts/financials.py coverage-table --table reasons

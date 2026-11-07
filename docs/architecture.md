@@ -231,3 +231,7 @@ schema 2在同一配置/CLI上增加`experiment_schedule`与`scheduled_runner`�
 `reference_build`从明确冻结验收和原Mart恢复月份、身份及未复权价格，`reference_quality`执行用途门、完整日历、唯一键、LEFT JOIN分母保护及同日价格×股数验证。独立`core/research_reference_v1/<plan_hash>`不替换原candidate视图；只有完整验收后写manifest。数据未通过历史PIT或行业区间验收时，不能由清单状态推断适用于特征。
 
 `reference_diagnostics`只读M0—M3已发布预测/持仓/NAV，输出日级和相位级参照及未知率，不触发训练或回测。`config/pandadata_capabilities_v1.json`是未来研究流程可读取的用途目录，包含证据引用而不是新行情数据库；本轮没有研究Agent执行器、后台调度或交易适配。
+
+## 财务分级研究
+
+`financial_exploration` 从既有财务分区、v3 核准的字段和历史证券身份冻结概率抽样框。`financial_exploration_audit` 保存双向交易所目录和原件收据，异常页由独立文本引擎复核。Core 按字段和事件日保留供应商及官方来源，Mart 用同一证券日左连接常规时钟、延迟时钟和严格 v3。质量报告绑定上述本地文件的 SHA-256，通过独立抽样门后才允许模型适配器读取监督数据。通道、分区和复算入口见[财务探索发布](financial_exploration.md)。

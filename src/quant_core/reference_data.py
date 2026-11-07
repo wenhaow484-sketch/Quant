@@ -19,6 +19,7 @@ REFERENCE_METHODS = frozenset({
     'get_industry_constituents', 'get_stock_industry', 'get_share_float', 'get_fina_reports',
     'get_fina_forecast', 'get_fina_performance', 'get_factor', 'get_stock_cash_dividend',
     'get_stock_disclosure_date', 'get_margin', 'get_lhb_list', 'get_top_holders', 'get_block_trade',
+    'get_stock_detail',
 })
 
 
@@ -26,6 +27,13 @@ def validate_request(method, params):
     if method not in REFERENCE_METHODS:
         raise ValueError('非研究参考白名单接口')
     request_key(method, params)
+    if method == 'get_stock_detail':
+        fields = params.get('fields')
+        names = [fields] if isinstance(fields, str) else fields
+        allowed = {'symbol', 'name', 'listed_date', 'de_listed_date', 'sector_code_name', 'board_type'}
+        if (not params.get('symbol') or not params.get('date') or not isinstance(names, list)
+                or not names or any(not isinstance(f, str) or f not in allowed for f in names)):
+            raise ValueError('财务研究分组只读取具名历史代码的日期化基础资料')
     for key, value in params.items():
         if key in ('start_date', 'end_date', 'date', 'info_date'):
             _compact_date(value)

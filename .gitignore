@@ -70,6 +70,7 @@ backups/
 !/docs/financial_continuity_monthly.csv
 !/docs/financial_continuity_reasons.csv
 !/docs/financial_field_coverage_monthly.csv
+!/docs/financial_exploration_monthly.csv
 *.tsv
 *.h5
 *.hdf5

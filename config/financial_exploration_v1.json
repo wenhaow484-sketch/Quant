@@ -1,0 +1,42 @@
+{
+  "kind": "financial_exploration_protocol_v1",
+  "strict_release": "config/financial_release_v3.json",
+  "model_baseline": "config/price_volume_experiment_v1.json",
+  "first_period": "2018q1",
+  "last_period": "2026q3",
+  "cutoff": "2026-11-06",
+  "factors": ["net_profit_to_assets_ttm", "operating_cash_to_assets_ttm"],
+  "fields": ["net_profit", "operating_cashflow", "total_assets"],
+  "time": {"timezone":"Asia/Shanghai","baseline_calendar_days":1,"sensitivity_calendar_days":4,"max_report_age_days":183},
+  "semantic_controls": {"min_issuers":3,"minimum_independent_matched_issuer_periods":10,"positive_format":"industrial_statement","currency":"CNY","scope":"consolidated","accounting_standard":"PRC_CAS"},
+  "sample": {
+    "seed": "shsz-financial-exploratory-v1-7ecc59a",
+    "units_per_direction_period": 4,
+    "strata": ["financial", "risk_or_delisted", "technology_or_growth_board", "other"],
+    "forward_unit": "stable_issuer_report_period_one_archived_disclosure_day",
+    "reverse_unit": "stable_issuer_disclosure_window_all_formal_reports_and_correction_notices",
+    "reverse_frame": "all_frozen_historical_identities_in_each_nonoverlapping_calendar_window_including_those_without_supplier_data",
+    "pressure_seed": "financial-stress-v1",
+    "impact": "twenty_positive_and_twenty_negative_by_paired_prediction_change_and_realized_account_contribution_plus_ties",
+    "seed_rotation_forward": "uniformly_pick_first_or_later_if_present_then_uniform_date_within_role",
+    "uncertainty": "stratified_issuer_package_weighted_estimates_identification_bounds_and_kish_wilson_95_descriptive"
+  },
+  "quality_gate": {
+    "min_judgeable_weighted_each_direction":0.80,
+    "max_confirmed_material_error_upper_95":0.05,
+    "max_omitted_first_or_changed_upper_95":0.05,
+    "unresolved_critical_early_value":0,
+    "repeat_systematic_issuers":2
+  },
+  "model": {
+    "research_use":"supplier_exploratory_only",
+    "architecture":"frozen_M0_static_XGBoost", "A":"M0",
+    "B":["M0","net_profit_to_assets_ttm","operating_cash_to_assets_ttm"],
+    "C":["M0","profit_available","cash_available"],
+    "missing":"native_XGBoost_NaN_no_imputation",
+    "features_excluded":["sample_membership","evidence_tier","filing_reviewed"],
+    "label":"label_open_post_20","candidates":"unchanged_frozen_M0","portfolio":"original_C_Top4_all_21_phases",
+    "sensitivity":["four_calendar_days","correct_confirmed_errors_rerun_affected_cells","exclude_each_largest_absolute_issuer_and_event_contribution"],
+    "readout":["all_dates_RankIC_and_daily_quantile_open_returns","year_and_frozen_index_market_state","B_minus_A","C_minus_A","B_minus_C","Top4_turnover","all_21_after_cost_phase_accounts","loss_concentration","impact_sample_both_signs"]
+  }
+}

@@ -413,3 +413,21 @@ stock_code保留当时有效代码，不用2025年生效后的代码回写2021/2
 | experiment.json,comparison.json | schema、配置/哈希、父来源、特征审计、模型、日期/样本、契约、Git/代码摘要、依赖、资源、输出哈希、验收及限制；最后发布，失败目录没有成功标记 |
 
 新增特征、模型、全池预测及详细账本仅留本地数据根，Git仅保存源码、合成测试、配置和汇总报告。
+
+## 财务历史探索 v1
+
+| 字段或引用 | 单位、粒度与用途 |
+|---|---|
+| `field_events.security_id,report_period,day,field` | 字段事件唯一键。按日期精度在北京时间次日零点起查询，`day` 按来源区分供应商日期和原件日期 |
+| `native_value,supplier_versions,supplier_flags,retrieved_at` | 标准字段映射下的供方金额、当日原版本集合、供方当期标记和该集合最早实际获取时间。各行的具体获取时间和内容哈希由版本 ID 回到冻结来源 |
+| `supported,balance_ok,same_day_conflict,field_guard` | 普通财报模板通过独立校准、资产恒等式、同日金额冲突及截至当日已知的字段阻断 |
+| `strict_action,strict_status,strict_value,strict_proof` | v3 的公告事实和证据。保存来源类型、首次可用时间及复列确认，支持官方独立金额 |
+| `factor_events.*_sources` | 必需组成项的“金额等级、报告期、字段、来源事件日”。证券身份来自该行。供应商原行和独立公告证明使用不同来源 |
+| `supplier_profit,supplier_cash` | 合并净利润 TTM / 平均总资产、经营现金流 TTM / 平均总资产。十进制比率。使用供应商通道及已知问题保护 |
+| `tiered_profit,tiered_cash,*_tier,*_status` | 择取通过准入的最高证据来源。因子按最弱组成项分级。不可算为 NULL 并保留具体原因 |
+| `delay4_*,strict_*` | 将供应商日期推迟四个自然日的敏感性，以及在同一信号上单独读取的严格 v3 值 |
+| `event_day,delayed_event_day,strict_usable_from,report_period,report_age_days` | 定位三个通道的来源事件和基础通道的报告期、期末至信号的日龄。推迟时钟与严格通道另有报告期字段 |
+| `snapshot_industry,sampling_stratum` | 截止快照及冻结历史风险分组，仅供抽样和覆盖描述。历史行业生效日期未核实 |
+| `package_id,arm,frame_n,draw_n,probability,weight` | 公司报告期或公司窗口的概率样本身份、方向、原层总体和抽样数、入样概率及权重。单个字段不可作为独立公司包计数 |
+
+[字段限制、版本查询、逐月覆盖与双向核验](financial_exploration.md)

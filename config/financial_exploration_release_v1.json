@@ -1,0 +1,37 @@
+{
+  "kind": "financial_exploration_release_v1",
+  "cutoff": "2026-11-06",
+  "protocol": "config/financial_exploration_v1.json",
+  "protocol_sha256": "9d3ca8fb960c4297bbc7dbeaa3466415cb6a79c8cbaf713865d9ad1e02631bdc",
+  "strict_reference": "config/financial_release_v3.json",
+  "metadata": {
+    "path": "reports/research_reference_v1/run-15e6ae08b1f54a809047548fab34af04/collection.json",
+    "sha256": "a0e85cb2f7c5f9a7926df333b84473933b52f1d24fd5cdfc87828d47cfa0ebdf"
+  },
+  "frame": {
+    "path": "reports/financial_exploration_frames_v1/ebc4dbb4fac4d06e273fb30680771a7576d5eb52d1c15106b2ea82c114bed69e/frame.json",
+    "sha256": "4319edb4bb57ce8584df2b2f915fe5cd7167055955c1e6919c3fc13914693eb5"
+  },
+  "audit": {
+    "path": "reports/financial_exploration_audit_v1/599d19a68318bb9e50940d350b2300fbb24289e2c2fa7615b88b966d9eb77310/manifest.json",
+    "sha256": "67dedd968bf3388d2c88382694d71e8f679618ea3851bf19fe053937fa9d2c80"
+  },
+  "pages": {
+    "path": "reports/financial_exploration_pages_v1/27513e7d20dd56226d22a8d8f8cf0bd08b282f5a4c6e7845f4db3e833439de3b/manifest.json",
+    "sha256": "b61b9d29a5e54ed4340c132196fb60b2cbd5989e585e83038b98900c3bb785d4"
+  },
+  "core": {
+    "path": "core/financial_exploratory_v1/07457be13ea6fee00268cf3736cae14f634c77cf58dcbd96380d3051593000f4/manifest.json",
+    "sha256": "ce83b2ae2e611b60e27a87cc2bdec06d06ecc06ea30bf3e49f067cbe2dc9d235"
+  },
+  "dataset": {
+    "path": "mart/financial_exploratory_v1/2cf4fa3662444a4b5ef8de2f8d06cfedfde37dde409d49db41035eb33a28e3b0/manifest.json",
+    "sha256": "20602ab88bcfb0ee7f3566b4f6989685da835c4187499f12e77f5d8a4cddfbf9"
+  },
+  "quality": {
+    "path": "reports/financial_exploration_quality_v1/624043ca0a66ed8b759abf0cc1dd5505fc4eb7a23e303358f2dc242f48e935e7/manifest.json",
+    "sha256": "f15bf86f130574779bb00efefdbf9f556cf46ad52bb0ddee8e3aad5588e3f970"
+  },
+  "model_status": "blocked",
+  "prospective_records": 0
+}
