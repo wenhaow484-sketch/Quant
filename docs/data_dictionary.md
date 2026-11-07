@@ -416,6 +416,8 @@ stock_code保留当时有效代码，不用2025年生效后的代码回写2021/2
 
 ## 财务历史探索 v1
 
+探索修复 v2 额外保留旧门控原因 `v1_guard`、当日证据根因 `new_root`、已定位的期末原页金额 `established_close`、新规则判断 `repair_guard` 和最终有效状态 `field_guard`。金额仍在 `native_value`；有正式 v3 事实时，另读 `strict_value` 及证明。开发核验表中的期初数、页码和日期只作取证，不覆盖原始金额，也不成为模型输入。开发和留出包均保存原权重、未知原因和原件哈希。[发布与字段查询](financial_repair_v2.md)
+
 | 字段或引用 | 单位、粒度与用途 |
 |---|---|
 | `field_events.security_id,report_period,day,field` | 字段事件唯一键。按日期精度在北京时间次日零点起查询，`day` 按来源区分供应商日期和原件日期 |

@@ -1,0 +1,40 @@
+{
+  "kind": "financial_repair_release_v2",
+  "protocol_sha256": "99bf85e29136497c3913547c9ce869539f104b26cddd466866fb7a22eb5c3695",
+  "baseline": {
+    "path": "reports/financial_exploration_quality_v1/624043ca0a66ed8b759abf0cc1dd5505fc4eb7a23e303358f2dc242f48e935e7/manifest.json",
+    "sha256": "f15bf86f130574779bb00efefdbf9f556cf46ad52bb0ddee8e3aad5588e3f970"
+  },
+  "development": {
+    "path": "reports/financial_repair_quality_v2/261e225eefc452026bfdf596445bc33ced7a033958c6e0f8c2359b3cf78c793c/manifest.json",
+    "sha256": "561a96cb2e91adfd80c4753eba3e8db51d8b9ac23817df3d53906d19e71d20d9"
+  },
+  "holdout_frame": {
+    "path": "reports/financial_repair_holdout_frames_v2/496994a3a2818ae0ea4aafed78c2c596da8310e651f86c8c0a9e7c4407dd82af/frame.json",
+    "sha256": "3796c3960eb99e304a30075296edc00c8afb849da1dd310d4d67ed6d8e6c5129"
+  },
+  "holdout_audit": {
+    "path": "reports/financial_exploration_audit_v1/9249c340be3d19ca8ce4f413d4569cbea307f0649d803811a4531fec36c38822/manifest.json",
+    "sha256": "e989169734296ff96260c7cbeff6f9cc1836a3aa8fa252b77ddaf5d905edcfa4"
+  },
+  "holdout": {
+    "path": "reports/financial_repair_quality_v2/82494a4a16bf73f37fa3f3f5640d1538358edd7cfe0b1013d50d27f19d87dd2d/manifest.json",
+    "sha256": "6b6ebac30630f23719e6279e79f4963cd55798bc01dd2fe71325be17582152ff"
+  },
+  "core": {
+    "path": "core/financial_exploratory_v2/15d091d6c5e37c88134c406483ff005cec36b74f19fc3e673d3d98d829c56a83/manifest.json",
+    "sha256": "a879745ca3e1e2ac29fe5269c9bd0b9072d73583a1ae06d39886809f76c6fc76"
+  },
+  "dataset": {
+    "path": "mart/financial_exploratory_v1/b6c802f6b9f226f290379fa3d171a1567cd99683c73093c265139b507f2e2352/manifest.json",
+    "sha256": "9f011ba6c20c8e9ce97219066c250e158ba2f2cafd082822a86e8c55f6635757"
+  },
+  "impact": {
+    "path": "reports/financial_repair_impact_v2/20be6fc438c9bb034b804397389737f6f19db969e00fa8ab2dbe9be4320d78d3/manifest.json",
+    "sha256": "5545389ae4f77d7db48d58ae8567fe7dcb03be2222bc4fc92629cd072695c221"
+  },
+  "acceptance": {
+    "path": "reports/financial_repair_acceptance_v2/58d488db879b8d79496462004fed40809a1bd6324ace2a474824cf7aff4c52c6/manifest.json",
+    "sha256": "03a938c5cfc4cd5dc959a4c1d1462c57b56887f1d91bfd18baa3b21c8ab003b1"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "kind": "financial_exploration_repair_protocol_v2",
+  "baseline": "config/financial_exploration_release_v1.json",
+  "baseline_quality": "f15bf86f130574779bb00efefdbf9f556cf46ad52bb0ddee8e3aad5588e3f970",
+  "holdout_seed": "shsz-asset-close-4b23b22-untouched-issuers-v2",
+  "per_direction_quarter": 4,
+  "holdout_frame": "v1 historical identities except all development-sample issuers and strict campaign issuers; four strata; 35 quarters; 140 packages per direction; original unconditional event-role weighting",
+  "estimand": "full retained probability frame, not successfully parsed events. Show official directory confirmed empty windows separately but do not count them as judged passes",
+  "acceptance": "apply unchanged v1 thresholds to BOTH development and independent holdout; repeated broad categories remain warnings; block two issuers with independently established identical material root and any unresolved critical early value",
+  "asset_guard": "for every issuer, isolate fiscal Q4 balance changes relative to the first unambiguous supplier close when subsequent versions consist only of comparative rows; a v3 official match can resolve. Also isolate independently confirmed wrong or ambiguous current amounts from disclosure until a matching closing value returns. Never substitute an adjusted opening as the previous fiscal close",
+  "unknowns": "no blanket reversals of v1 blocks; no day-level record is a contemporaneous receipt",
+  "model_contract": "unchanged config/financial_exploration_v1.json; static A/B/C, baseline and four-day delay, no training or account reads unless both quality gates pass"
+}

@@ -1,0 +1,11 @@
+{
+  "kind": "financial_repair_known_holds_release_v2",
+  "tested_gate_execution": {
+    "path": "reports/financial_static_abc_v2/8334997d57d26f8059705482409be22b30d09fdd4175f91a5b6e88bcb8ab545d/run.json",
+    "sha256": "b7e3f97f549d9318d35c9076347e568f28652c8b1ff4982f7ab432e69f285f78"
+  },
+  "manifest": {
+    "path": "reports/financial_repair_known_holds_v2/2e984bf28d205727c402196891cb3796ca19126cc3757e09896cc10b5563fb0d/manifest.json",
+    "sha256": "809d9163e028bc2cb1d768f42d9685ca18d40c91283d61e99845b5e38192b858"
+  }
+}

@@ -154,7 +154,8 @@ def run_continuous_portfolio(bundle,model_name,picks,save,*,progress=print,check
     return dict(metrics=metrics,errors=errors,independent=independent,scope=scope,days=days)
 
 
-def run_one(bundle,spec,registration,audit_ref,feature_parts,*,parent=None,progress=print,peak_memory=lambda:None):
+def run_one(bundle,spec,registration,audit_ref,feature_parts,*,parent=None,progress=print,peak_memory=lambda:None,
+            month_reader=read_month,output_directory=None,output_kind='price_volume_experiment_v1'):
     import scipy
     import xgboost as xgb
     started=time.monotonic()
@@ -174,7 +175,7 @@ def run_one(bundle,spec,registration,audit_ref,feature_parts,*,parent=None,progr
     train_input_hash=hashlib.sha256()
     added_missing=defaultdict(int)
     training_scan_rows=prediction_scan_rows=0
-    directory=new_experiment_directory(bundle,spec.name)
+    directory=output_directory if output_directory is not None else new_experiment_directory(bundle,spec.name)
     outputs={}
     def save(name,frame):
         path=directory/(name+'.parquet');parquet_new(frame,path)
@@ -182,7 +183,7 @@ def run_one(bundle,spec,registration,audit_ref,feature_parts,*,parent=None,progr
     with duckdb.connect(config={'threads':4,'memory_limit':'1024MB','temp_directory':''}) as con:
         con.execute("SET TimeZone='Asia/Shanghai'")
         for period in bundle.selected_periods:
-            frame=read_month(con,bundle,period,feature_parts[period])
+            frame=month_reader(con,bundle,period,feature_parts[period])
             training_scan_rows+=len(frame)
             by_stage={}
             for stage in counts:
@@ -220,12 +221,17 @@ def run_one(bundle,spec,registration,audit_ref,feature_parts,*,parent=None,progr
         del x,y
         with (directory/'model.ubj').open('xb') as stream: stream.write(model_bytes)
         outputs['model.ubj']=file_reference(bundle.settings,directory/'model.ubj')
+        if output_kind=='financial_static_cell_v2':
+            again=xgb.Booster()
+            again.load_model(str(directory/'model.ubj'))
+            if again.feature_names!=list(spec.feature_names):
+                raise ValueError('重新加载的财务实验模型特征不符')
         rows={k:[] for k in ('daily_metrics','tie_audit','selections','rank_tails','label_missing')}
         legacy_days=[];prediction_rows=0
         for period in bundle.selected_periods:
             # 由实际计划入场边界筛选，保留边界前一信号日所在月。
             if pd.Period(period,'M').end_time < plan.boundaries[1].tz_localize(None)-pd.Timedelta(days=40): continue
-            frame=read_month(con,bundle,period,feature_parts[period])
+            frame=month_reader(con,bundle,period,feature_parts[period])
             prediction_scan_rows+=len(frame)
             frame=frame.loc[frame.scorable&frame.stage.isin(('validation','diagnostic'))].copy()
             if frame.empty: continue
@@ -278,7 +284,7 @@ def run_one(bundle,spec,registration,audit_ref,feature_parts,*,parent=None,progr
         base_sample_same_as_m0=parent is not None or spec.name=='M0',
         m0_c_schema_note='Only the verified all-NULL day_volume column introduced by the old ABC union is omitted.',
         m0_original_model_scores_evaluation_exact=bool(spec.name=='M0' and exact),m0_corrected_c_financial_match=bool(spec.name=='M0' and exact))
-    report=dict(kind='price_volume_experiment_v1',schema_version=1,status='complete',research_ready=False,
+    report=dict(kind=output_kind,schema_version=1,status='complete',research_ready=False,
         experiment_id=directory.name,model_name=spec.name,plan_hash=plan.plan_hash,configuration=plan.record(),registration=registration,
         feature_audit=audit_ref,feature_names=list(spec.feature_names),feature_partitions=[file_reference(bundle.settings,bundle.settings.warehouse/r['partition']['path']) for r in feature_parts.values()],
         parent_experiment=parent['_reference'] if parent is not None else plan.inputs['baseline'],
