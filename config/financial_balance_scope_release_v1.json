@@ -1,0 +1,26 @@
+{
+  "kind": "financial_balance_scope_v1",
+  "route": "C",
+  "model_status": "blocked",
+  "policy_sha256": "0d4b1141afc03596eaf0464779e099f8dfeec7625925ccdcb63bcf9cc058452d",
+  "original_quality_gate": {
+    "path": "reports/financial_repair_acceptance_v2/58d488db879b8d79496462004fed40809a1bd6324ace2a474824cf7aff4c52c6/manifest.json",
+    "sha256": "03a938c5cfc4cd5dc959a4c1d1462c57b56887f1d91bfd18baa3b21c8ab003b1"
+  },
+  "known_holds": {
+    "path": "reports/financial_repair_known_holds_v2/2e984bf28d205727c402196891cb3796ca19126cc3757e09896cc10b5563fb0d/manifest.json",
+    "sha256": "809d9163e028bc2cb1d768f42d9685ca18d40c91283d61e99845b5e38192b858"
+  },
+  "probe": {
+    "path": "reports/balance_probe_v1/b68b3cea9e9d584c/receipt.json",
+    "sha256": "a1ad747079beae13e3d00b5ed832c65f0768994894f0bcf429ba352cc492d226"
+  },
+  "originals": {
+    "path": "reports/balance_originals_v1/0d4b1141afc03596/originals.json",
+    "sha256": "93a22aab788ba56c31ba36c90352196a24aba06e3b057540027cc3b28d97f3b1"
+  },
+  "scope": {
+    "path": "reports/financial_balance_scope_v1/4ba8a213fb4c75de0d7b48a6295ab537426c7eb6c3d3beaba19090a338eb1409/manifest.json",
+    "sha256": "c83868ea8ca314323512cc2f14e7b620d38218a8a3023178a687e77e27e2d21b"
+  }
+}

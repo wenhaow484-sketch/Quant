@@ -1,0 +1,16 @@
+{
+  "description": "PDF page locators for predeclared controls and two first annual reports. No amounts, substitutions or acceptance overrides. Pages are 1-based; inspect actual header/date/issuer/unit every time.",
+  "columns": ["issuer","security_name","filing_period","header_page","amount_page","column_index","width","statement_heading","currency_note_page"],
+  "rows": [
+    ["002317.SZ","广东众生药业股份有限公司","2020q4",109,110,0,2,"合并资产负债表",132],
+    ["601330.SH","绿色动力环保集团股份有限公司","2018q4",107,107,0,3,"合并资产负债表",null],
+    ["600519.SH","贵州茅台酒股份有限公司","2018q4",51,52,0,2,"合并资产负债表",null],
+    ["600519.SH","贵州茅台酒股份有限公司","2019q1",8,9,1,2,"合并资产负债表",null],
+    ["000001.SZ","平安银行股份有限公司","2019q4",133,133,0,2,"资产负债表",null],
+    ["000001.SZ","平安银行股份有限公司","2020q1",35,35,1,2,"资产负债表",null],
+    ["000099.SZ","中信海洋直升机股份有限公司","2020q4",60,61,0,2,"合并资产负债表",82],
+    ["000099.SZ","中信海洋直升机股份有限公司","2021q1",11,12,1,2,"合并资产负债表",null],
+    ["601318.SH","中国平安保险（集团）股份有限公司","2023q4",145,145,0,3,"合并资产负债表",null],
+    ["601318.SH","中国平安保险（集团）股份有限公司","2024q1",18,18,1,2,"合并资产负债表",null]
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "schema": "financial_balance_source_scope_v1",
+  "predecessor": "92cff0dbf74cea57784b4a39846ae15d26299fb2",
+  "population": "all 18 development alerts plus the 6 previously seen transition-table holdout alerts; regressions, not a new probability sample",
+  "controls_selection": "Named before reading their financial values; annual originals in the existing 64-issuer catalog, and the next Q1 comparative, irrespective of success. Controls cover industry, bank, insurance and policy transition years. Never replace a missing cell.",
+  "controls": [
+    ["600519.SH","2018q4","industrial"],
+    ["000001.SZ","2019q4","bank"],
+    ["000099.SZ","2020q4","industrial"],
+    ["601318.SH","2023q4","insurance"]
+  ],
+  "target_originals": [["002317.SZ","2020q4","2021-04-27"],["601330.SH","2018q4","2019-03-28"]],
+  "full_report_probes": [
+    ["002317.SZ","2020q4","20210426",false],
+    ["002317.SZ","2020q4","20210427",false],
+    ["002317.SZ","2020q4","20210427",true],
+    ["002317.SZ","2020q4","20220426",false],
+    ["002317.SZ","2020q4","20220426",true],
+    ["601330.SH","2018q4","20190328",false],
+    ["601330.SH","2018q4","20190430",false],
+    ["601330.SH","2018q4","20190430",true],
+    ["000001.SZ","2019q4","20201231",false],
+    ["600519.SH","2018q4","20191231",false]
+  ],
+  "complementary_probe": {"method":"get_fina_performance","params":{"symbol":"002317.SZ","end_quarter":"2020q4"}},
+  "decision": {
+    "A": "requires an explicit reusable A-share source discriminator for closing date, column role, accounting basis and publication/version; plus passage of the existing gate before ABC",
+    "B": "requires the same evidence for a predefined class based on filing structure or time, not names, observed equality, parsing success or performance",
+    "C": "if neither is evidenced, stop expanding supplier-based broad and restricted ABC. Preserve strict filing-backed scope, source facts and historical vetoes. Next: decision-time incremental snapshots and actual prospective predictions for existing price-volume model."
+  },
+  "usage": "source diagnostics only; no inference of original receipt and no model returns",
+  "clock": "date only, next calendar midnight Asia/Shanghai, existing signal and 183-day rule",
+  "impact": "compare documented fiscal ends against the published supplier lane of the known-holds version on identical frozen keys. Distinguish retrospective identification, dated evidence, selected states, actually used component provenance and paired numeric/availability differences. Never use future filings before their allowed time."
+}
