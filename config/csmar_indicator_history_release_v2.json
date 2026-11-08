@@ -1,0 +1,22 @@
+{
+  "kind": "csmar_indicator_history_release_v2",
+  "purpose": "supplier_supported_historical_exploration",
+  "protocol": "config/csmar_indicator_candidates_v2.json",
+  "protocol_sha256": "5686655f77a6c2baa5008de38fa35eaa20d6dc5a08ec9a2fc6558eb8d967a780",
+  "catalog_release": "config/csmar_indicator_release_v1.json",
+  "panel": {
+    "path": "mart/csmar_indicator_history_v2/e1d8129ba9ec24427292ac62b2cc8e1ddb4b5a4089a7d15d28c425dfc94076de/manifest.json",
+    "sha256": "9c34050f8d9b6aa83c4d7fec09bf4db07100466975e9c9c68691653795bb9f97"
+  },
+  "quality": {
+    "path": "reports/csmar_indicator_history_quality_v2/dc28c44e794416e12ccbd8f0f7cdb321088ba4152bf061d040b936de74966139/manifest.json",
+    "sha256": "c783c65b786640def55b20c137c7b8169fa6a058cb851a2e7cd117d2190c76b5"
+  },
+  "diagnostic": {
+    "path": "reports/csmar_indicator_diagnostic_v2/db630ae9524ad086fd45ae51b8fbbe0b0210a6d0b1d10c040c6700efc184c0d9/manifest.json",
+    "sha256": "78feb79946b74a5974d10ffdca16b635f311229c305aeefc72679dae724d06f2"
+  },
+  "model_training": "not_run",
+  "portfolio": "not_run",
+  "prospective": false
+}

@@ -1,0 +1,323 @@
+{
+  "version": "csmar-indicator-history-v2",
+  "purpose": "supplier_supported_historical_exploration",
+  "catalog_release": "config/csmar_indicator_release_v1.json",
+  "key_release": "config/financial_exploration_release_v1.json",
+  "comparison": "price_volume_v1",
+  "key_months": [
+    "2021-01",
+    "2026-10"
+  ],
+  "first_period": "2018-03-31",
+  "max_quarter_age_days": 200,
+  "tolerance": "0.00000051",
+  "terms_from": "config/csmar_indicator_candidates_v1.json",
+  "scope": "合并定期报告。按会计科目适用性取数，行业身份未逐期核准，不从缺项推定行业不适用。",
+  "units": "原生小数（非百分数）、周转为次；F090101C为元/元。按各字典出处核验，发布值六位小数，历史重建保留计算精度。",
+  "available": "Actual Annodt / Actudt from the frozen batch; next calendar day 00:00 Asia/Shanghai; original feature_available_at. No actual-time receipt claim; revisions do not renew age.",
+  "versions": "Keep Source=0, Typrep=A, FI_T1 regular marker on every dependency, IAR consistency, dated AEC chains and known filing holds. Unknown prior values remain unavailable. Post-hoc quality holds separate from contemporaneous missingness.",
+  "formula_policy": {
+    "instant": "同一期末",
+    "matched_ytd": "同一期内累计分子/分母；信号横截面可混合季节，统计各报告期构成。",
+    "same_period_yoy": "同一日历季同比；流量使用同长累计期间。",
+    "ttm_over_mean": "全年直接取全年；其他报告期=本期累计+上年全年-上年同期累计。分母为本期末与上年同期期末均值。",
+    "ttm_over_end": "同一TTM分子与本期末实收资本",
+    "gross_margin": "(revenue-cost)/revenue；FI_T5 DES只明确零；说明书PDF第42页要求收入>0。"
+  },
+  "excluded": {
+    "cumulative_flow_over_stock": [
+      "F050201B",
+      "F050501B",
+      "F040201B",
+      "F040501B",
+      "F041701B",
+      "F090101B"
+    ],
+    "prior_holds": [
+      "F090102C",
+      "F020108"
+    ],
+    "unapproved": [
+      "valuation",
+      "dividends",
+      "historical_industry"
+    ]
+  },
+  "evaluation": {
+    "groups": 5,
+    "min_pairs": 20,
+    "design_stage": "train",
+    "diagnostic_stages": [
+      "validation",
+      "diagnostic"
+    ],
+    "label": "label_open_post_20",
+    "sampling": "原冻结 scorable 三动量候选与原阶段成熟时钟；财务单列自身可用，以及18列同时有效的同证券日共同对照；标签只影响配对和报价均值。",
+    "direction": "原值降序，同值平均秩；负向假设按原符号报告。",
+    "transform": "无拟合、填补、去极值、缩放或结果驱动筛选",
+    "redundancy": "仅训练段当日量价有效候选，逐对有效样本的平均秩Spearman，至少20；绝对日均相关>=0.8仅标注。",
+    "uncertainty": {
+      "widths": [
+        21,
+        42
+      ],
+      "replicates": 4000,
+      "seed": 20261103
+    },
+    "future_experiment": "固定M0；B加入四项primary；C仅其当日可计算标志。沿用原候选顺序、NaN、成熟标签和交易契约。"
+  },
+  "candidates": [
+    {
+      "id": "csmar.FI_T1.F010101A",
+      "family": "流动比率",
+      "formula": "ratio",
+      "terms": [
+        "current_assets",
+        "current_liabilities"
+      ],
+      "denominator": "nonzero",
+      "basis": "instant",
+      "direction": "+",
+      "role": "control",
+      "rationale": "流动资产负债表格式"
+    },
+    {
+      "id": "csmar.FI_T1.F011201A",
+      "family": "资产负债率",
+      "formula": "ratio",
+      "terms": [
+        "liabilities",
+        "assets"
+      ],
+      "denominator": "nonzero",
+      "basis": "instant",
+      "direction": "-",
+      "role": "primary",
+      "rationale": "资本结构"
+    },
+    {
+      "id": "csmar.FI_T3.F030201A",
+      "family": "现金资产比率",
+      "formula": "ratio",
+      "terms": [
+        "cash_end",
+        "assets"
+      ],
+      "denominator": "nonzero",
+      "basis": "instant",
+      "direction": "+",
+      "role": "control",
+      "rationale": "现金及等价物期末余额"
+    },
+    {
+      "id": "csmar.FI_T5.F050204C",
+      "family": "总资产净利润率TTM",
+      "formula": "ttm_mean",
+      "terms": [
+        "profit",
+        "assets"
+      ],
+      "denominator": "nonzero",
+      "basis": "ttm_over_mean",
+      "direction": "+",
+      "role": "primary",
+      "rationale": "合并盈利能力"
+    },
+    {
+      "id": "csmar.FI_T5.F050504C",
+      "family": "净资产收益率TTM",
+      "formula": "ttm_mean",
+      "terms": [
+        "profit",
+        "equity"
+      ],
+      "denominator": "positive",
+      "basis": "ttm_over_mean",
+      "direction": "+",
+      "role": "control",
+      "rationale": "合并净利润及全部股东权益，与ROA同属盈利"
+    },
+    {
+      "id": "csmar.FI_T5.F053301B",
+      "family": "营业毛利率",
+      "formula": "gross_margin",
+      "terms": [
+        "revenue",
+        "cost"
+      ],
+      "denominator": "positive",
+      "basis": "matched_ytd",
+      "direction": "+",
+      "role": "control",
+      "rationale": "营业收入和营业成本均可识别"
+    },
+    {
+      "id": "csmar.FI_T5.F051501B",
+      "family": "营业净利率",
+      "formula": "ratio",
+      "terms": [
+        "profit",
+        "revenue"
+      ],
+      "denominator": "positive",
+      "basis": "matched_ytd",
+      "direction": "+",
+      "role": "control",
+      "rationale": "利润率家族"
+    },
+    {
+      "id": "csmar.FI_T5.F053401B",
+      "family": "研发费用率",
+      "formula": "ratio",
+      "terms": [
+        "rd",
+        "revenue"
+      ],
+      "denominator": "positive",
+      "basis": "matched_ytd",
+      "direction": "+",
+      "role": "control",
+      "rationale": "研发投入强度；缺报保留"
+    },
+    {
+      "id": "csmar.FI_T5.F051701B",
+      "family": "销售费用率",
+      "formula": "ratio",
+      "terms": [
+        "selling",
+        "revenue"
+      ],
+      "denominator": "positive",
+      "basis": "matched_ytd",
+      "direction": "-",
+      "role": "control",
+      "rationale": "费用负担；依赖行业结构"
+    },
+    {
+      "id": "csmar.FI_T8.F080602A",
+      "family": "总资产同比",
+      "formula": "growth_yoy",
+      "terms": [
+        "assets"
+      ],
+      "denominator": "positive",
+      "basis": "same_period_yoy",
+      "direction": "+",
+      "role": "control",
+      "rationale": "规模扩张对照"
+    },
+    {
+      "id": "csmar.FI_T8.F081002B",
+      "family": "净利润同比",
+      "formula": "growth_yoy",
+      "terms": [
+        "profit"
+      ],
+      "denominator": "positive",
+      "basis": "same_period_yoy",
+      "direction": "+",
+      "role": "control",
+      "rationale": "前期盈利才定义，保留转亏"
+    },
+    {
+      "id": "csmar.FI_T8.F081603B",
+      "family": "营业收入同比",
+      "formula": "growth_yoy_abs",
+      "terms": [
+        "revenue"
+      ],
+      "denominator": "nonzero",
+      "basis": "same_period_yoy",
+      "direction": "+",
+      "role": "primary",
+      "rationale": "同比经营增长，分母取绝对值"
+    },
+    {
+      "id": "csmar.FI_T6.F060101B",
+      "family": "利润现金含量",
+      "formula": "ratio",
+      "terms": [
+        "ocf",
+        "profit"
+      ],
+      "denominator": "positive",
+      "basis": "matched_ytd",
+      "direction": "+",
+      "role": "primary",
+      "rationale": "盈利时的现金兑现"
+    },
+    {
+      "id": "csmar.FI_T6.F060201B",
+      "family": "收入现金含量",
+      "formula": "ratio",
+      "terms": [
+        "cash_receipts",
+        "revenue"
+      ],
+      "denominator": "positive",
+      "basis": "matched_ytd",
+      "direction": "+",
+      "role": "control",
+      "rationale": "销售商品及提供劳务的收现"
+    },
+    {
+      "id": "csmar.FI_T4.F040205C",
+      "family": "应收账款周转率TTM",
+      "formula": "ttm_mean",
+      "terms": [
+        "revenue",
+        "ar"
+      ],
+      "denominator": "positive",
+      "basis": "ttm_over_mean",
+      "direction": "+",
+      "role": "control",
+      "rationale": "净额平均余额，适用相应营运资产格式",
+      "nonnegative_numerator": true
+    },
+    {
+      "id": "csmar.FI_T4.F040505C",
+      "family": "存货周转率TTM",
+      "formula": "ttm_mean",
+      "terms": [
+        "cost",
+        "inventory"
+      ],
+      "denominator": "positive",
+      "basis": "ttm_over_mean",
+      "direction": "+",
+      "role": "control",
+      "rationale": "存货净额平均余额",
+      "nonnegative_numerator": true
+    },
+    {
+      "id": "csmar.FI_T4.F041705C",
+      "family": "总资产周转率TTM",
+      "formula": "ttm_mean",
+      "terms": [
+        "revenue",
+        "assets"
+      ],
+      "denominator": "positive",
+      "basis": "ttm_over_mean",
+      "direction": "+",
+      "role": "control",
+      "rationale": "营业收入与平均资产",
+      "nonnegative_numerator": true
+    },
+    {
+      "id": "csmar.FI_T9.F090101C",
+      "family": "净利润TTM与期末实收资本",
+      "formula": "ttm_ratio",
+      "terms": [
+        "profit",
+        "capital"
+      ],
+      "denominator": "nonzero",
+      "basis": "ttm_over_end",
+      "direction": "+",
+      "role": "control",
+      "rationale": "每元期末实收资本；与盈利指标对照"
+    }
+  ]
+}

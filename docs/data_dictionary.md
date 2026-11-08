@@ -1,5 +1,7 @@
 # 第一版数据字典与字段映射
 
+CSMAR 历史指标面板以 `security_id, trade_date` 标识原候选，`feature_available_at` 是冻结信号时钟，`state_day` 连接该身份的共享状态。各指标的 `_status` 记录直接值、重建值或阻断原因，`_day` 是最后支撑披露的日期。字段证据表的 `first_used` 标记本版首次查询该版本的信号日期，真实的披露日、原始来源行与修订记录在该字段的证据明细中。[v2 字段及读取示例](csmar_indicator_history.md)
+
 CSMAR 通用目录按 `csmar.<源表>.<源字段>` 定位到本地 DES 定义、手册页、单位、覆盖及允许用途。FS、FI、IAR 和 AEC 的日期、报表类型与来源分别解释。全部 980 个来源字段可检索，426 个 FI 数值项与标识、日期、版本列分开。[最新指标目录及版本](csmar_indicator_library.md)
 
 CSMAR 财务使用独立字典，FS 的 A/B 报表范围和 AEC 的 A/B/C/D 列角色分别解释。公告 ID、原代码和原金额文本全部保留。衍生事件中的 `before_yuan / adjustment_yuan / after_yuan` 为定点金额，`stated_period` 保留供方所列报告期，`candidate_balance_date` 只为资产负债表期末候选，期初的实际余额日须由原文确认。链接、会计恒等式、字段名匹配和历史准入各有独立状态。[CSMAR 字段、复核与可用范围](csmar_financial.md)
