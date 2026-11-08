@@ -1,0 +1,266 @@
+{
+  "version": "csmar-indicators-v1",
+  "universe": "frozen Shanghai/Shenzhen ordinary A-share candidate keys including historical delistings",
+  "purpose": "supplier_supported_historical_exploration",
+  "selection": "DES meaning, financial category and explainable input dependencies; selected without labels, returns or performance",
+  "first_period": "2018-03-31",
+  "age_policy": "For the selected quarterly indicators only, at most 200 calendar days since statement end. A restatement cannot reset age.",
+  "max_quarter_age_days": 200,
+  "available": "Asia/Shanghai midnight on the calendar day after the actual announcement",
+  "tolerance": "0.00000051",
+  "design_period": "2023-12-31",
+  "design_signal": "2024-05-06T15:01:00+08:00",
+  "case_ids": [
+    "002317.SZ",
+    "601330.SH",
+    "300697.SZ",
+    "600519.SH",
+    "601318.SH",
+    "000001.SZ",
+    "000333.SZ",
+    "688111.SH"
+  ],
+  "terms": {
+    "assets": [
+      "FS_Combas",
+      "A001000000",
+      "资产总计"
+    ],
+    "liabilities": [
+      "FS_Combas",
+      "A002000000",
+      "负债合计"
+    ],
+    "equity": [
+      "FS_Combas",
+      "A003000000",
+      "所有者权益合计"
+    ],
+    "current_assets": [
+      "FS_Combas",
+      "A001100000",
+      "流动资产合计"
+    ],
+    "current_liabilities": [
+      "FS_Combas",
+      "A002100000",
+      "流动负债合计"
+    ],
+    "ar": [
+      "FS_Combas",
+      "A001111000",
+      "应收账款净额"
+    ],
+    "inventory": [
+      "FS_Combas",
+      "A001123000",
+      "存货净额"
+    ],
+    "capital": [
+      "FS_Combas",
+      "A003101000",
+      "实收资本(或股本)"
+    ],
+    "profit": [
+      "FS_Comins",
+      "B002000000",
+      "净利润"
+    ],
+    "revenue": [
+      "FS_Comins",
+      "B001101000",
+      "营业收入"
+    ],
+    "cost": [
+      "FS_Comins",
+      "B001201000",
+      "营业成本"
+    ],
+    "selling": [
+      "FS_Comins",
+      "B001209000",
+      "销售费用"
+    ],
+    "rd": [
+      "FS_Comins",
+      "B001216000",
+      "研发费用"
+    ],
+    "ocf": [
+      "FS_Comscfd",
+      "C001000000",
+      "经营活动产生的现金流量净额"
+    ],
+    "cash_receipts": [
+      "FS_Comscfd",
+      "C001001000",
+      "销售商品、提供劳务收到的现金"
+    ],
+    "cash_end": [
+      "FS_Comscfd",
+      "C006000000",
+      "期末现金及现金等价物余额"
+    ]
+  },
+  "candidates": [
+    {
+      "id": "csmar.FI_T1.F010101A",
+      "family": "流动比率",
+      "formula": "ratio",
+      "terms": ["current_assets", "current_liabilities"],
+      "denominator": "nonzero"
+    },
+    {
+      "id": "csmar.FI_T1.F011201A",
+      "family": "资产负债率",
+      "formula": "ratio",
+      "terms": ["liabilities", "assets"],
+      "denominator": "nonzero"
+    },
+    {
+      "id": "csmar.FI_T3.F030201A",
+      "family": "现金资产比率",
+      "formula": "ratio",
+      "terms": ["cash_end", "assets"],
+      "denominator": "nonzero"
+    },
+    {
+      "id": "csmar.FI_T5.F050201B",
+      "family": "总资产盈利",
+      "formula": "ratio",
+      "terms": ["profit", "assets"],
+      "denominator": "nonzero"
+    },
+    {
+      "id": "csmar.FI_T5.F050204C",
+      "family": "总资产盈利",
+      "formula": "ttm_mean",
+      "terms": ["profit", "assets"],
+      "denominator": "nonzero"
+    },
+    {
+      "id": "csmar.FI_T5.F050501B",
+      "family": "净资产收益率",
+      "formula": "ratio",
+      "terms": ["profit", "equity"],
+      "denominator": "positive"
+    },
+    {
+      "id": "csmar.FI_T5.F053301B",
+      "family": "毛利率",
+      "formula": "gross_margin",
+      "terms": ["revenue", "cost"],
+      "denominator": "nonzero"
+    },
+    {
+      "id": "csmar.FI_T5.F051501B",
+      "family": "营业净利率",
+      "formula": "ratio",
+      "terms": ["profit", "revenue"],
+      "denominator": "positive"
+    },
+    {
+      "id": "csmar.FI_T5.F053401B",
+      "family": "研发费用率",
+      "formula": "ratio",
+      "terms": ["rd", "revenue"],
+      "denominator": "positive"
+    },
+    {
+      "id": "csmar.FI_T5.F051701B",
+      "family": "销售费用率",
+      "formula": "ratio",
+      "terms": ["selling", "revenue"],
+      "denominator": "positive"
+    },
+    {
+      "id": "csmar.FI_T8.F080602A",
+      "family": "资产增长",
+      "formula": "growth_yoy",
+      "terms": ["assets"],
+      "denominator": "positive"
+    },
+    {
+      "id": "csmar.FI_T8.F081002B",
+      "family": "净利润增长",
+      "formula": "growth_yoy",
+      "terms": ["profit"],
+      "denominator": "positive"
+    },
+    {
+      "id": "csmar.FI_T8.F081603B",
+      "family": "营业收入增长",
+      "formula": "growth_yoy_abs",
+      "terms": ["revenue"],
+      "denominator": "nonzero"
+    },
+    {
+      "id": "csmar.FI_T6.F060101B",
+      "family": "利润现金含量",
+      "formula": "ratio",
+      "terms": ["ocf", "profit"],
+      "denominator": "positive"
+    },
+    {
+      "id": "csmar.FI_T6.F060201B",
+      "family": "收入现金含量",
+      "formula": "ratio",
+      "terms": ["cash_receipts", "revenue"],
+      "denominator": "positive"
+    },
+    {
+      "id": "csmar.FI_T4.F040201B",
+      "family": "应收周转",
+      "formula": "ratio",
+      "terms": ["revenue", "ar"],
+      "denominator": "positive",
+      "nonnegative_numerator": true
+    },
+    {
+      "id": "csmar.FI_T4.F040501B",
+      "family": "存货周转",
+      "formula": "ratio",
+      "terms": ["cost", "inventory"],
+      "denominator": "positive",
+      "nonnegative_numerator": true
+    },
+    {
+      "id": "csmar.FI_T4.F041701B",
+      "family": "总资产周转",
+      "formula": "ratio",
+      "terms": ["revenue", "assets"],
+      "denominator": "positive",
+      "nonnegative_numerator": true
+    },
+    {
+      "id": "csmar.FI_T9.F090101B",
+      "family": "净利润与股本",
+      "formula": "ratio",
+      "terms": ["profit", "capital"],
+      "denominator": "nonzero"
+    },
+    {
+      "id": "csmar.FI_T9.F090101C",
+      "family": "净利润与股本",
+      "formula": "ttm_ratio",
+      "terms": ["profit", "capital"],
+      "denominator": "nonzero"
+    },
+    {
+      "id": "csmar.FI_T9.F090102C",
+      "family": "净利润与股本",
+      "formula": "hold",
+      "terms": [],
+      "denominator": "unknown",
+      "hold": "latest_share_date_and_corporate_actions_unknown"
+    },
+    {
+      "id": "csmar.FI_T2.F020108",
+      "family": "披露基本每股收益",
+      "formula": "hold",
+      "terms": [],
+      "denominator": "unknown",
+      "hold": "weighted_shares_and_retrospective_EPS_versions_unverified"
+    }
+  ]
+}

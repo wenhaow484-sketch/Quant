@@ -1,0 +1,18 @@
+{
+  "kind": "csmar_indicator_release_v1",
+  "wide": {
+    "path": "reports/csmar_wide_v1/d6b6c232297d4c4966314cf6/manifest.json",
+    "sha256": "edfa52018b5dc434b5c16ad3123a4e38650e5a2c71a5c1439e2b5e935841d5d0"
+  },
+  "catalog": {
+    "path": "reports/csmar_indicator_catalog_v1/92a24ded55057326af60baef/manifest.json",
+    "sha256": "5f230dacfc9571f752182dee91a398b12d697aded11ace705ad2773a749e7bf8"
+  },
+  "acceptance": {
+    "path": "reports/csmar_indicator_acceptance_v1/e6614ddf2d6e930e6b927a52/manifest.json",
+    "sha256": "092268cccfa1d1daf8778a825e04e7bab10936bed701be8cc3e7aea1c81e819f"
+  },
+  "policy": "config/csmar_indicator_candidates_v1.json",
+  "scope": "current export and conditional historical exploration",
+  "models": "not_run"
+}

@@ -2,7 +2,7 @@
 
 量价取自 PandaData，新财务数据从 CSMAR 手动导入。Parquet 保存长期数据，DuckDB 提供查询。当前投资范围为沪深普通 A 股，保留历史已退市证券，北交所在本阶段范围外。已发布2021年1月—2026年10月的70个月候选Core/Mart、三项动量特征的XGBoost基线及冻结Top4模拟回测。各版本以相应验收与实验清单为准；历史市场全集完整性和实际可成交收益仍待验证，整体保持 `research_ready=false`。旧QMT/PTrade接口已退出活动依赖。
 
-新财务来源 CSMAR 已接入两张本地更正表。运行 `python scripts/csmar_financial.py check` 查看事件发布、数据缺项和使用范围。当前还缺三张基础财报及实际公布日期资料。[CSMAR 导入、真实验收与下载清单](docs/csmar_financial.md)
+CSMAR 已接入基础报表、实际与预约披露日期、更正事件及 FI 全部 11 类指标。运行 `python scripts/csmar_library.py check` 查看固定发布，`python scripts/csmar_library.py search 每股` 检索字段、定义和用途。当前截面可按表查询，冻结候选另有按历史时点取数的入口。[指标清单、覆盖和可运行命令](docs/csmar_indicator_library.md)
 
 已有 PandaData 沪深财报使用独立的财务 Core 与披露事件 Mart。该来源的年度期末、正式重述与调整后期初难以区分，已停止扩大以年末总资产为分母的全市场实验，严格 v3 在原范围内继续使用。`python scripts/financial_balance_scope.py verify` 可复查定版及实际影响。[来源、覆盖与路线决定](docs/financial_balance_scope.md)
 

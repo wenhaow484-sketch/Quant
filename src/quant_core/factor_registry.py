@@ -14,7 +14,18 @@ SCOPE = '沪深普通A股历史候选池，保留历史退市证券；不代表�
 AVAILABILITY = '信号日15:01 Asia/Shanghai为历史假设；实际历史接收时间未验证'
 
 
-def factor_record(factor_id):
+def factor_record(factor_id, *, financial_library=None):
+    if financial_library is not None and factor_id.startswith('csmar.'):
+        if factor_id not in financial_library.specs:
+            raise ValueError('来源字段尚未列入冻结的财务特征集合')
+        source=financial_library.catalog[factor_id]
+        eligible=source['history_status']=='conditional_history'
+        return dict(factor_id=factor_id,name=source['name'],version=financial_library.policy['version'],
+                    definition=source['source_definitions'],dependencies=source['dependencies'],
+                    availability=financial_library.policy['available'],scope=SCOPE,
+                    data_status=source['history_status'],missing_policy=source['block_reason'] or '逐项保留缺失原因',
+                    value_source=financial_library.release['id'],admission='按记录核验后作历史探索' if eligible else '仅查询供应商截面',
+                    implementation=dict(module='src/quant_core/csmar_indicator_library.py',callable='IndicatorLibrary.features'))
     if factor_id in FINANCIAL_FACTORS:
         return dict(factor_id=factor_id, version=FINANCIAL_VERSION, name=NAMES[factor_id],
             definition=dict(formula=FINANCIAL_FACTORS[factor_id][1], unit='decimal_ratio'),

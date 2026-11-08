@@ -1,0 +1,62 @@
+{
+  "AEC_FinErrCrrct": [
+    "4dec748d1fc244e434736ff0139a20ca3a43e906e629985e2ff00585144981e9"
+  ],
+  "AEC_FinResAnn": [
+    "a542bfcffe506c144547dea41958651a34cf6c3830047e4e7a205420c2444884"
+  ],
+  "FI_T1": [
+    "a41a14a81bf73bfc52dadf882c86ed9cef18508d5bb876a270fb123d46662d5b"
+  ],
+  "FI_T10": [
+    "f125340cf1541765c8bea9ac4cdb03e057496e3a3e71dd9ad4d3d70fe114432b"
+  ],
+  "FI_T11": [
+    "52639c5df9d78d41fe058196304e2c972337c6c02388f1f8e7031dde9d6607ee"
+  ],
+  "FI_T2": [
+    "7220657c6ee1d18e722ac921dbbc1a17b98662f1af7a2f0271cb169c0dd8ce2c"
+  ],
+  "FI_T3": [
+    "3153b048bbcb8bf11b7ce3699394c86a1f4342489f9d16de4a0328a6f2d36f85"
+  ],
+  "FI_T4": [
+    "6a358a08f98c5866bd446c2fdfc0c7d5e320a5e1cd70855927ae5976022b0597"
+  ],
+  "FI_T5": [
+    "4647baae36f870ec2c49e39f6c18d81fe839ca3304c1bfbce8170b1861282096"
+  ],
+  "FI_T6": [
+    "7a4893e2c18ded4d6c1a2ee8108a60390909c83b44682067145b4cd4fe8cce51"
+  ],
+  "FI_T7": [
+    "f957fb2a1bcd45e3f665cf55d9dec565ee47a6d76beea4506d39d3858d38072b"
+  ],
+  "FI_T8": [
+    "f00fdf12369d266899a205e2d159ca3aa947d18062f56db27586950ff9711cf9"
+  ],
+  "FI_T9": [
+    "112298d931277cd63dcec68ea1be171cf8c3f74d7fd251a585556e7333fd158e"
+  ],
+  "FN_FN046": [
+    "ccebec2e7393e6f820ad515f03ac470a9f1720fdc10465f4e703b0f40d28a4fa"
+  ],
+  "FS_Combas": [
+    "c77ee665cb393fb85f74d1991907249addbbb12835395935d1c34037ebb70ba6"
+  ],
+  "FS_Comins": [
+    "2ff7a356fc5800efc6230dd0107f15bb760178b10e8152fa84340948e1eec542"
+  ],
+  "FS_Comscfd": [
+    "cc3261a1263cbfcdf6905173fd8f48f12925931ada4fcc59ac7e2530a3d4bbdc"
+  ],
+  "FS_Comscfi": [
+    "2552860d90aab0b2d840b1290c7b3a3477be080522d5dfb6787b91b17ffef36f"
+  ],
+  "IAR_Forecdt": [
+    "b50f67e8083579dae01f61e8def1f8ce6e6c6016971d92a2fd2c3e1311dc4ce7"
+  ],
+  "IAR_Rept": [
+    "7ade093bdea35a564994f4d96850bd8904f3bf821f58960439fa294ce6de1422"
+  ]
+}

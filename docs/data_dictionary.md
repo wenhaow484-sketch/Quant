@@ -1,5 +1,7 @@
 # 第一版数据字典与字段映射
 
+CSMAR 通用目录按 `csmar.<源表>.<源字段>` 定位到本地 DES 定义、手册页、单位、覆盖及允许用途。FS、FI、IAR 和 AEC 的日期、报表类型与来源分别解释。全部 980 个来源字段可检索，426 个 FI 数值项与标识、日期、版本列分开。[最新指标目录及版本](csmar_indicator_library.md)
+
 CSMAR 财务使用独立字典，FS 的 A/B 报表范围和 AEC 的 A/B/C/D 列角色分别解释。公告 ID、原代码和原金额文本全部保留。衍生事件中的 `before_yuan / adjustment_yuan / after_yuan` 为定点金额，`stated_period` 保留供方所列报告期，`candidate_balance_date` 只为资产负债表期末候选，期初的实际余额日须由原文确认。链接、会计恒等式、字段名匹配和历史准入各有独立状态。[CSMAR 字段、复核与可用范围](csmar_financial.md)
 
 年度总资产来源核查使用独立的本地旁证，不改变下面的旧字段。`balance_date` 是原表所列余额日；`role` 为原年度期末、明示重述期末、该次披露列示的期末或调整后次年期初。`basis` 指本列采用的会计基础，`day/usable_from/received_at` 分别为正式披露日、假设可用时点和本次历史取件时间。每格有原金额、原单位、换算金额、显示精度、范围、币种、PDF 哈希和表头/数值页。供应商日期、金额、版本和隔离原因另存；不能推知其原始列角色。`b_selected` 指旧期间字段实际可取，`*_used_valid` 还要求通过该证券日完整因子及 183 日检查。详见[余额来源、分母与排名定义](financial_balance_scope.md)。
