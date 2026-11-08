@@ -2,6 +2,8 @@
 
 CSMAR 首批 18 个历史指标覆盖原 70 个月冻结候选。面板、来源、逐月覆盖与固定单因子诊断分别发布，使用 `python scripts/csmar_indicator_history.py verify` 核验本地版本。[指标口径与运行命令](docs/csmar_indicator_history.md)
 
+四项财务代表另有 250 自然日主方案与 200 日对照。两套使用相同证券日、原静态 XGBoost 和 Top4 交易契约。工作台可读取已发布的四月覆盖、模型和逐相位账户汇总。[口径、实验结果及重放命令](docs/csmar_four_age_experiment.md)
+
 量价取自 PandaData，新财务数据从 CSMAR 手动导入。Parquet 保存长期数据，DuckDB 提供查询。当前投资范围为沪深普通 A 股，保留历史已退市证券，北交所在本阶段范围外。已发布2021年1月—2026年10月的70个月候选Core/Mart、三项动量特征的XGBoost基线及冻结Top4模拟回测。各版本以相应验收与实验清单为准；历史市场全集完整性和实际可成交收益仍待验证，整体保持 `research_ready=false`。旧QMT/PTrade接口已退出活动依赖。
 
 CSMAR 已接入基础报表、实际与预约披露日期、更正事件及 FI 全部 11 类指标。运行 `python scripts/csmar_library.py check` 查看固定发布，`python scripts/csmar_library.py search 每股` 检索字段、定义和用途。当前截面可按表查询，冻结候选另有按历史时点取数的入口。[指标清单、覆盖和可运行命令](docs/csmar_indicator_library.md)

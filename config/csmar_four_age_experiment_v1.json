@@ -1,0 +1,137 @@
+{
+  "version": "csmar-four-age-static-v1",
+  "parent_commit": "84428afca904d728e3b501c2e93e4c6f9bf246e2",
+  "parent_release": {
+    "file": "config/csmar_indicator_history_release_v2.json",
+    "sha256": "b2ddc5317619d035f3d7f384868274ed8e4aac2763e65a0a81ca10b428c09048"
+  },
+  "parent_protocol_sha256": "5686655f77a6c2baa5008de38fa35eaa20d6dc5a08ec9a2fc6558eb8d967a780",
+  "static_plan": {
+    "file": "config/price_volume_experiment_v1.json",
+    "sha256": "55b6a330312127e69637e29c71b6c669ab11b865e31e5a6a09a520ffa2dc79d5"
+  },
+  "reference_study": "price_volume_v1",
+  "m0_sha256": "31e012eaa6ff34e4cac2ac9e157b7baebba0c0ee01350895d858862663891f5d",
+  "indicators": [
+    "csmar.FI_T1.F011201A",
+    "csmar.FI_T5.F050204C",
+    "csmar.FI_T8.F081603B",
+    "csmar.FI_T6.F060101B"
+  ],
+  "ages": {
+    "primary": 250,
+    "control": 200,
+    "unit": "calendar_days_inclusive_since_latest_disclosed_report_end",
+    "clock": "15:01 Asia/Shanghai",
+    "age_bins": [
+      0,
+      91,
+      181,
+      201,
+      226,
+      251
+    ],
+    "date_only": "actual disclosure plus one calendar day at midnight Asia/Shanghai",
+    "correction_through": "2026-10-31",
+    "fallback_to_older_period": false
+  },
+  "motivation": "Reduce mechanical gaps between the September close and the next public report. Prior 200-day diagnostics have been seen. No horizon search.",
+  "models": [
+    "A",
+    "B_250",
+    "C_250",
+    "B_200",
+    "C_200"
+  ],
+  "comparisons": [
+    [
+      "B_250",
+      "A"
+    ],
+    [
+      "C_250",
+      "A"
+    ],
+    [
+      "B_250",
+      "C_250"
+    ],
+    [
+      "B_200",
+      "A"
+    ],
+    [
+      "C_200",
+      "A"
+    ],
+    [
+      "B_200",
+      "C_200"
+    ],
+    [
+      "B_250",
+      "B_200"
+    ],
+    [
+      "C_250",
+      "C_200"
+    ]
+  ],
+  "training": "Frozen static QuantileDMatrix, dense float32, NaN for B, numeric zero/one reconstructed availability for C. Exact A gate and repeat fits, fixed original order and mature labels.",
+  "portfolio": "Original C contract, Top4, all 21 phases; costs, pre-open slots, tie salt, retries and terminal marks as frozen.",
+  "coverage": {
+    "pools": [
+      "all_frozen",
+      "price_volume_valid"
+    ],
+    "periods": [
+      "all",
+      "signal_year",
+      "signal_month",
+      "stage"
+    ],
+    "units": [
+      "each",
+      "any",
+      "all_four"
+    ],
+    "daily": [
+      "equal_weight_mean",
+      "p10",
+      "min_and_date"
+    ],
+    "april": "daily March/April/May for every year; gap lengths measured as consecutive signal sessions when the control loses joint availability relative to primary",
+    "lineage": "Every common valid cell must match numeric value, report period, native locator, supporting day, path and dated source components; every recovery age 201..250 only."
+  },
+  "evaluation": {
+    "groups": [
+      "both_complete",
+      "restored_at_least_one",
+      "other_incomplete"
+    ],
+    "additional": "became_complete",
+    "year": "planned entry year, April by signal date",
+    "metrics": [
+      "ic",
+      "rank_ic",
+      "top4_return",
+      "q1_return",
+      "q2_return",
+      "q3_return",
+      "q4_return",
+      "q5_return"
+    ],
+    "uncertainty": {
+      "blocks": [
+        21,
+        42
+      ],
+      "repeats": 4000,
+      "seed": 20261103
+    },
+    "accounts": "all phases and pair differences; cash, costs, drawdown, realized and terminal P&L, positive and negative concentration, selected and held 201..250-day reports"
+  },
+  "calendar_replay": "Use registered raw hashes wherever present; missing legacy raw may only be replaced at the normalized calendar layer by the previously frozen vector digest plus every Mart window digest. Verify execution inputs and reproduce M0 before any B/C.",
+  "purpose": "exploratory_historical_reconstruction",
+  "prospective": false
+}

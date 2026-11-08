@@ -1,0 +1,39 @@
+{
+  "version": "csmar-four-age-static-release-v1",
+  "scope": "exploratory_historical_reconstruction",
+  "status": "complete",
+  "registration": {
+    "path": "reports/csmar_four_age_v1/registrations/627b9cf5eacb01e7389bf8b2f3587a84bf9fe565b351c43452faed5efcc59522/registration.json",
+    "sha256": "8000f566ad53e8208f4085a6e14969ea95632c9da7f5f67b059c55c697eb88d3"
+  },
+  "panel": {
+    "path": "mart/csmar_four_age_v1/54fb653d83b5baf428785a36efdca6a4a428abaa3ebe60c1865e4c1b07c29892/manifest.json",
+    "sha256": "bf94798adfc86e378631b608c3e56072d956d2555a2e3496cb53337cad1e796a"
+  },
+  "parent_panel": {
+    "path": "mart/csmar_indicator_history_v2/e1d8129ba9ec24427292ac62b2cc8e1ddb4b5a4089a7d15d28c425dfc94076de/manifest.json",
+    "sha256": "9c34050f8d9b6aa83c4d7fec09bf4db07100466975e9c9c68691653795bb9f97"
+  },
+  "quality": {
+    "path": "reports/csmar_four_age_v1/quality/2a1d6daf17de73f984376859c4a451791d280944fd2082331c90654b04fe3278/manifest.json",
+    "sha256": "81e2f5c34e6fd89a0a88ba77f17998c52b4bb2649da07592cac721c64ed44b7e"
+  },
+  "models": {
+    "path": "models/csmar_four_age_v1/1331799868be9ff836fe026fb6fcc44e96e1a1948448a51a9e1cbe79bca1a456/manifest.json",
+    "sha256": "3b8124633c5163811f0cf5e16d5420d59bb9951355c3b02d120556db1a48519a"
+  },
+  "comparison": {
+    "path": "reports/csmar_four_age_v1/comparison/cb078aa8ec3b3d87ae2f742f8b7ecc68019d7c4d5878a557902330e2481f17bc/manifest.json",
+    "sha256": "b3bfa791b1fae03a308c648ddd41f8c580a768943e5724849c483de08be999d7"
+  },
+  "ages": {
+    "primary": 250,
+    "control": 200
+  },
+  "model_count": 5,
+  "paired_comparisons": 8,
+  "phases_per_model": 21,
+  "frozen_candidate_rows": 6939945,
+  "prediction_rows_per_model": 3381349,
+  "prospective": false
+}
