@@ -26,6 +26,11 @@ def main():
     release=commands.add_parser('publish')
     release.add_argument('--wide',required=True,type=Path)
     release.add_argument('--manual-index',required=True,type=Path)
+    term=commands.add_parser('term',help='查询已冻结财务科目的历史金额、公告版本及来源行')
+    term.add_argument('--security',required=True)
+    term.add_argument('--term',required=True)
+    term.add_argument('--period',required=True)
+    term.add_argument('--at',required=True,help='带时区的时刻，或以北京时间15:01查询的自然日')
     for action in ('check','search','table','history','features','coverage','accept'):
         cmd=commands.add_parser(action)
         cmd.add_argument('--catalog',type=Path)
@@ -56,6 +61,15 @@ def main():
     if args.command=='import':
         path,reused=import_wide(settings,args.input,args.docs,args.base,
                                 declared=read(args.export_info) if args.export_info else None)
+    elif args.command=='term':
+        from quant_core.csmar_indicator_pit import Unavailable
+        from quant_core.style_review import query_term
+        try:
+            fact=query_term(settings,args.security,args.term,args.period,args.at)
+        except Unavailable as exc:
+            fact=dict(value=None,reason=str(exc))
+        print(json.dumps(fact,default=str,ensure_ascii=False,allow_nan=False))
+        return
     elif args.command=='publish':
         path,reused=publish(settings,args.wide,args.manual_index)
     else:

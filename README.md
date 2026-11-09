@@ -1,5 +1,7 @@
 # A 股 AI 辅助量化研究系统
 
+财务与规模风格 V1 可用 `python scripts/style_characteristics.py status` 查看冻结实验，或在工作台打开“财务与规模风格”。70 个月覆盖、单股组成项、已核准的股本日期和完整相位结果见[方法、结果与运行命令](docs/style_characteristics.md)。
+
 CSMAR 首批 18 个历史指标覆盖原 70 个月冻结候选。面板、来源、逐月覆盖与固定单因子诊断分别发布，使用 `python scripts/csmar_indicator_history.py verify` 核验本地版本。[指标口径与运行命令](docs/csmar_indicator_history.md)
 
 四项财务代表另有 250 自然日主方案与 200 日对照。两套使用相同证券日、原静态 XGBoost 和 Top4 交易契约。工作台可读取已发布的四月覆盖、模型和逐相位账户汇总。[口径、实验结果及重放命令](docs/csmar_four_age_experiment.md)

@@ -1,0 +1,259 @@
+{
+  "version": "quant-cn-financial-style-v1",
+  "purpose": "supplier_supported_historical_exploration",
+  "period": [
+    "2021-01",
+    "2026-10"
+  ],
+  "expected_rows": 6939945,
+  "age_days": 250,
+  "source_cutoff": "2026-10-31",
+  "signal": "15:01 Asia/Shanghai",
+  "availability": "Actual announcement date + one calendar day at 00:00 Asia/Shanghai; no receipt implied.",
+  "financial_parent": "config/csmar_sector_release_v1.json",
+  "frozen_four": "config/csmar_four_age_release_v1.json",
+  "reference": "docs/research_reference_summary.json",
+  "price_volume": "price_volume_v1",
+  "features": {
+    "size": [
+      "规模",
+      "ln(P_A × N_A / 1元)",
+      "对数元",
+      "PandaData未复权收盘与有证据的生效A股总本",
+      "market",
+      "大表示A股规模大"
+    ],
+    "bp": [
+      "账面市值比",
+      "归母普通股权益 / (P_A × 发行人全部普通股数)；两者须正",
+      "小数",
+      "CSMAR归母权益、非普通权益及股份权利证据",
+      "value",
+      "高表示每元报价估值对应更多账面权益"
+    ],
+    "ep": [
+      "盈利收益率",
+      "普通股利润TTM / (P_A × 发行人全部普通股数)；保留零与亏损",
+      "小数",
+      "CSMAR归母净利润、非普通分配及股份权利证据",
+      "value",
+      "高表示盈利收益率高"
+    ],
+    "parent_roe_ttm": [
+      "归母ROE TTM",
+      "归母净利润TTM / 本期末及上年同期期末归母权益均值；两端均正",
+      "小数",
+      "FS_Comins.B002000101、FS_Combas.A003100000；原生参照 FI_T5.F053004C",
+      "profitability",
+      "高表示整体归母权益回报高"
+    ],
+    "revenue_yoy": [
+      "营业收入同比",
+      "同季累计营业收入差 / 上年同期累计收入绝对值",
+      "小数",
+      "FI_T8.F081603B；金融列报收入另名，仅用已验收路径",
+      "growth",
+      "沿用负基数旧定义"
+    ],
+    "leverage": [
+      "资产负债率",
+      "同一合并期末总负债 / 总资产；总资产>0，负负债待核",
+      "小数",
+      "FI_T1.F011201A",
+      "leverage",
+      "高表示负债占比高"
+    ],
+    "cash_profit": [
+      "累计经营现金流／合并净利润",
+      "同累计期CFO / 合并净利润；净利润>0",
+      "小数",
+      "FI_T6.F060101B",
+      "cash_quality",
+      "负CFO保留；近零正利润可产生极值"
+    ],
+    "roa_ttm": [
+      "合并ROA TTM（对照）",
+      "合并净利润TTM / 本期末及上年同期期末总资产均值",
+      "小数",
+      "FI_T5.F050204C",
+      "profitability_control",
+      "对照；与归母ROE互换"
+    ]
+  },
+  "market_uses": [
+    "current_query",
+    "retrospective_exposure_only",
+    "supplier_supported_historical_exploration",
+    "event_verified_reconstruction",
+    "blocked"
+  ],
+  "standardization": {
+    "pool": "original price_volume_valid and finite for this feature on the same signal day",
+    "min_n": 100,
+    "quantiles": [
+      0.01,
+      0.99
+    ],
+    "method": "linear",
+    "weight": "equal",
+    "std_ddof": 0,
+    "neutralization": "only with admitted point-in-time industry and size, full rank; never Size on itself"
+  },
+  "audit": {
+    "api_cap": 40,
+    "ordinary_seed": "quant-style-v1-20261109",
+    "boards": {
+      "深主板": "00",
+      "创业板": "30",
+      "沪主板": "60",
+      "科创板": "688"
+    },
+    "dates": [
+      "2021-04-30",
+      "2022-04-29",
+      "2023-04-28",
+      "2024-04-30",
+      "2025-04-30",
+      "2026-04-30"
+    ],
+    "selection": "smallest SHA256(seed|date|stock_code) from frozen board/date, before outcomes; no replacement",
+    "targets": [
+      [
+        "300750.SZ",
+        "2023-04-26",
+        "送转除权"
+      ],
+      [
+        "600030.SH",
+        "2022-02-15",
+        "A/H配股上市与除权时钟"
+      ],
+      [
+        "600519.SH",
+        "2025-08-01",
+        "回购注销核验窗口"
+      ],
+      [
+        "600900.SH",
+        "2023-01-30",
+        "股份发行与上市日期"
+      ],
+      [
+        "000725.SZ",
+        "2024-04-30",
+        "A/B分类权利"
+      ],
+      [
+        "000001.SZ",
+        "2025-10-27",
+        "优先股与非普通分配"
+      ],
+      [
+        "601318.SH",
+        "2025-10-30",
+        "A/H与保险"
+      ],
+      [
+        "300114.SZ",
+        "2025-02-14",
+        "换码前"
+      ],
+      [
+        "302132.SZ",
+        "2025-02-17",
+        "换码后"
+      ],
+      [
+        "000918.SZ",
+        "2023-06-01",
+        "历史退市证券"
+      ],
+      [
+        "688981.SH",
+        "2024-04-30",
+        "科创板跨类别"
+      ],
+      [
+        "300697.SZ",
+        "2023-04-28",
+        "期末期初审计对照"
+      ]
+    ]
+  },
+  "composition": {
+    "mom": [
+      "mom_5",
+      "mom_10",
+      "mom_20"
+    ],
+    "R0": [],
+    "R1": [
+      "roa_ttm",
+      "revenue_yoy",
+      "leverage",
+      "cash_profit"
+    ],
+    "R2": [
+      "roa_ttm",
+      "revenue_yoy",
+      "leverage",
+      "cash_profit",
+      "size"
+    ],
+    "R3": [
+      "roa_ttm",
+      "revenue_yoy",
+      "leverage",
+      "cash_profit",
+      "size",
+      "bp",
+      "ep"
+    ],
+    "R4": [
+      "parent_roe_ttm",
+      "revenue_yoy",
+      "leverage",
+      "cash_profit",
+      "size",
+      "bp",
+      "ep"
+    ],
+    "R4_mask": [
+      "has_parent_roe_ttm",
+      "has_revenue_yoy",
+      "has_leverage",
+      "has_cash_profit",
+      "has_size",
+      "has_bp",
+      "has_ep"
+    ]
+  },
+  "comparisons": [
+    "R1-R0",
+    "R2-R1",
+    "R3-R2",
+    "R4-R3",
+    "R4-R0",
+    "R4-R4_mask"
+  ],
+  "design": {
+    "principal": "native/project raw in named float32 matrix with NaN. All original rows, maturity, time splits and ordinal. Mask only uses as-of availability.",
+    "model": "frozen static XGBoost 120 rounds, seed and parameters from four-age registration",
+    "account": "same Top4, 20 market days, 21 phases, original fees/tie policy, open fill and mark-to-market",
+    "reuse": "require verified original exact A and B250 inputs, predictions and ledgers. Isolate any corrected R1 before incremental comparison.",
+    "market_gate": "requires justified dated market eligibility in frozen training and evaluation pools; a handful of event witnesses alone cannot support the registered cross-section (100 finite securities).",
+    "diagnostic": "all signs predeclared; training pairwise Spearman and N, own and common 7+1, paired profitability on shared names, five pre-label sorted buckets, original mature 20-day labels",
+    "blocks": [
+      21,
+      42
+    ],
+    "bootstrap_seed": 20261103,
+    "stress_cost": false,
+    "prospective": false
+  },
+  "references": [
+    "https://www.msci.com/documents/10199/2935796a-0a80-4050-934a-12966d1e2518",
+    "https://www.msci.com/research-and-insights/blog-post/vive-la-difference-active-factor-strategies-in-china-a-shares",
+    "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library/f-f_factors.html"
+  ]
+}

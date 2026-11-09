@@ -13,7 +13,7 @@ from ui.presentation import (CORE_COLUMNS, HELP, LABELS, MONEY, QUANTILES, STRAT
 
 
 PAGES = ("研究总览", "数据质量中心", "模型研究中心", "策略回测实验室", "个股诊断中心", "研究记录与实验管理")
-WORKFLOW_PAGES = ("研究任务", "因子登记与诊断", "新版实验与组合", "CSMAR 财报年龄对照")
+WORKFLOW_PAGES = ("研究任务", "因子登记与诊断", "新版实验与组合", "CSMAR 财报年龄对照", "财务与规模风格")
 
 
 def context():

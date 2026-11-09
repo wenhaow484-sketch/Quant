@@ -1,0 +1,27 @@
+{
+  "version": "quant-cn-financial-style-v1",
+  "finance": {
+    "path": "mart/style_characteristics_v1/finance/b37c8f3acb60ba05ec2ff3b9a1f0cc81cd5ad8cf52ac76cd24077718de1334a9/manifest.json",
+    "sha256": "9f98a7f6fd6601b72bde8ef249e7549cf175d288ba2ccfab8b5de6aca1480c13"
+  },
+  "market": {
+    "path": "reports/style_characteristics_v1/market/6dd4f5d473bede31a0e48398195d59b1df4b5e9e52537fd7c66baac2c66f1395/manifest.json",
+    "sha256": "0c8fcfa5ff561d44daadd2b62fe56bffd79cdfe8e5677bd41e934f1435888356"
+  },
+  "panel": {
+    "path": "mart/style_characteristics_v1/panel/4f98c67ecc2c5874502e5fd133bb1f95e1211aa76b66764f82a9c2a7cb02a82b/manifest.json",
+    "sha256": "74d6ae6bddd9d320ffd3a2c3f5c4115d35e02d86d34ccf54f6c6b4c2fddde3cf"
+  },
+  "diagnostics": {
+    "path": "reports/style_characteristics_v1/diagnostics/df4a06a5fd802abb6e2ff1c88541e9d9b28d3ef06436420ed5deca25b5c9b7e0/manifest.json",
+    "sha256": "401214c76c7c1ea3dc7bcc6857dff7207a1325f107979090c1d74ccc5c0a35be"
+  },
+  "accounts": {
+    "path": "reports/style_characteristics_v1/accounts/50e1df427b7290b240cb3266f18ba97add6b6b56b82425327bef22cfd09ac892/manifest.json",
+    "sha256": "901e7c22c798c030b37e14ff710db90263bdf0678a075cc5938a039e9681d29c"
+  },
+  "quality": {
+    "path": "reports/style_characteristics_v1/quality/adce91d730779074ba23b555f1e36ab5a64fbb8321037c94f6e7060ce9c0402a/manifest.json",
+    "sha256": "6f5a993d310ab9ff452bfca6816df492ce75116902e33b3884a1fa4fea5b9ebf"
+  }
+}

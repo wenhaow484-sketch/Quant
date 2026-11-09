@@ -1,0 +1,36 @@
+{
+  "scope": "同一预登记事件包的发生时序补查。保留原36个样本，补查不赋予新增选股用途。",
+  "verified_effective": [
+    {
+      "stock_code": "300750.SZ",
+      "day": "2023-04-26",
+      "event": "转股到账及除权",
+      "source": "catl_split",
+      "source_sha": "8063ac7204c79d9f856b7a2e21887aa650bc5e2b2c1bbbecb81ab54473d0939b"
+    }
+  ],
+  "followthrough": [
+    {
+      "stock_code": "600900.SH",
+      "start": "2023-01-01",
+      "end": "2023-02-28",
+      "document": "changjiang_register",
+      "url": "https://static.cninfo.com.cn/finalpage/2023-02-09/1215803580.PDF",
+      "sha256": "650b811d72fcaae5db909d6ecf25217c3196a75b602b6f19c271d428682cf4d9",
+      "public_day": "2023-02-09",
+      "page": 1,
+      "event": "2023-02-03 已办理登记。1月收购过户与验资均不能确认股份已登记。"
+    },
+    {
+      "stock_code": "600519.SH",
+      "start": "2025-08-01",
+      "end": "2025-09-30",
+      "document": "moutai_cancel",
+      "url": "https://www.moutaichina.com/eportal/attachDir/mtgf/2025/09/2025090517070797388.pdf",
+      "sha256": "9ad8dda3c43bbc19bf9926394ddf4a030543455910f7ef1b1bb736bd4385215b",
+      "public_day": "2025-08-30",
+      "page": 3,
+      "event": "公告预计9月1日注销。8月回购与预计注销在不同日期，已注销结果另见2025年报。"
+    }
+  ]
+}

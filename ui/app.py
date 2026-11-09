@@ -50,6 +50,10 @@ def run():
           help="两种模式共用数据与计算结果。专业模式展开统计详情并展示表格全部字段。")
     dates_container = st.sidebar.container()
     settings = load_settings()
+    if page == WORKFLOW_PAGES[4]:
+        from ui.style_page import style_page
+        style_page(settings)
+        return
     if page == WORKFLOW_PAGES[3]:
         from ui.csmar_age_page import age_page
         age_page(settings)

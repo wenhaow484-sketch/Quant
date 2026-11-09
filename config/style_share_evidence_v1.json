@@ -1,0 +1,73 @@
+{
+  "version": "public-event-witness-v1",
+  "documents": {
+    "catl_split": {
+      "url": "https://static.cninfo.com.cn/finalpage/2023-04-18/1216457838.PDF",
+      "public_day": "2023-04-18",
+      "pages": "1–4",
+      "use": "登记、除权、到账、转股前后全部股份结构。只核准两天。",
+      "sha256": "8063ac7204c79d9f856b7a2e21887aa650bc5e2b2c1bbbecb81ab54473d0939b"
+    },
+    "catl_q1": {
+      "url": "https://static.cninfo.com.cn/finalpage/2023-04-21/1216489857.PDF",
+      "public_day": "2023-04-21",
+      "pages": "合并资产负债表，万元",
+      "use": "2023Q1归母权益与报表明细核对，其他权益工具空列，归母权益组成可加总。未据此推断过去TTM分配。",
+      "sha256": "dac9d224709d247633ffb6f6cffd71000c2dc682033987641840f75d6966cc5c"
+    },
+    "citic_rights": {
+      "url": "https://static.cninfo.com.cn/finalpage/2022-02-10/1212332253.PDF",
+      "public_day": "2022-02-10",
+      "pages": "1、股本结构",
+      "use": "2月15日A股上市后股数。A/H同步经济权利及普通分子尚未建立。",
+      "sha256": "450422d289f25d47b60916f97dc9b2549f50aa18404493d028f66c1c24cd703c"
+    },
+    "catl_annual": {
+      "url": "https://static.cninfo.com.cn/finalpage/2023-03-10/1216084559.PDF",
+      "public_day": "2023-03-10",
+      "use": "2022年合并范围与普通股参照，未单独核准TTM分配。",
+      "sha256": "ac4fa5c3b96956462054986773b0c6129189ba6dcdc257c737f1b398ca7e2a10"
+    },
+    "moutai_buyback": {
+      "url": "https://www.moutaichina.com/mtgf/articleFileDir/2025-07/03/f85d959253444a10aed5385ca55e8885.pdf",
+      "public_day": "2025-07-03",
+      "use": "回购进度与持有回购专户，不能用成交量代替已注销股数。",
+      "sha256": "49f0de4a1451e41cb0f743cc45d7833fa680237275de489f11ece9eab99a8b23"
+    },
+    "changjiang_issue": {
+      "url": "https://static.cninfo.com.cn/finalpage/2023-04-28/1216664100.PDF",
+      "public_day": "2023-04-28",
+      "use": "事后季度披露。不能替代1月信号前公众可知的登记证据。",
+      "sha256": "d3dc11e55e2b0e1410ce30f577ac9ab38caced61a123c4243a14a9cfbaddb216"
+    }
+  },
+  "witnesses": [
+    {
+      "symbol": "300750.SZ",
+      "day": "2023-04-25",
+      "share_doc": "catl_split",
+      "share_sha": "00bbd49c5c338e7e9cf8adebab03878ad31c33592195335454e24787fc698b58",
+      "share_scope": "single_A",
+      "equity_doc": "catl_q1",
+      "equity_period": "2023-03-31",
+      "rounded_parent_cny_sha": "6bf3cf08eaeca0acf46651e9207617b1081060a761661351905ff56c77b3bf96"
+    },
+    {
+      "symbol": "300750.SZ",
+      "day": "2023-04-26",
+      "share_doc": "catl_split",
+      "share_sha": "82e72eb1d90f0f27ac78bb657815f36351eb5069a5da43a9b25181529cfb409b",
+      "share_scope": "single_A",
+      "equity_doc": "catl_q1",
+      "equity_period": "2023-03-31",
+      "rounded_parent_cny_sha": "6bf3cf08eaeca0acf46651e9207617b1081060a761661351905ff56c77b3bf96"
+    },
+    {
+      "symbol": "600030.SH",
+      "day": "2022-02-15",
+      "share_doc": "citic_rights",
+      "share_sha": "528cdcdac0ad7f5aa74c3f92e0584c83c5b9ecc6619b2b472e3f82c243cb1c1d",
+      "share_scope": "A_H_rights_unverified"
+    }
+  ]
+}
