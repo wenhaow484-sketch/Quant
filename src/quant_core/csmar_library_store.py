@@ -20,6 +20,9 @@ from .replay_inputs import FrozenReader
 
 KIND = 'csmar_wide_v1'
 
+def is_sector_statement(table):
+    return re.fullmatch(r'FS_[BSID]com(?:bas|ins|scfd|scfi)', table, re.IGNORECASE) is not None
+
 
 def dictionary(path):
     """DES paragraphs can span lines. Retain the complete definition and its native field."""
@@ -71,6 +74,8 @@ def schema_key(table, fields):
         return ['Stkcd','Accper','Sctcd']
     if table.startswith('FN_'):
         return ['Stkcd','Accper','Typrep','DataSources','SubjectCode']
+    if is_sector_statement(table):
+        return ['Stkcd', 'EndDate', 'Typrep']
     if table.startswith(('FS_', 'FI_')):
         return [s for s in ('Stkcd','Accper','Typrep','Source') if s in fields]
     return []

@@ -1,5 +1,7 @@
 # 第一版数据字典与字段映射
 
+CSMAR 金融专表以 `Stkcd, EndDate, Typrep` 区分证券、报表日期和合并范围。A 为合并、B 为母公司，1 月 1 日为期初。项目先映射资产、负债、行业列报收入、含少数股东损益的净利润、直接法经营现金流净额。专表 `B001100000` 的列报收入同比使用独立 ID。四项原生 FI、同定义列、专表计算、版本阻断和逐字段公告回放可分别查询。[字段映射及来源](csmar_sector_statements.md) · [发布登记](../config/csmar_sector_release_v1.json)
+
 CSMAR 历史指标面板以 `security_id, trade_date` 标识原候选，`feature_available_at` 是冻结信号时钟，`state_day` 连接该身份的共享状态。各指标的 `_status` 记录直接值、重建值或阻断原因，`_day` 是最后支撑披露的日期。字段证据表的 `first_used` 标记本版首次查询该版本的信号日期，真实的披露日、原始来源行与修订记录在该字段的证据明细中。[v2 字段及读取示例](csmar_indicator_history.md)
 
 CSMAR 通用目录按 `csmar.<源表>.<源字段>` 定位到本地 DES 定义、手册页、单位、覆盖及允许用途。FS、FI、IAR 和 AEC 的日期、报表类型与来源分别解释。全部 980 个来源字段可检索，426 个 FI 数值项与标识、日期、版本列分开。[最新指标目录及版本](csmar_indicator_library.md)

@@ -7,6 +7,7 @@ docs/financial_continuity_*.csv text eol=lf
 docs/financial_field_coverage_monthly.csv text eol=lf
 docs/financial_exploration_monthly.csv text eol=lf
 docs/financial_repair_monthly_v2.csv text eol=lf
+docs/csmar_sector_coverage.csv text eol=lf
 *.ipynb text eol=lf
 *.ps1 text eol=crlf
 *.png binary

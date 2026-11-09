@@ -1,0 +1,221 @@
+{
+  "version": "sector_statements_v1",
+  "catalog": {
+    "path": "reports/csmar_indicator_catalog_v1/d2582dab01c7d2d187a5b3ce/manifest.json",
+    "sha256": "83d27050ad5166455c2debe65a9b05b1256e5dd032b691b3168d06fe4666e38c"
+  },
+  "parent": "config/csmar_four_age_release_v1.json",
+  "age_days": 250,
+  "correction_through": "2026-10-31",
+  "templates": {
+    "bank": {
+      "prefix": "FS_BCom",
+      "manual_pages": [
+        52,
+        71
+      ]
+    },
+    "broker": {
+      "prefix": "FS_SCom",
+      "manual_pages": [
+        71,
+        90
+      ]
+    },
+    "insurance": {
+      "prefix": "FS_ICom",
+      "manual_pages": [
+        90,
+        109
+      ]
+    },
+    "diversified": {
+      "prefix": "FS_Dcom",
+      "manual_pages": [
+        109,
+        130
+      ]
+    }
+  },
+  "terms": {
+    "assets": [
+      "bas",
+      "A001000000",
+      "资产总计",
+      "closing"
+    ],
+    "liabilities": [
+      "bas",
+      "A002000000",
+      "负债合计",
+      "closing"
+    ],
+    "reported_revenue": [
+      "ins",
+      "B001100000",
+      "营业收入",
+      "ytd"
+    ],
+    "profit": [
+      "ins",
+      "B002000000",
+      "净利润",
+      "ytd"
+    ],
+    "ocf": [
+      "scfd",
+      "C001000000",
+      "经营活动产生的现金流量净额",
+      "ytd_direct"
+    ]
+  },
+  "revenue_controls": {
+    "000001.SZ": {
+      "period": "2025-09-30",
+      "template": "bank",
+      "day": "2025-10-25",
+      "url": "https://disc.static.szse.cn/disc/disk03/finalpage/2025-10-25/e29db8ae-9061-43fc-8f12-a5a59e598e5e.PDF",
+      "line": "合并利润表，一、营业收入，年初至报告期末及上年同期，人民币百万元",
+      "page": 31,
+      "pdf_sha256": "09df63b2ea3a10438f705682c584f11bc22b2bb7dc758f3e068443463552e93c",
+      "pair_sha256": "fbf92efa6a569b759c752f0098f8b130e1b62314e1a84646816ace998a608731",
+      "cell_sha256": [
+        "817a1423298b9d45e96a35a603c2939b43793b8c09fb850e8130ccd65fb9a7fe",
+        "a82d1b88e08205e93c8c86f9df51a9c21e5c3e9a96514d2f2f33bd5313e1fc83"
+      ],
+      "same_report": {
+        "F011201A": "043248450d06c90a121c58e84184edc5d966d11422551305dd9d43068e6d598d",
+        "F060101B": "a0e4fdfb2874e7ecddf01b9cf26e952cd46aff5de47026364e526ead720f09d0"
+      },
+      "same_report_pages": [
+        29,
+        31,
+        33
+      ]
+    },
+    "600030.SH": {
+      "period": "2025-09-30",
+      "template": "broker",
+      "day": "2025-10-25",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-10-25/1224735112.PDF",
+      "line": "合并利润表，一、营业总收入，2024 年 1—9 月已重述，人民币元",
+      "page": 11,
+      "pdf_sha256": "a86079395f8448d5aa1ed4d874528cf030998bef8dbe2adec9577976fb2b8fcd",
+      "pair_sha256": "20f8caf4e65dfdde869fff47ab3ff398f4951c3b2024a4224b45c184351f6844",
+      "cell_sha256": [
+        "c18d12e968dec61f749fa37615a8f213ff79936f25d98951184db5c3b6f4fd7f",
+        "3a52fd9c59d002e4dcb4f01fc76a3b5ffe3e036a1c594fccda143819941c277f"
+      ],
+      "same_report": {
+        "F011201A": "8f47c5d9f3beee24cc36a40abc14cbab5afd48f079935317f40f266b31b4806f",
+        "F060101B": "c00a8ae7198203ee2fad2a5c91e03d87027aebaa421ee48e15c9fc9390bc4db5"
+      },
+      "same_report_pages": [
+        9,
+        10,
+        11,
+        13
+      ]
+    },
+    "601318.SH": {
+      "period": "2025-09-30",
+      "template": "insurance",
+      "day": "2025-10-29",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-10-29/1224756115.PDF",
+      "line": "合并利润表，营业收入合计，截至 9 月 30 日止九个月，人民币百万元",
+      "page": 22,
+      "pdf_sha256": "2c5ab803ee456999bebf8478f910257c5b5d682fdd7d901e8a8cc27dd10a6a59",
+      "pair_sha256": "757f3be77eb7f1d40cacff868271c6354a95155afaf590315ccd991c9cd8acc7",
+      "cell_sha256": [
+        "f8ba6e3f57dda6cafd61a380773ebc87c4787e3c0bf9b44718654d69545ce099",
+        "5590b53d1d492fb69723509d839f80544549852db6fb1396bef083cfb1619142"
+      ],
+      "same_report": {
+        "F011201A": "084bda082c2cff8648dc3fa386952e98d3dafbe3250f0c7bf7c119e528348184",
+        "F060101B": "c67966f334316b9a33712246b5ce24e4c7af3f648075a28751ff6e21b0f7bbac"
+      },
+      "same_report_pages": [
+        20,
+        21,
+        23,
+        24
+      ]
+    },
+    "000563.SZ": {
+      "period": "2025-09-30",
+      "template": "diversified",
+      "day": "2025-10-28",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-10-28/1224745100.PDF",
+      "line": "合并年初到报告期末利润表，一、营业总收入，本期与上期，人民币元",
+      "page": 6,
+      "pdf_sha256": "86b79378148782c62ee131bc0bedf79f740751e7bb67320de099798b0147ba1f",
+      "pair_sha256": "213b844c183e21ef6c61cc7a2d51ddde7f22ab133cad1f06d69896e851fe3294",
+      "cell_sha256": [
+        "69961ef931ac129218e84206f6fe50d56149a4f369f76e239fe85c7392ad2069",
+        "34d5146e84ff80d713d64a5f6f3262dd592b8e836079ce917a7b74819a093860"
+      ],
+      "same_report": {
+        "F011201A": "cb1660c6eae6a288f6e0b04333d3730e99c52c492c40521f663312cb711e5eaa",
+        "F060101B": "7a95b6e29b01d62cd4c67353cf0123738839e1ea35dbfb3923af83a590163dd8"
+      },
+      "same_report_pages": [
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  },
+  "known_revision": {
+    "security": "600519.SH",
+    "term": "profit",
+    "period": "2022-12-31",
+    "first": "2023-03-31",
+    "revised": "2024-04-03",
+    "release": "config/financial_release_v3.json",
+    "evidence": "audited_filing_cells"
+  },
+  "ttm_control": {
+    "security": "000001.SZ",
+    "period": "2025-09-30",
+    "day": "2025-10-25",
+    "components_sha256": "52e1eadbcf9abc895db79b07fa1c06643c42908270dca06f74ed6971c8517b4a",
+    "current_pages": [
+      29,
+      31
+    ],
+    "sources": [
+      {
+        "url": "https://static.cninfo.com.cn/finalpage/2025-03-15/1222806523.PDF",
+        "page": 13,
+        "day": "2025-03-15",
+        "sha256": "1759439bc4a0a9a1822479d9b469a28d8d37b2719f386cdf6cc00514fbd77aa3"
+      },
+      {
+        "url": "https://static.cninfo.com.cn/finalpage/2024-10-19/1221432574.PDF",
+        "pages": [
+          29,
+          31
+        ],
+        "day": "2024-10-19",
+        "sha256": "1edf66054bae9b26ce2cc2e0134d3b7bf2859743cd4bd40508071b4bcb7ecdfe"
+      }
+    ]
+  },
+  "comparative_holds": [
+    {
+      "security": "600030.SH",
+      "period": "2024-09-30",
+      "day": "2025-10-25",
+      "term": "reported_revenue",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-10-25/1224735112.PDF"
+    },
+    {
+      "security": "600030.SH",
+      "period": "2025-09-30",
+      "day": "2026-10-27",
+      "term": "reported_revenue",
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-27/1225625003.PDF"
+    }
+  ]
+}

@@ -11,6 +11,7 @@ from quant_core.csmar_indicator_acceptance import accept
 from quant_core.csmar_indicator_library import IndicatorLibrary
 from quant_core.csmar_library_store import import_wide, verify_wide
 from quant_core.csmar_library_release import RELEASE, publish
+from quant_core.csmar_sector_statements import SectorCatalogReader
 from quant_core.market_month import file_reference
 
 
@@ -64,7 +65,8 @@ def main():
         else:
             if args.command=='features' and ref!=read(RELEASE)['catalog']:
                 parser.error('features requires a release with a pinned research acceptance')
-            with IndicatorLibrary(settings,ref if args.catalog and args.command!='features' else None) as lib:
+            reader_class = SectorCatalogReader if args.catalog and args.command!='features' else IndicatorLibrary
+            with reader_class(settings,ref if args.catalog and args.command!='features' else None) as lib:
                 if args.command=='search':
                     if not 1<=args.limit<=500:
                         parser.error('limit must be between 1 and 500')

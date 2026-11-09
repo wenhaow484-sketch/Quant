@@ -1,7 +1,7 @@
 """Local source definitions, native-table grain and whole-export profiles, with no outcomes."""
 import re
 
-from .csmar_library_store import dictionary, schema_key
+from .csmar_library_store import dictionary, is_sector_statement, schema_key
 from .csmar_source import ANN, DETAIL
 from .lake import quote
 
@@ -9,7 +9,7 @@ CATEGORIES = dict(zip(('FI_T'+str(i) for i in range(1,12)),
                       ('偿债','披露','结构','营运','盈利和费用','现金流','风险','成长','每股','估值','股利')))
 META = set('Stkcd Symbol ShortName Stknme Accper Typrep Source Indcd Indnme Indcd1 Indnme1 '
            'IfCorrect DeclareDate DataSources SubjectCode SubjectName Reptyp Sctcd Annodt Annowk '
-           'Annopub Firforecdt Firchangdt Secchangdt Thirchangdt Actudt'.split())
+           'Annopub Firforecdt Firchangdt Secchangdt Thirchangdt Actudt EndDate InstitutionID'.split())
 
 
 def native_role(table, field):
@@ -29,6 +29,8 @@ def quoted(field):
 def profile(con, table, header):
     key=schema_key(table,header)
     period='DeclareDate' if table==ANN else 'CorrectionAccouPeri' if table==DETAIL else 'Accper'
+    if is_sector_statement(table):
+        period = 'EndDate'
     symbol='Symbol' if table in (ANN,DETAIL) else 'Stkcd'
     n,symbols,first,last,invalid=con.execute(f"""SELECT count(*),count(distinct {symbol}),
         min(try_cast({period} AS DATE)),max(try_cast({period} AS DATE)),
