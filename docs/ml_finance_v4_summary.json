@@ -1,0 +1,2592 @@
+{
+  "version": "ml_finance_v4",
+  "features": {
+    "size": "vendor_log_market_cap",
+    "bp": "ordinary_book_to_vendor_market_cap",
+    "ep": "parent_earnings_yield_ttm",
+    "parent_roe_ttm": "parent_roe_ttm",
+    "revenue_yoy": "revenue_yoy",
+    "leverage": "liabilities_to_assets",
+    "cash_profit": "operating_cashflow_to_abs_profit_ytd",
+    "roa_ttm": "consolidated_roa_ttm"
+  },
+  "hashes": {
+    "history": "4c77d373bbe195db90df37e1ee8568a260d48a08cbb44f369ecf64309151a726",
+    "periods": "7d743bb871aa7746bca13c28f1d8a1d52b78490d9f2b697d8c4d70b491b68c79",
+    "panel": "a3bd3470227af080ba00724be2534b4f31ecd1dcd0a0ca4ec1178eaff831aa6b",
+    "coverage": "634fc608ff89298c4588160cae94f68828089b9dd548363a918eb65e603d8407",
+    "gaps": "23dba10fe5b97d34113f75c4e9115c2ae5426dd0e6c16cf9a6c77dd9e152965a"
+  },
+  "coverage_summary": [
+    {
+      "pool": "all",
+      "factor": "all_eight",
+      "denominator": 6939945,
+      "v3": 267,
+      "formula": 4931849,
+      "history": 5085109,
+      "current": 5085109,
+      "optional": 5141219,
+      "v3_days100": 0,
+      "formula_days100": 1410,
+      "history_days100": 1410,
+      "current_days100": 1410,
+      "optional_days100": 1410,
+      "formula_added": 4931582,
+      "formula_exited": 0,
+      "history_added": 153260,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 56110,
+      "fallback_exited": 0,
+      "total_added": 5084842,
+      "total_exited": 0,
+      "v3_rate": 3.8472927e-05,
+      "formula_rate": 0.710646698209,
+      "history_rate": 0.732730446711,
+      "current_rate": 0.732730446711,
+      "optional_rate": 0.740815525195,
+      "formula_net": 4931582,
+      "history_net": 153260,
+      "mean_net": 0,
+      "fallback_net": 56110,
+      "total_net": 5084842
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "denominator": 6939945,
+      "v3": 4889837,
+      "formula": 6439377,
+      "history": 6439377,
+      "current": 6439377,
+      "optional": 6439377,
+      "v3_days100": 1410,
+      "formula_days100": 1410,
+      "history_days100": 1410,
+      "current_days100": 1410,
+      "optional_days100": 1410,
+      "formula_added": 1549540,
+      "formula_exited": 0,
+      "history_added": 0,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 0,
+      "fallback_exited": 0,
+      "total_added": 1549540,
+      "total_exited": 0,
+      "v3_rate": 0.704593047928,
+      "formula_rate": 0.927871474486,
+      "history_rate": 0.927871474486,
+      "current_rate": 0.927871474486,
+      "optional_rate": 0.927871474486,
+      "formula_net": 1549540,
+      "history_net": 0,
+      "mean_net": 0,
+      "fallback_net": 0,
+      "total_net": 1549540
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "denominator": 6939945,
+      "v3": 6756717,
+      "formula": 6756726,
+      "history": 6809349,
+      "current": 6809349,
+      "optional": 6809349,
+      "v3_days100": 1410,
+      "formula_days100": 1410,
+      "history_days100": 1410,
+      "current_days100": 1410,
+      "optional_days100": 1410,
+      "formula_added": 9,
+      "formula_exited": 0,
+      "history_added": 52623,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 0,
+      "fallback_exited": 0,
+      "total_added": 52632,
+      "total_exited": 0,
+      "v3_rate": 0.973598061656,
+      "formula_rate": 0.973599358496,
+      "history_rate": 0.981181983431,
+      "current_rate": 0.981181983431,
+      "optional_rate": 0.981181983431,
+      "formula_net": 9,
+      "history_net": 52623,
+      "mean_net": 0,
+      "fallback_net": 0,
+      "total_net": 52632
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "denominator": 6939945,
+      "v3": 373,
+      "formula": 5361504,
+      "history": 5534000,
+      "current": 5534000,
+      "optional": 5763505,
+      "v3_days100": 0,
+      "formula_days100": 1410,
+      "history_days100": 1410,
+      "current_days100": 1410,
+      "optional_days100": 1410,
+      "formula_added": 5361131,
+      "formula_exited": 0,
+      "history_added": 172496,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 229505,
+      "fallback_exited": 0,
+      "total_added": 5533627,
+      "total_exited": 0,
+      "v3_rate": 5.3746824e-05,
+      "formula_rate": 0.772557131216,
+      "history_rate": 0.79741265961,
+      "current_rate": 0.79741265961,
+      "optional_rate": 0.83048280642,
+      "formula_net": 5361131,
+      "history_net": 172496,
+      "mean_net": 0,
+      "fallback_net": 229505,
+      "total_net": 5533627
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "denominator": 6939945,
+      "v3": 6790007,
+      "formula": 6790007,
+      "history": 6802152,
+      "current": 6802152,
+      "optional": 6802152,
+      "v3_days100": 1410,
+      "formula_days100": 1410,
+      "history_days100": 1410,
+      "current_days100": 1410,
+      "optional_days100": 1410,
+      "formula_added": 0,
+      "formula_exited": 0,
+      "history_added": 12145,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 0,
+      "fallback_exited": 0,
+      "total_added": 12145,
+      "total_exited": 0,
+      "v3_rate": 0.978394929643,
+      "formula_rate": 0.978394929643,
+      "history_rate": 0.980144943512,
+      "current_rate": 0.980144943512,
+      "optional_rate": 0.980144943512,
+      "formula_net": 0,
+      "history_net": 12145,
+      "mean_net": 0,
+      "fallback_net": 0,
+      "total_net": 12145
+    },
+    {
+      "pool": "all",
+      "factor": "market_three",
+      "denominator": 6939945,
+      "v3": 373,
+      "formula": 5195770,
+      "history": 5312778,
+      "current": 5312778,
+      "optional": 5495132,
+      "v3_days100": 0,
+      "formula_days100": 1410,
+      "history_days100": 1410,
+      "current_days100": 1410,
+      "optional_days100": 1410,
+      "formula_added": 5195397,
+      "formula_exited": 0,
+      "history_added": 117008,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 182354,
+      "fallback_exited": 0,
+      "total_added": 5312405,
+      "total_exited": 0,
+      "v3_rate": 5.3746824e-05,
+      "formula_rate": 0.748675962129,
+      "history_rate": 0.76553603811,
+      "current_rate": 0.76553603811,
+      "optional_rate": 0.791812038856,
+      "formula_net": 5195397,
+      "history_net": 117008,
+      "mean_net": 0,
+      "fallback_net": 182354,
+      "total_net": 5312405
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "denominator": 6939945,
+      "v3": 5241703,
+      "formula": 5241703,
+      "history": 5441514,
+      "current": 5441514,
+      "optional": 5560264,
+      "v3_days100": 1410,
+      "formula_days100": 1410,
+      "history_days100": 1410,
+      "current_days100": 1410,
+      "optional_days100": 1410,
+      "formula_added": 0,
+      "formula_exited": 0,
+      "history_added": 199811,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 118750,
+      "fallback_exited": 0,
+      "total_added": 199811,
+      "total_exited": 0,
+      "v3_rate": 0.755294602479,
+      "formula_rate": 0.755294602479,
+      "history_rate": 0.784086041028,
+      "current_rate": 0.784086041028,
+      "optional_rate": 0.801197127643,
+      "formula_net": 0,
+      "history_net": 199811,
+      "mean_net": 0,
+      "fallback_net": 118750,
+      "total_net": 199811
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "denominator": 6939945,
+      "v3": 6107424,
+      "formula": 6107594,
+      "history": 6240493,
+      "current": 6240493,
+      "optional": 6240493,
+      "v3_days100": 1410,
+      "formula_days100": 1410,
+      "history_days100": 1410,
+      "current_days100": 1410,
+      "optional_days100": 1410,
+      "formula_added": 170,
+      "formula_exited": 0,
+      "history_added": 132899,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 0,
+      "fallback_exited": 0,
+      "total_added": 133069,
+      "total_exited": 0,
+      "v3_rate": 0.880039251032,
+      "formula_rate": 0.880063746903,
+      "history_rate": 0.899213610483,
+      "current_rate": 0.899213610483,
+      "optional_rate": 0.899213610483,
+      "formula_net": 170,
+      "history_net": 132899,
+      "mean_net": 0,
+      "fallback_net": 0,
+      "total_net": 133069
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "denominator": 6939945,
+      "v3": 5277228,
+      "formula": 5277228,
+      "history": 5479845,
+      "current": 5479845,
+      "optional": 5614140,
+      "v3_days100": 1410,
+      "formula_days100": 1410,
+      "history_days100": 1410,
+      "current_days100": 1410,
+      "optional_days100": 1410,
+      "formula_added": 0,
+      "formula_exited": 0,
+      "history_added": 202617,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 134295,
+      "fallback_exited": 0,
+      "total_added": 202617,
+      "total_exited": 0,
+      "v3_rate": 0.760413519127,
+      "formula_rate": 0.760413519127,
+      "history_rate": 0.789609283647,
+      "current_rate": 0.789609283647,
+      "optional_rate": 0.808960301559,
+      "formula_net": 0,
+      "history_net": 202617,
+      "mean_net": 0,
+      "fallback_net": 134295,
+      "total_net": 202617
+    },
+    {
+      "pool": "all",
+      "factor": "size",
+      "denominator": 6939945,
+      "v3": 5155503,
+      "formula": 6938950,
+      "history": 6938950,
+      "current": 6938950,
+      "optional": 6938950,
+      "v3_days100": 1410,
+      "formula_days100": 1410,
+      "history_days100": 1410,
+      "current_days100": 1410,
+      "optional_days100": 1410,
+      "formula_added": 1783447,
+      "formula_exited": 0,
+      "history_added": 0,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 0,
+      "fallback_exited": 0,
+      "total_added": 1783447,
+      "total_exited": 0,
+      "v3_rate": 0.742873754763,
+      "formula_rate": 0.999856627106,
+      "history_rate": 0.999856627106,
+      "current_rate": 0.999856627106,
+      "optional_rate": 0.999856627106,
+      "formula_net": 1783447,
+      "history_net": 0,
+      "mean_net": 0,
+      "fallback_net": 0,
+      "total_net": 1783447
+    },
+    {
+      "pool": "price_volume",
+      "factor": "all_eight",
+      "denominator": 6566854,
+      "v3": 267,
+      "formula": 4736279,
+      "history": 4871263,
+      "current": 4871263,
+      "optional": 4925057,
+      "v3_days100": 0,
+      "formula_days100": 1390,
+      "history_days100": 1390,
+      "current_days100": 1390,
+      "optional_days100": 1390,
+      "formula_added": 4736012,
+      "formula_exited": 0,
+      "history_added": 134984,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 53794,
+      "fallback_exited": 0,
+      "total_added": 4870996,
+      "total_exited": 0,
+      "v3_rate": 4.0658739e-05,
+      "formula_rate": 0.72124018594,
+      "history_rate": 0.741795538625,
+      "current_rate": 0.741795538625,
+      "optional_rate": 0.749987284627,
+      "formula_net": 4736012,
+      "history_net": 134984,
+      "mean_net": 0,
+      "fallback_net": 53794,
+      "total_net": 4870996
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "denominator": 6566854,
+      "v3": 4687199,
+      "formula": 6129023,
+      "history": 6129023,
+      "current": 6129023,
+      "optional": 6129023,
+      "v3_days100": 1390,
+      "formula_days100": 1390,
+      "history_days100": 1390,
+      "current_days100": 1390,
+      "optional_days100": 1390,
+      "formula_added": 1441824,
+      "formula_exited": 0,
+      "history_added": 0,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 0,
+      "fallback_exited": 0,
+      "total_added": 1441824,
+      "total_exited": 0,
+      "v3_rate": 0.71376628748,
+      "formula_rate": 0.933327130465,
+      "history_rate": 0.933327130465,
+      "current_rate": 0.933327130465,
+      "optional_rate": 0.933327130465,
+      "formula_net": 1441824,
+      "history_net": 0,
+      "mean_net": 0,
+      "fallback_net": 0,
+      "total_net": 1441824
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "denominator": 6566854,
+      "v3": 6420977,
+      "formula": 6420977,
+      "history": 6467719,
+      "current": 6467719,
+      "optional": 6467719,
+      "v3_days100": 1390,
+      "formula_days100": 1390,
+      "history_days100": 1390,
+      "current_days100": 1390,
+      "optional_days100": 1390,
+      "formula_added": 0,
+      "formula_exited": 0,
+      "history_added": 46742,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 0,
+      "fallback_exited": 0,
+      "total_added": 46742,
+      "total_exited": 0,
+      "v3_rate": 0.97778586215,
+      "formula_rate": 0.97778586215,
+      "history_rate": 0.984903730158,
+      "current_rate": 0.984903730158,
+      "optional_rate": 0.984903730158,
+      "formula_net": 0,
+      "history_net": 46742,
+      "mean_net": 0,
+      "fallback_net": 0,
+      "total_net": 46742
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "denominator": 6566854,
+      "v3": 373,
+      "formula": 5100406,
+      "history": 5251503,
+      "current": 5251503,
+      "optional": 5473788,
+      "v3_days100": 0,
+      "formula_days100": 1390,
+      "history_days100": 1390,
+      "current_days100": 1390,
+      "optional_days100": 1390,
+      "formula_added": 5100033,
+      "formula_exited": 0,
+      "history_added": 151097,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 222285,
+      "fallback_exited": 0,
+      "total_added": 5251130,
+      "total_exited": 0,
+      "v3_rate": 5.680041e-05,
+      "formula_rate": 0.776689416271,
+      "history_rate": 0.799698455303,
+      "current_rate": 0.799698455303,
+      "optional_rate": 0.83354799726,
+      "formula_net": 5100033,
+      "history_net": 151097,
+      "mean_net": 0,
+      "fallback_net": 222285,
+      "total_net": 5251130
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "denominator": 6566854,
+      "v3": 6453249,
+      "formula": 6453249,
+      "history": 6463934,
+      "current": 6463934,
+      "optional": 6463934,
+      "v3_days100": 1390,
+      "formula_days100": 1390,
+      "history_days100": 1390,
+      "current_days100": 1390,
+      "optional_days100": 1390,
+      "formula_added": 0,
+      "formula_exited": 0,
+      "history_added": 10685,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 0,
+      "fallback_exited": 0,
+      "total_added": 10685,
+      "total_exited": 0,
+      "v3_rate": 0.982700239719,
+      "formula_rate": 0.982700239719,
+      "history_rate": 0.984327350661,
+      "current_rate": 0.984327350661,
+      "optional_rate": 0.984327350661,
+      "formula_net": 0,
+      "history_net": 10685,
+      "mean_net": 0,
+      "fallback_net": 0,
+      "total_net": 10685
+    },
+    {
+      "pool": "price_volume",
+      "factor": "market_three",
+      "denominator": 6566854,
+      "v3": 373,
+      "formula": 4947920,
+      "history": 5051071,
+      "current": 5051071,
+      "optional": 5228139,
+      "v3_days100": 0,
+      "formula_days100": 1390,
+      "history_days100": 1390,
+      "current_days100": 1390,
+      "optional_days100": 1390,
+      "formula_added": 4947547,
+      "formula_exited": 0,
+      "history_added": 103151,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 177068,
+      "fallback_exited": 0,
+      "total_added": 5050698,
+      "total_exited": 0,
+      "v3_rate": 5.680041e-05,
+      "formula_rate": 0.753468860431,
+      "history_rate": 0.769176686432,
+      "current_rate": 0.769176686432,
+      "optional_rate": 0.796140587258,
+      "formula_net": 4947547,
+      "history_net": 103151,
+      "mean_net": 0,
+      "fallback_net": 177068,
+      "total_net": 5050698
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "denominator": 6566854,
+      "v3": 5027286,
+      "formula": 5027286,
+      "history": 5207192,
+      "current": 5207192,
+      "optional": 5320607,
+      "v3_days100": 1390,
+      "formula_days100": 1390,
+      "history_days100": 1390,
+      "current_days100": 1390,
+      "optional_days100": 1390,
+      "formula_added": 0,
+      "formula_exited": 0,
+      "history_added": 179906,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 113415,
+      "fallback_exited": 0,
+      "total_added": 179906,
+      "total_exited": 0,
+      "v3_rate": 0.765554708541,
+      "formula_rate": 0.765554708541,
+      "history_rate": 0.79295077978,
+      "current_rate": 0.79295077978,
+      "optional_rate": 0.810221606876,
+      "formula_net": 0,
+      "history_net": 179906,
+      "mean_net": 0,
+      "fallback_net": 113415,
+      "total_net": 179906
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "denominator": 6566854,
+      "v3": 5806178,
+      "formula": 5806348,
+      "history": 5920671,
+      "current": 5920671,
+      "optional": 5920671,
+      "v3_days100": 1390,
+      "formula_days100": 1390,
+      "history_days100": 1390,
+      "current_days100": 1390,
+      "optional_days100": 1390,
+      "formula_added": 170,
+      "formula_exited": 0,
+      "history_added": 114323,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 0,
+      "fallback_exited": 0,
+      "total_added": 114493,
+      "total_exited": 0,
+      "v3_rate": 0.884164319779,
+      "formula_rate": 0.884190207366,
+      "history_rate": 0.901599304629,
+      "current_rate": 0.901599304629,
+      "optional_rate": 0.901599304629,
+      "formula_net": 170,
+      "history_net": 114323,
+      "mean_net": 0,
+      "fallback_net": 0,
+      "total_net": 114493
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "denominator": 6566854,
+      "v3": 5025904,
+      "formula": 5025904,
+      "history": 5203298,
+      "current": 5203298,
+      "optional": 5328849,
+      "v3_days100": 1390,
+      "formula_days100": 1390,
+      "history_days100": 1390,
+      "current_days100": 1390,
+      "optional_days100": 1390,
+      "formula_added": 0,
+      "formula_exited": 0,
+      "history_added": 177394,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 125551,
+      "fallback_exited": 0,
+      "total_added": 177394,
+      "total_exited": 0,
+      "v3_rate": 0.765344257692,
+      "formula_rate": 0.765344257692,
+      "history_rate": 0.792357801772,
+      "current_rate": 0.792357801772,
+      "optional_rate": 0.811476697974,
+      "formula_net": 0,
+      "history_net": 177394,
+      "mean_net": 0,
+      "fallback_net": 125551,
+      "total_net": 177394
+    },
+    {
+      "pool": "price_volume",
+      "factor": "size",
+      "denominator": 6566854,
+      "v3": 4933782,
+      "formula": 6565909,
+      "history": 6565909,
+      "current": 6565909,
+      "optional": 6565909,
+      "v3_days100": 1390,
+      "formula_days100": 1390,
+      "history_days100": 1390,
+      "current_days100": 1390,
+      "optional_days100": 1390,
+      "formula_added": 1632127,
+      "formula_exited": 0,
+      "history_added": 0,
+      "history_exited": 0,
+      "mean_added": 0,
+      "mean_exited": 0,
+      "fallback_added": 0,
+      "fallback_exited": 0,
+      "total_added": 1632127,
+      "total_exited": 0,
+      "v3_rate": 0.751315926926,
+      "formula_rate": 0.999856095476,
+      "history_rate": 0.999856095476,
+      "current_rate": 0.999856095476,
+      "optional_rate": 0.999856095476,
+      "formula_net": 1632127,
+      "history_net": 0,
+      "mean_net": 0,
+      "fallback_net": 0,
+      "total_net": 1632127
+    }
+  ],
+  "coverage_missing": [
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "disclosure_date_missing_or_conflict",
+      "n": 67511,
+      "after_fallback": 67511.0
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "market_cap_zero",
+      "n": 995,
+      "after_fallback": 995.0
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "nonordinary_equity_unresolved",
+      "n": 324536,
+      "after_fallback": 324536.0
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "parent_equity_missing_or_version_blocked",
+      "n": 106474,
+      "after_fallback": 106474.0
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "report_outside_250_days",
+      "n": 1052,
+      "after_fallback": 1052.0
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "dated_consolidated_profit_missing",
+      "n": 59983,
+      "after_fallback": 59983.0
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "dated_ocf_missing",
+      "n": 1055,
+      "after_fallback": 1055.0
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "main_report_over_250",
+      "n": 1052,
+      "after_fallback": 1052.0
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "no_disclosed_target",
+      "n": 68506,
+      "after_fallback": 68506.0
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "main_report_over_250",
+      "n": 1052,
+      "after_fallback": 1052.0
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "market_cap_zero",
+      "n": 995,
+      "after_fallback": 995.0
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "no_disclosed_target",
+      "n": 67511,
+      "after_fallback": 67511.0
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "parent_ttm_incomplete",
+      "n": 1336387,
+      "after_fallback": 1106882.0
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "dated_assets_missing",
+      "n": 67283,
+      "after_fallback": 67283.0
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "dated_liabilities_missing",
+      "n": 952,
+      "after_fallback": 952.0
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "main_report_over_250",
+      "n": 1052,
+      "after_fallback": 1052.0
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "no_disclosed_target",
+      "n": 68506,
+      "after_fallback": 68506.0
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "main_report_over_250",
+      "n": 1052,
+      "after_fallback": 1052.0
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "no_disclosed_target",
+      "n": 68506,
+      "after_fallback": 68506.0
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "nonpositive_parent_equity",
+      "n": 76241,
+      "after_fallback": 76241.0
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "parent_equity_endpoint_missing",
+      "n": 29545,
+      "after_fallback": 20034.0
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "parent_ttm_incomplete",
+      "n": 1323062,
+      "after_fallback": 1213823.0
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "scope_version_or_comparability",
+      "n": 25,
+      "after_fallback": 25.0
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "current_ytd_revenue_missing",
+      "n": 41025,
+      "after_fallback": 41025.0
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "financial_revenue_basis_unverified",
+      "n": 138685,
+      "after_fallback": 138685.0
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "main_report_over_250",
+      "n": 1052,
+      "after_fallback": 1052.0
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "no_disclosed_target",
+      "n": 68506,
+      "after_fallback": 68506.0
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "prior_ytd_revenue_missing",
+      "n": 450184,
+      "after_fallback": 450184.0
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "asset_endpoint_missing",
+      "n": 60830,
+      "after_fallback": 38261.0
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "consolidated_ttm_incomplete",
+      "n": 1329712,
+      "after_fallback": 1217986.0
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "main_report_over_250",
+      "n": 1052,
+      "after_fallback": 1052.0
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "no_disclosed_target",
+      "n": 68506,
+      "after_fallback": 68506.0
+    },
+    {
+      "pool": "all",
+      "factor": "size",
+      "reason": "market_cap_zero",
+      "n": 995,
+      "after_fallback": 995.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "disclosure_date_missing_or_conflict",
+      "n": 41697,
+      "after_fallback": 41697.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "market_cap_zero",
+      "n": 945,
+      "after_fallback": 945.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "nonordinary_equity_unresolved",
+      "n": 300295,
+      "after_fallback": 300295.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "parent_equity_missing_or_version_blocked",
+      "n": 94894,
+      "after_fallback": 94894.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "reason": "dated_consolidated_profit_missing",
+      "n": 55724,
+      "after_fallback": 55724.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "reason": "dated_ocf_missing",
+      "n": 769,
+      "after_fallback": 769.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "reason": "no_disclosed_target",
+      "n": 42642,
+      "after_fallback": 42642.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "market_cap_zero",
+      "n": 945,
+      "after_fallback": 945.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "no_disclosed_target",
+      "n": 41697,
+      "after_fallback": 41697.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "parent_ttm_incomplete",
+      "n": 1272709,
+      "after_fallback": 1050424.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "reason": "dated_assets_missing",
+      "n": 59416,
+      "after_fallback": 59416.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "reason": "dated_liabilities_missing",
+      "n": 862,
+      "after_fallback": 862.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "reason": "no_disclosed_target",
+      "n": 42642,
+      "after_fallback": 42642.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "no_disclosed_target",
+      "n": 42642,
+      "after_fallback": 42642.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "nonpositive_parent_equity",
+      "n": 20371,
+      "after_fallback": 20371.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "parent_equity_endpoint_missing",
+      "n": 26510,
+      "after_fallback": 17820.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "parent_ttm_incomplete",
+      "n": 1270114,
+      "after_fallback": 1165389.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "scope_version_or_comparability",
+      "n": 25,
+      "after_fallback": 25.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "current_ytd_revenue_missing",
+      "n": 38336,
+      "after_fallback": 38336.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "financial_revenue_basis_unverified",
+      "n": 135242,
+      "after_fallback": 135242.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "no_disclosed_target",
+      "n": 42642,
+      "after_fallback": 42642.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "prior_ytd_revenue_missing",
+      "n": 429963,
+      "after_fallback": 429963.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "asset_endpoint_missing",
+      "n": 54637,
+      "after_fallback": 34149.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "consolidated_ttm_incomplete",
+      "n": 1266277,
+      "after_fallback": 1161214.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "no_disclosed_target",
+      "n": 42642,
+      "after_fallback": 42642.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "size",
+      "reason": "market_cap_zero",
+      "n": 945,
+      "after_fallback": 945.0
+    }
+  ],
+  "coverage_flags": [
+    {
+      "pool": "all",
+      "raw_cap_zero": 995.0,
+      "mixed_share_scope": 323111.0,
+      "negative_bp": 49140.0,
+      "zero_bp": 0.0,
+      "negative_ep": 1321268.0,
+      "zero_ep": 0.0,
+      "negative_roe": 1267094.0,
+      "negative_roa": 1311286.0,
+      "leverage_above_one": 44588.0,
+      "loss": 1434368.0,
+      "unknown_loss": 129541.0,
+      "zero_ytd_profit": 0.0,
+      "zero_base_revenue": 0.0,
+      "known_revenue_delta": 6240493.0,
+      "parent_ttm_before": 5361504.0,
+      "parent_ttm_after": 5534000.0,
+      "new_parent_total": 172496.0,
+      "new_net_ttm": 195420.0,
+      "parent_four_only": 0.0,
+      "net_four_only": 0.0,
+      "parent_four_agrees": 313310.0,
+      "net_four_agrees": 275686.0,
+      "direct_roa_available": 5479845.0,
+      "mean_roa": 0.0,
+      "ordered_roa": 0.0,
+      "different_vendor_size": 1142.0,
+      "different_bp_on_common": 0.0,
+      "different_ep_on_common": 0.0
+    },
+    {
+      "pool": "price_volume",
+      "raw_cap_zero": 945.0,
+      "mixed_share_scope": 313203.0,
+      "negative_bp": 11039.0,
+      "zero_bp": 0.0,
+      "negative_ep": 1150598.0,
+      "zero_ep": 0.0,
+      "negative_roe": 1135272.0,
+      "negative_roa": 1144817.0,
+      "leverage_above_one": 6558.0,
+      "loss": 1254688.0,
+      "unknown_loss": 98366.0,
+      "zero_ytd_profit": 0.0,
+      "zero_base_revenue": 0.0,
+      "known_revenue_delta": 5920671.0,
+      "parent_ttm_before": 5100406.0,
+      "parent_ttm_after": 5251503.0,
+      "new_parent_total": 151097.0,
+      "new_net_ttm": 169991.0,
+      "parent_four_only": 0.0,
+      "net_four_only": 0.0,
+      "parent_four_agrees": 243470.0,
+      "net_four_agrees": 239496.0,
+      "direct_roa_available": 5203298.0,
+      "mean_roa": 0.0,
+      "ordered_roa": 0.0,
+      "different_vendor_size": 1130.0,
+      "different_bp_on_common": 0.0,
+      "different_ep_on_common": 0.0
+    }
+  ],
+  "coverage_fallback_lags": [
+    {
+      "pool": "all",
+      "factor": "ep",
+      "lag_days": 90,
+      "min_age": 104,
+      "max_age": 243,
+      "n": 105352
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "lag_days": 91,
+      "min_age": 102,
+      "max_age": 243,
+      "n": 25725
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "lag_days": 92,
+      "min_age": 114,
+      "max_age": 250,
+      "n": 24676
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "lag_days": 181,
+      "min_age": 202,
+      "max_age": 250,
+      "n": 8293
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "lag_days": 182,
+      "min_age": 191,
+      "max_age": 250,
+      "n": 55585
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "lag_days": 183,
+      "min_age": 198,
+      "max_age": 250,
+      "n": 9874
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "lag_days": 90,
+      "min_age": 109,
+      "max_age": 243,
+      "n": 11316
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "lag_days": 91,
+      "min_age": 102,
+      "max_age": 243,
+      "n": 12056
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "lag_days": 92,
+      "min_age": 114,
+      "max_age": 250,
+      "n": 30551
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "lag_days": 181,
+      "min_age": 224,
+      "max_age": 250,
+      "n": 369
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "lag_days": 182,
+      "min_age": 191,
+      "max_age": 250,
+      "n": 54547
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "lag_days": 183,
+      "min_age": 198,
+      "max_age": 250,
+      "n": 9911
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "lag_days": 90,
+      "min_age": 104,
+      "max_age": 243,
+      "n": 13073
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "lag_days": 91,
+      "min_age": 102,
+      "max_age": 243,
+      "n": 14021
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "lag_days": 92,
+      "min_age": 108,
+      "max_age": 250,
+      "n": 40841
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "lag_days": 181,
+      "min_age": 211,
+      "max_age": 250,
+      "n": 613
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "lag_days": 182,
+      "min_age": 191,
+      "max_age": 250,
+      "n": 55004
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "lag_days": 183,
+      "min_age": 198,
+      "max_age": 250,
+      "n": 10743
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "lag_days": 90,
+      "min_age": 104,
+      "max_age": 243,
+      "n": 103115
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "lag_days": 91,
+      "min_age": 102,
+      "max_age": 243,
+      "n": 24928
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "lag_days": 92,
+      "min_age": 114,
+      "max_age": 250,
+      "n": 23374
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "lag_days": 181,
+      "min_age": 202,
+      "max_age": 250,
+      "n": 8245
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "lag_days": 182,
+      "min_age": 191,
+      "max_age": 250,
+      "n": 53128
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "lag_days": 183,
+      "min_age": 198,
+      "max_age": 250,
+      "n": 9495
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "lag_days": 90,
+      "min_age": 109,
+      "max_age": 243,
+      "n": 10338
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "lag_days": 91,
+      "min_age": 102,
+      "max_age": 243,
+      "n": 11307
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "lag_days": 92,
+      "min_age": 114,
+      "max_age": 250,
+      "n": 29227
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "lag_days": 181,
+      "min_age": 224,
+      "max_age": 250,
+      "n": 353
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "lag_days": 182,
+      "min_age": 191,
+      "max_age": 250,
+      "n": 52586
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "lag_days": 183,
+      "min_age": 198,
+      "max_age": 250,
+      "n": 9604
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "lag_days": 90,
+      "min_age": 104,
+      "max_age": 243,
+      "n": 11044
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "lag_days": 91,
+      "min_age": 102,
+      "max_age": 243,
+      "n": 12793
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "lag_days": 92,
+      "min_age": 108,
+      "max_age": 250,
+      "n": 38387
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "lag_days": 181,
+      "min_age": 211,
+      "max_age": 250,
+      "n": 576
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "lag_days": 182,
+      "min_age": 191,
+      "max_age": 250,
+      "n": 52523
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "lag_days": 183,
+      "min_age": 198,
+      "max_age": 250,
+      "n": 10228
+    }
+  ],
+  "gaps_component_gaps": [
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "role": "net0",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 59983,
+      "unique_lookups": 2158
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "role": "ocf",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 3014,
+      "unique_lookups": 98
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "role": "ocf",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 11,
+      "unique_lookups": 3
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "role": "parent_fy",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 931433,
+      "unique_lookups": 4429
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "role": "parent4",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 357259,
+      "unique_lookups": 4756
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "role": "parent_fy",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 125778,
+      "unique_lookups": 1015
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "role": "parent0",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 55117,
+      "unique_lookups": 2112
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "role": "parent4",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 50683,
+      "unique_lookups": 727
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "role": "parent4",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 3298,
+      "unique_lookups": 44
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "role": "parent4",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 1224,
+      "unique_lookups": 14
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "role": "parent_fy",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 839,
+      "unique_lookups": 7
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "role": "parent_fy",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 381,
+      "unique_lookups": 3
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "role": "assets",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 67247,
+      "unique_lookups": 2590
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "role": "liabilities",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 32517,
+      "unique_lookups": 1617
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "role": "assets",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 36,
+      "unique_lookups": 1
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "parent_fy",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 931433,
+      "unique_lookups": 4429
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "equity_py",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 367238,
+      "unique_lookups": 5565
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "parent4",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 357259,
+      "unique_lookups": 4756
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "parent_fy",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 125778,
+      "unique_lookups": 1015
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "parent0",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 55117,
+      "unique_lookups": 2112
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "parent4",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 50683,
+      "unique_lookups": 727
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "equity",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 35749,
+      "unique_lookups": 1688
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "equity_py",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 32049,
+      "unique_lookups": 1088
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "equity_py",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 3448,
+      "unique_lookups": 52
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "parent4",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 3298,
+      "unique_lookups": 44
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "equity_py",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 1224,
+      "unique_lookups": 14
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "parent4",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 1224,
+      "unique_lookups": 14
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "parent_fy",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 839,
+      "unique_lookups": 7
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "role": "parent_fy",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 381,
+      "unique_lookups": 3
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "role": "income_py",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 401008,
+      "unique_lookups": 6096
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "role": "income_py",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 79350,
+      "unique_lookups": 2599
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "role": "income",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 47864,
+      "unique_lookups": 1962
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "role": "income",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 36897,
+      "unique_lookups": 581
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "role": "income_py",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 3448,
+      "unique_lookups": 52
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "role": "income_py",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 1251,
+      "unique_lookups": 15
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "net_fy",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 918531,
+      "unique_lookups": 4366
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "assets_py",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 367275,
+      "unique_lookups": 5566
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "net4",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 355582,
+      "unique_lookups": 4730
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "net_fy",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 125778,
+      "unique_lookups": 1015
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "assets",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 67247,
+      "unique_lookups": 2590
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "net0",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 59983,
+      "unique_lookups": 2158
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "net4",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 59400,
+      "unique_lookups": 844
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "assets_py",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 43427,
+      "unique_lookups": 1979
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "assets_py",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 3448,
+      "unique_lookups": 52
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "net4",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 3298,
+      "unique_lookups": 44
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "assets_py",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 1251,
+      "unique_lookups": 15
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "net4",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 1224,
+      "unique_lookups": 14
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "net_fy",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 839,
+      "unique_lookups": 7
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "net_fy",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 381,
+      "unique_lookups": 3
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "role": "assets",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 36,
+      "unique_lookups": 1
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "role": "net0",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 55724,
+      "unique_lookups": 2080
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "role": "ocf",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 2511,
+      "unique_lookups": 91
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "role": "ocf",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 11,
+      "unique_lookups": 3
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "role": "parent_fy",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 884492,
+      "unique_lookups": 4235
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "role": "parent4",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 347335,
+      "unique_lookups": 4752
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "role": "parent_fy",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 118815,
+      "unique_lookups": 1012
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "role": "parent0",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 51687,
+      "unique_lookups": 2042
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "role": "parent4",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 43301,
+      "unique_lookups": 640
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "role": "parent4",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 3176,
+      "unique_lookups": 44
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "role": "parent4",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 1204,
+      "unique_lookups": 14
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "role": "parent_fy",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 797,
+      "unique_lookups": 7
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "role": "parent_fy",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 381,
+      "unique_lookups": 3
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "role": "assets",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 59380,
+      "unique_lookups": 2444
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "role": "liabilities",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 29911,
+      "unique_lookups": 1556
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "role": "assets",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 36,
+      "unique_lookups": 1
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "parent_fy",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 884492,
+      "unique_lookups": 4235
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "equity_py",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 357289,
+      "unique_lookups": 5556
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "parent4",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 347335,
+      "unique_lookups": 4752
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "parent_fy",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 118815,
+      "unique_lookups": 1012
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "parent0",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 51687,
+      "unique_lookups": 2042
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "parent4",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 43301,
+      "unique_lookups": 640
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "equity",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 32378,
+      "unique_lookups": 1617
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "equity_py",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 27231,
+      "unique_lookups": 1006
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "equity_py",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 3326,
+      "unique_lookups": 52
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "parent4",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 3176,
+      "unique_lookups": 44
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "equity_py",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 1204,
+      "unique_lookups": 14
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "parent4",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 1204,
+      "unique_lookups": 14
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "parent_fy",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 797,
+      "unique_lookups": 7
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "role": "parent_fy",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 381,
+      "unique_lookups": 3
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "role": "income_py",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 389167,
+      "unique_lookups": 6068
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "role": "income_py",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 69536,
+      "unique_lookups": 2436
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "role": "income",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 45088,
+      "unique_lookups": 1901
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "role": "income",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 35010,
+      "unique_lookups": 564
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "role": "income_py",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 3326,
+      "unique_lookups": 52
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "role": "income_py",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 1231,
+      "unique_lookups": 15
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "net_fy",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 873478,
+      "unique_lookups": 4178
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "assets_py",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 357326,
+      "unique_lookups": 5557
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "net4",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 345658,
+      "unique_lookups": 4726
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "net_fy",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 118815,
+      "unique_lookups": 1012
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "assets",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 59380,
+      "unique_lookups": 2444
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "net0",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 55724,
+      "unique_lookups": 2080
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "net4",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 50525,
+      "unique_lookups": 743
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "assets_py",
+      "reason": "historical_revision_not_closed",
+      "affected_rows": 37818,
+      "unique_lookups": 1869
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "assets_py",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 3326,
+      "unique_lookups": 52
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "net4",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 3176,
+      "unique_lookups": 44
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "assets_py",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 1231,
+      "unique_lookups": 15
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "net4",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 1204,
+      "unique_lookups": 14
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "net_fy",
+      "reason": "statement_scope_or_entity",
+      "affected_rows": 797,
+      "unique_lookups": 7
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "net_fy",
+      "reason": "no_unique_actual_publication",
+      "affected_rows": 381,
+      "unique_lookups": 3
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "role": "assets",
+      "reason": "csmar_amount_or_unique_row_missing",
+      "affected_rows": 36,
+      "unique_lookups": 1
+    }
+  ],
+  "gaps_report_inventory": [
+    {
+      "term": "assets",
+      "requested": 56244,
+      "with_csmar_amount": 47241.0,
+      "with_date": 47218.0,
+      "with_correction": 6404.0,
+      "with_periodic_marker": 47242.0
+    },
+    {
+      "term": "liabilities",
+      "requested": 2742,
+      "with_csmar_amount": 2742.0,
+      "with_date": 2742.0,
+      "with_correction": 2741.0,
+      "with_periodic_marker": 2742.0
+    },
+    {
+      "term": "ocf",
+      "requested": 3034,
+      "with_csmar_amount": 3031.0,
+      "with_date": 3031.0,
+      "with_correction": 420.0,
+      "with_periodic_marker": 3031.0
+    },
+    {
+      "term": "parent_equity",
+      "requested": 57476,
+      "with_csmar_amount": 48474.0,
+      "with_date": 48450.0,
+      "with_correction": 6394.0,
+      "with_periodic_marker": 48474.0
+    },
+    {
+      "term": "parent_profit",
+      "requested": 59443,
+      "with_csmar_amount": 50418.0,
+      "with_date": 50394.0,
+      "with_correction": 7153.0,
+      "with_periodic_marker": 50418.0
+    },
+    {
+      "term": "profit",
+      "requested": 58484,
+      "with_csmar_amount": 49459.0,
+      "with_date": 49435.0,
+      "with_correction": 7190.0,
+      "with_periodic_marker": 49459.0
+    },
+    {
+      "term": "revenue",
+      "requested": 23623,
+      "with_csmar_amount": 15425.0,
+      "with_date": 17991.0,
+      "with_correction": 4866.0,
+      "with_periodic_marker": 18006.0
+    }
+  ],
+  "gaps_source_usage": [
+    {
+      "factor": "cash_profit",
+      "route": "csmar_closed_correction_chain",
+      "component_uses": 752,
+      "unique_versions": 748
+    },
+    {
+      "factor": "cash_profit",
+      "route": "csmar_clean_statement",
+      "component_uses": 660,
+      "unique_versions": 660
+    },
+    {
+      "factor": "cash_profit",
+      "route": "csmar_published_terminal",
+      "component_uses": 190,
+      "unique_versions": 190
+    },
+    {
+      "factor": "cash_profit",
+      "route": "v3_verified_component",
+      "component_uses": 69,
+      "unique_versions": 69
+    },
+    {
+      "factor": "cash_profit",
+      "route": "archived_filing_cell",
+      "component_uses": 25,
+      "unique_versions": 25
+    },
+    {
+      "factor": "ep",
+      "route": "csmar_clean_statement",
+      "component_uses": 3844,
+      "unique_versions": 3470
+    },
+    {
+      "factor": "ep",
+      "route": "csmar_closed_correction_chain",
+      "component_uses": 1833,
+      "unique_versions": 1004
+    },
+    {
+      "factor": "ep",
+      "route": "csmar_published_terminal",
+      "component_uses": 875,
+      "unique_versions": 675
+    },
+    {
+      "factor": "ep",
+      "route": "v3_verified_component",
+      "component_uses": 38,
+      "unique_versions": 38
+    },
+    {
+      "factor": "ep",
+      "route": "archived_filing_cell",
+      "component_uses": 16,
+      "unique_versions": 4
+    },
+    {
+      "factor": "leverage",
+      "route": "csmar_published_terminal",
+      "component_uses": 231,
+      "unique_versions": 229
+    },
+    {
+      "factor": "leverage",
+      "route": "csmar_closed_correction_chain",
+      "component_uses": 146,
+      "unique_versions": 146
+    },
+    {
+      "factor": "leverage",
+      "route": "archived_filing_cell",
+      "component_uses": 40,
+      "unique_versions": 38
+    },
+    {
+      "factor": "leverage",
+      "route": "v3_verified_component",
+      "component_uses": 11,
+      "unique_versions": 11
+    },
+    {
+      "factor": "parent_roe_ttm",
+      "route": "csmar_clean_statement",
+      "component_uses": 10432,
+      "unique_versions": 9804
+    },
+    {
+      "factor": "parent_roe_ttm",
+      "route": "csmar_closed_correction_chain",
+      "component_uses": 2801,
+      "unique_versions": 1885
+    },
+    {
+      "factor": "parent_roe_ttm",
+      "route": "csmar_published_terminal",
+      "component_uses": 1303,
+      "unique_versions": 1053
+    },
+    {
+      "factor": "parent_roe_ttm",
+      "route": "csmar_current_report_comparative",
+      "component_uses": 971,
+      "unique_versions": 969
+    },
+    {
+      "factor": "parent_roe_ttm",
+      "route": "v3_verified_component",
+      "component_uses": 99,
+      "unique_versions": 98
+    },
+    {
+      "factor": "parent_roe_ttm",
+      "route": "archived_filing_cell",
+      "component_uses": 17,
+      "unique_versions": 5
+    },
+    {
+      "factor": "revenue_yoy",
+      "route": "csmar_clean_statement",
+      "component_uses": 1761,
+      "unique_versions": 1714
+    },
+    {
+      "factor": "revenue_yoy",
+      "route": "csmar_closed_correction_chain",
+      "component_uses": 1430,
+      "unique_versions": 1199
+    },
+    {
+      "factor": "revenue_yoy",
+      "route": "csmar_published_terminal",
+      "component_uses": 736,
+      "unique_versions": 620
+    },
+    {
+      "factor": "revenue_yoy",
+      "route": "v3_verified_component",
+      "component_uses": 33,
+      "unique_versions": 33
+    },
+    {
+      "factor": "revenue_yoy",
+      "route": "archived_filing_cell",
+      "component_uses": 16,
+      "unique_versions": 13
+    },
+    {
+      "factor": "roa_ttm",
+      "route": "csmar_clean_statement",
+      "component_uses": 9129,
+      "unique_versions": 8072
+    },
+    {
+      "factor": "roa_ttm",
+      "route": "csmar_closed_correction_chain",
+      "component_uses": 2719,
+      "unique_versions": 1809
+    },
+    {
+      "factor": "roa_ttm",
+      "route": "csmar_published_terminal",
+      "component_uses": 1348,
+      "unique_versions": 1112
+    },
+    {
+      "factor": "roa_ttm",
+      "route": "archived_filing_cell",
+      "component_uses": 291,
+      "unique_versions": 210
+    },
+    {
+      "factor": "roa_ttm",
+      "route": "v3_verified_component",
+      "component_uses": 208,
+      "unique_versions": 204
+    }
+  ],
+  "gaps_evidence_counts": [
+    {
+      "route": "archived_filing_cell",
+      "evidence_events": 1818,
+      "unique_keys": 1095
+    },
+    {
+      "route": "csmar_clean_statement",
+      "evidence_events": 181511,
+      "unique_keys": 181511
+    },
+    {
+      "route": "csmar_closed_correction_chain",
+      "evidence_events": 13744,
+      "unique_keys": 6720
+    },
+    {
+      "route": "csmar_current_report_comparative",
+      "evidence_events": 5545,
+      "unique_keys": 5545
+    },
+    {
+      "route": "csmar_published_terminal",
+      "evidence_events": 16162,
+      "unique_keys": 16162
+    },
+    {
+      "route": "csmar_sector_statement",
+      "evidence_events": 1682,
+      "unique_keys": 1682
+    },
+    {
+      "route": "v3_verified_component",
+      "evidence_events": 368188,
+      "unique_keys": 186100
+    },
+    {
+      "route": "verified_restatement",
+      "evidence_events": 2,
+      "unique_keys": 1
+    }
+  ],
+  "history_roa_inventory": [
+    {
+      "source": "CSMAR_catalog_ROA_TTM_named_fields",
+      "n": 1
+    },
+    {
+      "source": "archived_filing_journal_ROA_TTM",
+      "n": 0
+    }
+  ],
+  "periods_roa_inventory": [
+    {
+      "source": "CSMAR",
+      "rows": 46550,
+      "qualified": 0.0
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "version": "ml_finance_v4",
+  "baseline_commit": "f61a61afe2e55bfb7ef8143ca8eaf2b0fd3f28d6",
+  "plan": {
+    "path": "reports/ml_finance_v4/plan/132e4e187c0628cc08493eb561efa8bdf689ad1060123a7ce1e5572dd41857a1/manifest.json",
+    "sha256": "8bf867442351c9ca5c77c77275394f4b792d95d41560f45fb2e3f550f1bfc051"
+  },
+  "history": {
+    "path": "reports/ml_finance_v4/history/56ee4bb2eb10588f914105b297876a868b154c9ac21cee77e5d276d723194e85/manifest.json",
+    "sha256": "4c77d373bbe195db90df37e1ee8568a260d48a08cbb44f369ecf64309151a726"
+  },
+  "periods": {
+    "path": "mart/ml_finance_v4/periods/5010397c2cf431805203699cc73291b95907acddce99cef767dce36fe146bbdd/manifest.json",
+    "sha256": "7d743bb871aa7746bca13c28f1d8a1d52b78490d9f2b697d8c4d70b491b68c79"
+  },
+  "panel": {
+    "path": "mart/ml_finance_v4/panel/203aa67356237eb1be9b89db554ca43b670d0fedeed5985b5714c5430eb27732/manifest.json",
+    "sha256": "a3bd3470227af080ba00724be2534b4f31ecd1dcd0a0ca4ec1178eaff831aa6b"
+  },
+  "coverage": {
+    "path": "reports/ml_finance_v4/coverage/8d6c8fea02530bc3b475f4cefb09d8f0cadd6245918ddf40c42e69bbed8b535c/manifest.json",
+    "sha256": "634fc608ff89298c4588160cae94f68828089b9dd548363a918eb65e603d8407"
+  },
+  "gaps": {
+    "path": "reports/ml_finance_v4/gaps/27ff9c9cf590d0f83957fbf7fcea8cfc4a70aba149418ee88c8c78e5e41294b1/manifest.json",
+    "sha256": "23dba10fe5b97d34113f75c4e9115c2ae5426dd0e6c16cf9a6c77dd9e152965a"
+  }
+}

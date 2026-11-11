@@ -10,6 +10,7 @@ docs/financial_repair_monthly_v2.csv text eol=lf
 docs/csmar_sector_coverage.csv text eol=lf
 docs/style_cap_v2_monthly.csv text eol=lf
 docs/style_coverage_v3_monthly.csv text eol=lf
+docs/ml_finance_v4_monthly.csv text eol=lf
 *.ipynb text eol=lf
 *.ps1 text eol=crlf
 *.png binary

@@ -448,6 +448,10 @@ stock_code保留当时有效代码，不用2025年生效后的代码回写2021/2
 
 [字段限制、版本查询、逐月覆盖与双向核验](financial_exploration.md)
 
+## 机器学习财务与估值 V4
+
+`vendor_market_cap_cny` 保存供应商当日市值原数。`vendor_log_market_cap` 取正市值的自然对数。`ordinary_book_to_vendor_market_cap` 和 `parent_earnings_yield_ttm` 用同一正市值作分母，分别表示带符号普通股 BP 和归母 EP。`*_back_period`、`*_lag_days` 和 `*_age_days` 分别是回退报告期、距目标期的天数和距信号的天数。`*_with_fallback` 仅在独立的可选数据中发布。[全部字段、单位与历史回查](ml_finance_v4.md)
+
 ## 八项覆盖 V3
 
 `direct_cap` 是供应商日市值原字段，`verified_a`、`verified_common` 分别是研究核准的 A 股普通股市值和发行人普通股估值，单位元。`verified_book` 保留普通股权益符号，`bp_positive` 延续正权益口径，`bp` 是新带符号比率。`ordinary_ttm` 为逐组成期核准的普通股利润，`parent_ttm_known` 为单独的归母口径。`loss_basis`、`cfo_basis` 是当期累计合并净利润和经营现金净额，`loss_flag` 随利润缺原值而为空，`def_cash_profit` 保存仅调整分母符号的结果。`old_*` 保存对应冻结基线。证券、报告期、状态起点与 `tick` 联结组成项账本，可查公开日、仓库来源定位和终止区间。[公式、覆盖分母和使用命令](style_coverage_v3.md)

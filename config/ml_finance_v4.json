@@ -1,0 +1,34 @@
+{
+  "version": "ml_finance_v4",
+  "baseline_commit": "f61a61afe2e55bfb7ef8143ca8eaf2b0fd3f28d6",
+  "parent": "config/style_coverage_release_v3.json",
+  "span": [
+    "2021-01",
+    "2026-10"
+  ],
+  "denominators": {
+    "all": 6939945,
+    "price_volume": 6566854
+  },
+  "base_check": {
+    "size": 6565909,
+    "bp": 6129023,
+    "ep": 5100406
+  },
+  "report_age_days": 250,
+  "source_window_end": "2026-10-31",
+  "decision": "Asia/Shanghai 15:01; actual disclosure plus one calendar day",
+  "currency": "CNY",
+  "market": "PandaData get_factor.market_cap; issuer and trade date exact, finite positive; mixed shares retain vendor scope",
+  "units": {
+    "direct_cap": "CNY",
+    "size": "ln(CNY / 1 CNY)",
+    "financial_amount": "CNY",
+    "ratio": "decimal"
+  },
+  "current": "Prefer dated consolidated components; year-end uses FY, interim uses current YTD + prior FY - prior matching YTD, or four consecutive nonoverlapping single quarters.",
+  "fallback": "Separate columns for EP, ROE and ROA; latest strictly earlier published fiscal quarter within 250 calendar days at decision. Both denominator endpoints move with target; daily EP market denominator stays at signal date.",
+  "roa_mean": "Two distinct independent published complete point-in-time ROA values; identical issuer, period, CNY consolidated scope, TTM and average of corresponding year-endpoints. Ordered revisions supersede older editions; incomplete components and mismatched clocks do not qualify.",
+  "returns_read": false,
+  "training": false
+}
