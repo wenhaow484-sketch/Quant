@@ -1,0 +1,83 @@
+{
+  "version": "quant-direct-cap-bp-v2",
+  "parent": "config/style_release_v1.json",
+  "span": [
+    "2021-01",
+    "2026-10"
+  ],
+  "batch_symbols": 800,
+  "repeat_codes": [
+    "000001.SZ",
+    "300750.SZ",
+    "600519.SH",
+    "600256.SH"
+  ],
+  "events": [
+    {
+      "id": "split",
+      "code": "300750.SZ",
+      "start": "2023-04-19",
+      "end": "2023-05-04"
+    },
+    {
+      "id": "issue",
+      "code": "600900.SH",
+      "start": "2023-01-18",
+      "end": "2023-02-15"
+    },
+    {
+      "id": "cancel",
+      "code": "600519.SH",
+      "start": "2025-08-22",
+      "end": "2025-09-08"
+    },
+    {
+      "id": "rights_AH",
+      "code": "600030.SH",
+      "start": "2022-01-14",
+      "end": "2022-02-22"
+    },
+    {
+      "id": "AB",
+      "code": "000725.SZ",
+      "start": "2024-04-23",
+      "end": "2024-05-08"
+    },
+    {
+      "id": "preferred",
+      "code": "000001.SZ",
+      "start": "2025-10-20",
+      "end": "2025-11-03"
+    }
+  ],
+  "use": "供应商支持的历史收盘探索和有独立日期证据的事件重建；真实历史接收时间单列未知",
+  "financial_age": 250,
+  "standardize_min": 100,
+  "diagnostic": {
+    "stage": "train: daily pair N and Spearman; validation/diagnostic: own and same-security/day common Size,BP",
+    "label": "original mature label_open_post_20",
+    "buckets": 5,
+    "min_pairs": 20,
+    "blocks": [
+      21,
+      42
+    ],
+    "reps": 4000,
+    "seed": 20261103
+  },
+  "market_check": "按1e-5相对容差检验单位与历史资本状态。独立公告或已公开期末估值作历史参照，同日股数如与直接市值有实质冲突则隔离。数值始终读取直接字段，V1精确事件保留独立来源。不得使用今日股数、季度市值插值或事后公告。",
+  "model": "本次仅检查固定模型实验的数据前提",
+  "anchor_relative_tolerance": 1e-05,
+  "market_parity_relative_tolerance": 1e-05,
+  "balance_tolerance_cny": 0.01,
+  "market_admission": "原值取 get_factor.market_cap。单一 A 股的同日范围、正未复权成交价与已公开的以前季度独立市值按价格归一化一致；未确认股本变化保持缺失，V1 已核准事件可独立接续。样本同源乘法只作核查。真实接收或供应商无修订保证未知。",
+  "book_admission": "以可见归母权益扣可见非普通工具。一般报表空列须当期合并明细、资产负债、少数权益精确到分闭合，无更正或子项反证。优先同期A/B双表；若同期B确实缺表，用当期合并表明确列示库存股及其他综合收益，或近四个季度已实际披露且当时最近的A/B双表佐证。当期只取本期已列示金额，不结转净资产。明列负数工具另需当期完整组分精确解释。盲遮已列非零工具逐组反证。",
+  "hold": {
+    "code": "600900.SH",
+    "pending_public_day": "2023-01-11",
+    "known_completion_day": "2023-02-09",
+    "pending_url": "https://static.cninfo.com.cn/finalpage/2023-01-11/1215564655.PDF",
+    "completion_doc": "changjiang_register"
+  },
+  "dates": "基础表实际公布日后一自然日零点，主要报表年龄<=250；历史市值按交易日收盘推定15:01（确切接收未知）。季度市值只作独立校准和比对；对照字段从不跨日充当每日市值。"
+}

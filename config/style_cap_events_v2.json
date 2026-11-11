@@ -1,0 +1,58 @@
+{
+  "registrations": [
+    {
+      "code": "600900.SH",
+      "public_day": "2023-02-09",
+      "effective": "2023-02-03",
+      "observed_market_day": "2023-02-09",
+      "admit_from": "2023-02-10",
+      "public_output": "changjiang_register",
+      "pdf_sha256": "650b811d72fcaae5db909d6ecf25217c3196a75b602b6f19c271d428682cf4d9",
+      "public_pages": [
+        1,
+        11
+      ],
+      "ordinary_shares_after_sha256": "1da968ac82cde57ece8631adb943438a6d1ed9d516ee06cdf89cf04de2afb285",
+      "source": "V1_quality",
+      "economic_date_role": "已登记"
+    },
+    {
+      "source": "V2_public",
+      "code": "300278.SZ",
+      "public_day": "2021-12-31",
+      "effective": "2021-12-30",
+      "observed_market_day": "2021-12-31",
+      "admit_from": "2022-01-01",
+      "public_output": "huachang",
+      "pdf_sha256": "18617afa0450f9e26f065374501e452f0bf6cd8aad7dab611ad2854a1cee1cf0",
+      "public_pages": [
+        2
+      ],
+      "ordinary_shares_after_sha256": "02e73118a0bf2ed4eff346c57653e76fed53fe9ebb2df7efb5cda6b3851081b7",
+      "economic_date_role": "实际到账",
+      "url": "https://static.cninfo.com.cn/finalpage/2021-12-31/1212062778.PDF"
+    },
+    {
+      "source": "V2_public",
+      "code": "002140.SZ",
+      "public_day": "2022-12-01",
+      "effective": "2022-12-05",
+      "observed_market_day": "2022-12-05",
+      "admit_from": "2022-12-05",
+      "public_output": "donghua",
+      "pdf_sha256": "5ee137948854ad05aac34700300c39ce2a8332e9732c8707b4cfde5bb379db09",
+      "public_pages": [
+        3,
+        25
+      ],
+      "ordinary_shares_after_sha256": "15bcb06ffbfc87f36c4e8528c11197e783cc4530cb6d9cac9b8dcdba181309b2",
+      "economic_date_role": "上市后股数可核对的首日，具体登记到账日未知",
+      "url": "https://static.cninfo.com.cn/finalpage/2022-12-01/1215243220.PDF"
+    }
+  ],
+  "extra_public_document": {
+    "public_output": "pending",
+    "url": "https://static.cninfo.com.cn/finalpage/2023-01-11/1215564655.PDF",
+    "pdf_sha256": "f2925c0ad95228127768167c4af0be2c93f4e26a2fee9585c74d6720c0f7a474"
+  }
+}

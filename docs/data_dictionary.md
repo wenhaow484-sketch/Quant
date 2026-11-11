@@ -1,5 +1,7 @@
 # 第一版数据字典与字段映射
 
+直接市值与 BP V2 的 `direct_cap` 是按原代码、交易日取得的 PandaData `get_factor.market_cap` 原值。`market_a` 是可用于 Size 的 A 股市值，`market_common` 是 BP 可用的全部普通股估值。`signed_common` 为有依据的归母普通股净资产，`book_value` 仅在披露、250 日和正权益条件满足后有值。`basis_day`、`anchor_public`、`anchor_from`、`trade_date` 与 `retrieved_at` 分别记载参照对应日期、公开日、允许使用日、价格日和真实采集时间。金额为人民币元，BP 为小数，Size 取自然对数。数值、范围、原因和来源可以同时查询。[V2 口径及限制](style_cap_v2.md)
+
 财务与规模特征的 `raw_characteristics` 保留金额、A 股未复权报价、观察股数、经核准的股份范围、推定披露日和缺失原因。`style_exposures` 是同日量价合格人群的等权标准分。`model_features` 按冻结 Mart 顺序保留原值及 NaN。`m_a` 使用生效 A 股总本，`m_q` 为按 A 股报价的全部普通股估值。`parent_roe_ttm` 使用归母利润和两端为正的归母权益。`cash_profit` 沿用同累计期 CFO 与正合并净利润。以 `security_id, stock_code, trade_date` 联查，金额用元、股数用股。[7+1 逐项公式与用途](style_characteristics.md) · [原生字段与项目 ID](../config/style_characteristics_v1.json)
 
 CSMAR 金融专表以 `Stkcd, EndDate, Typrep` 区分证券、报表日期和合并范围。A 为合并、B 为母公司，1 月 1 日为期初。项目先映射资产、负债、行业列报收入、含少数股东损益的净利润、直接法经营现金流净额。专表 `B001100000` 的列报收入同比使用独立 ID。四项原生 FI、同定义列、专表计算、版本阻断和逐字段公告回放可分别查询。[字段映射及来源](csmar_sector_statements.md) · [发布登记](../config/csmar_sector_release_v1.json)

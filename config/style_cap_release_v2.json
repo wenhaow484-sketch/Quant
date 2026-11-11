@@ -1,0 +1,58 @@
+{
+  "version": "quant-direct-cap-bp-v2",
+  "base_git": "0bcb0f345a6545b837241ccdb51d7fe6a58db27e",
+  "sources": {
+    "path": "reports/style_direct_cap_v2/sources/415b29eeeee03c49fbceb23efcb478152548832c88dd68391cfb1039cfd00f59/manifest.json",
+    "sha256": "aca55051b30a17302cd1ca79474ae3b2eeb7e18661f62229385061cc45174b1d"
+  },
+  "probe": {
+    "path": "reports/research_reference_v1/run-e0955284dc9e405fb46f9127f91acc46/collection.json",
+    "sha256": "1a45abfc6746e631a734c47723880a0fa5eb961e212b6afa849558c55f30f970"
+  },
+  "collections": [
+    {
+      "path": "reports/research_reference_v1/run-43f916a5c6a3469fba67367c10304077/collection.json",
+      "sha256": "09b317782803b95d000a22ae9f41e1f00b4286a7435bfe598a80fa10579238c1"
+    },
+    {
+      "path": "reports/research_reference_v1/run-498dc21a42264cfbafc597c3a948b5bf/collection.json",
+      "sha256": "17bd4fdd4362b27d34c9c1223556e38a2623f7f97f14b088248d888083e6e08d"
+    },
+    {
+      "path": "reports/research_reference_v1/run-2abadd46eaf0449fbfc61d1dabf8a3ec/collection.json",
+      "sha256": "b2a3daefec82904ead13d676aaadc6b315e8b0bbb31a741060f454e8c45a10d8"
+    },
+    {
+      "path": "reports/research_reference_v1/run-bfefac6698144141b392cd1cf6fe488e/collection.json",
+      "sha256": "35e10620ff8090b96a83af944f0b671564fd2a65e446734fa4782cd7a0ee07cd"
+    },
+    {
+      "path": "reports/research_reference_v1/run-53da2ade62654901aef5c57a51cb262a/collection.json",
+      "sha256": "c93469271a855a66bffa8ed02ad0f8af81f3af684cc17bbb663f82728f32767c"
+    },
+    {
+      "path": "reports/research_reference_v1/run-9546d9b7e5f84feba6e5e365e9f186ac/collection.json",
+      "sha256": "798c9585e3c8280422b460c52d021fa18578f8c43787dabb69a7d328b84cb433"
+    }
+  ],
+  "panel": {
+    "path": "mart/style_direct_cap_v2/be0c0268c7c73ff72b36c06aa7ced17fafe708c53316efa57b80ff78f6a95808/manifest.json",
+    "sha256": "eee3652a21cfe6889a1d0092cbbc833aeb5684cc0feeaacfb6118c5a7b21605b"
+  },
+  "diagnostics": {
+    "path": "reports/style_direct_cap_v2/diagnostics/4e39853eda2ddc9a0e75e44e1b0b119b6bf5ecb045b48f11909f23b581746e2d/manifest.json",
+    "sha256": "3dfe9503670867a131eff0e7c421e072f1163dfeb0407fdef22ff850da203362"
+  },
+  "quality": {
+    "path": "reports/style_direct_cap_v2/quality/f3ffd4af2ee664bd062e818a11234bb52174c3a482dd35ed3d8667bca9500630/manifest.json",
+    "sha256": "83c2a425dc8777ede54a51a1bfb456d73011052bd4c5058c605483bf4ecc514c"
+  },
+  "public_filings": {
+    "path": "reports/style_direct_cap_v2/public_filings/fd32d116d539df9d2ea9297f8a174a1a12394d442f486ac3ec8090a3beee12ee/manifest.json",
+    "sha256": "83693d0e447859105f1effeca9f93675cddb6316520923ad92fdfa5721d06602"
+  },
+  "preliminary_panel_before_conflict_check": {
+    "path": "mart/style_direct_cap_v2/e281c9cc0533a6e4038b6dba2312931d6d05d4ddfca3642db59a3efcfebd6e4b/manifest.json",
+    "sha256": "329eb24cb77f62dadb78e3a3ae16fe37f45a33674fd3a58a47ba54fffb27e83b"
+  }
+}
