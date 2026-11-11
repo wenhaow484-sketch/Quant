@@ -1,0 +1,83 @@
+{
+  "events": [
+    {
+      "code": "603309.SH",
+      "source": "weili",
+      "public_day": "2024-10-17",
+      "basis": "2024-10-21",
+      "kind": "cancel",
+      "page": "4",
+      "before": "b472e9f5eedb2c2d2bb4959d25240f885ed2dee60f1a871463839e2d7581d49f",
+      "after": "1c26be3b88f78694751329e4f41a45ac87e4ca9183585b1a5a8aad9587e5fc3a",
+      "sha256": "5a1f463b4b0ddbb02248946f733903f9ef0dea5aa3337ad7d43dc2a495885777",
+      "url": "https://static.cninfo.com.cn/finalpage/2024-10-17/1221406763.PDF"
+    },
+    {
+      "code": "603668.SH",
+      "source": "tianma",
+      "public_day": "2022-10-15",
+      "basis": "2022-10-19",
+      "kind": "cancel",
+      "page": "2",
+      "before": "7b4ce2ac6f458ed44a7b4ca40b70352b8de25bdefd15d527fd7fb9b8839a8615",
+      "after": "3e1be303261cddb087b6d87754ad3ed0a7d5a4159a540368f760921e256a8b8c",
+      "sha256": "2d96d5631f5bc5c3a74774dd58a981f9f6779221a29d941a98adf238f1286e92",
+      "url": "https://static.cninfo.com.cn/finalpage/2022-10-15/1214793216.PDF"
+    },
+    {
+      "code": "603185.SH",
+      "source": "shangji",
+      "public_day": "2021-10-19",
+      "basis": "2021-10-21",
+      "kind": "cancel",
+      "page": "3",
+      "before": "ba076637648ba0c5615bb30de43d53ddb2a8257223a415560f3c76ecaf85d013",
+      "after": "e919c966100c8285d96d1e8ede7ef89de37f438ee8de96801d71e564acda1060",
+      "sha256": "ba35ccd8cd43f2aee0b847cd085408a027b261cdd55a961478e3aef64aa66f1c",
+      "url": "https://static.cninfo.com.cn/finalpage/2021-10-19/1211315824.PDF"
+    },
+    {
+      "code": "002795.SZ",
+      "source": "yonghe",
+      "public_day": "2021-11-06",
+      "basis": "2021-09-30",
+      "kind": "dated_stock_structure",
+      "page": "39",
+      "before": null,
+      "after": "2ba0bd167b1c6eb8e427296e23e5b342d28939dad81685eb87937d2789d6f80d",
+      "sha256": "9e29dd8b931c6f47d16a30871e2241f6b310f5030b774361938b92071c208bcc",
+      "url": "https://static.cninfo.com.cn/finalpage/2021-11-06/1211511041.PDF"
+    },
+    {
+      "code": "300750.SZ",
+      "source": "public_catl_split",
+      "public_day": "2023-04-18",
+      "basis": "2023-04-26",
+      "kind": "split",
+      "page": "4",
+      "before": "00bbd49c5c338e7e9cf8adebab03878ad31c33592195335454e24787fc698b58",
+      "after": "82e72eb1d90f0f27ac78bb657815f36351eb5069a5da43a9b25181529cfb409b",
+      "sha256": "8063ac7204c79d9f856b7a2e21887aa650bc5e2b2c1bbbecb81ab54473d0939b"
+    },
+    {
+      "code": "600030.SH",
+      "source": "public_citic_rights",
+      "public_day": "2022-02-10",
+      "basis": "2022-02-15",
+      "kind": "A_only_rights",
+      "page": "1–4",
+      "before": "6479e98f08a15e9bac9e08f29b6276dc338b1bdf164871df0aba2016203c923c",
+      "after": "528cdcdac0ad7f5aa74c3f92e0584c83c5b9ecc6619b2b472e3f82c243cb1c1d",
+      "sha256": "450422d289f25d47b60916f97dc9b2549f50aa18404493d028f66c1c24cd703c"
+    }
+  ],
+  "reviewed_holds": [
+    {
+      "code": "002843.SZ",
+      "source": "taijia",
+      "sha256": "7aa1dff0112e5301fd46f3c9c2be0fed98b570ac609fe46a6cd4469aa4c67e2e",
+      "url": "https://static.cninfo.com.cn/finalpage/2024-10-15/1221383534.PDF",
+      "reason": "季报股本单位为元，期末股数参照与其不同；没有将七月自主行权的具体登记日倒推到历史。"
+    }
+  ]
+}

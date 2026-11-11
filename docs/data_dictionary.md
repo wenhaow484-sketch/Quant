@@ -447,3 +447,7 @@ stock_code保留当时有效代码，不用2025年生效后的代码回写2021/2
 | `package_id,arm,frame_n,draw_n,probability,weight` | 公司报告期或公司窗口的概率样本身份、方向、原层总体和抽样数、入样概率及权重。单个字段不可作为独立公司包计数 |
 
 [字段限制、版本查询、逐月覆盖与双向核验](financial_exploration.md)
+
+## 八项覆盖 V3
+
+`direct_cap` 是供应商日市值原字段，`verified_a`、`verified_common` 分别是研究核准的 A 股普通股市值和发行人普通股估值，单位元。`verified_book` 保留普通股权益符号，`bp_positive` 延续正权益口径，`bp` 是新带符号比率。`ordinary_ttm` 为逐组成期核准的普通股利润，`parent_ttm_known` 为单独的归母口径。`loss_basis`、`cfo_basis` 是当期累计合并净利润和经营现金净额，`loss_flag` 随利润缺原值而为空，`def_cash_profit` 保存仅调整分母符号的结果。`old_*` 保存对应冻结基线。证券、报告期、状态起点与 `tick` 联结组成项账本，可查公开日、仓库来源定位和终止区间。[公式、覆盖分母和使用命令](style_coverage_v3.md)

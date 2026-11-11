@@ -1,0 +1,32 @@
+{
+  "kind": "style_coverage_v3",
+  "baseline": "8d93f853ea2eb48c19c10adbf131962de5b4a587",
+  "filings": {
+    "path": "reports/style_coverage_v3/filings/2c5b062389853fc9d9624b39944c81e43593781b642ad6f4501eaad94e488f27/manifest.json",
+    "sha256": "34ad610337cf13a842006c364f78a75d529a4dd819d53dcf4e33fa016571a748"
+  },
+  "events": {
+    "path": "reports/style_coverage_v3/capital_events/fc8601725488759b35535091c07628f1bdd0963991e986a0e12affbbf89fba16/manifest.json",
+    "sha256": "066a3b435917a34085335de138b635ae969a399b0da0845133186b0dbb3af53e"
+  },
+  "sources": {
+    "path": "reports/style_coverage_v3/sources/8b95b4952a1dbd4845181001c4c1e35622b21dfb7bfc767648478a529aa455ba/manifest.json",
+    "sha256": "4087d51a5e264184e0deef671c110dd76bef97ca27a582b665c94f17cb802881"
+  },
+  "states": {
+    "path": "mart/style_coverage_v3/states/ce09d0778e4a6ca2da8915efe6591d4a04f94c097dfc57bba29fb60ef4942e94/manifest.json",
+    "sha256": "fee84bd606616b42857d95682263783ecacd382f7e8a3268434886650eeb1d7e"
+  },
+  "panel": {
+    "path": "mart/style_coverage_v3/panel/eb558c57d5b946ac7236200b4646e38e491701a9c80794c0233756821cc2a916/manifest.json",
+    "sha256": "7792bd92fe298cc5f9095b6c809f0ece71de318ca1fa583624ddaff0c27d49fb"
+  },
+  "coverage": {
+    "path": "reports/style_coverage_v3/coverage/24ac9c52f7e39fe40ec0ea5ea47fbadd7399ca4440088bd9e25ccdf5ee7a3251/manifest.json",
+    "sha256": "dfaf991eb41e4ff30fe7954361f3037259c58ac84c05da04609f49be44fcdb3e"
+  },
+  "priorities": {
+    "path": "reports/style_coverage_v3/priorities/b3cbff9a1b5fde7d106716297ef2bc9ca5219b99b6f7cf6d9c4aeaf3c925dd0f/manifest.json",
+    "sha256": "9d86ec161d16dd6ba72d2b3a2f76f6a3f1ccd8f7eedf3e0d0e267ca4bad0b9b8"
+  }
+}

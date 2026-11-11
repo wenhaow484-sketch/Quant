@@ -1,5 +1,7 @@
 # A 股 AI 辅助量化研究系统
 
+八项财务与规模指标的 V3 覆盖见[实测结果](docs/style_coverage_v3.md)和[逐月增减表](docs/style_coverage_v3_monthly.csv)。`python scripts/style_coverage.py summary` 读取量价合格池，`--pool all` 切换全部候选，`verify` 对照原始候选与冻结发布。
+
 直接历史市值与 BP V2 在原 70 个月证券日上独立发布。`python scripts/style_cap.py monthly --month 2024-04` 查看 V1/V2 两套分母的覆盖与进出，`python scripts/style_cap.py examples` 查看本机原始金额和日期。[方法与结果](docs/style_cap_v2.md) · [逐月对照表](docs/style_cap_v2_monthly.csv)
 
 财务与规模风格 V1 可用 `python scripts/style_characteristics.py status` 查看冻结实验，或在工作台打开“财务与规模风格”。70 个月覆盖、单股组成项、已核准的股本日期和完整相位结果见[方法、结果与运行命令](docs/style_characteristics.md)。

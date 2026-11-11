@@ -74,6 +74,7 @@ backups/
 !/docs/financial_repair_monthly_v2.csv
 !/docs/csmar_sector_coverage.csv
 !/docs/style_cap_v2_monthly.csv
+!/docs/style_coverage_v3_monthly.csv
 *.tsv
 *.h5
 *.hdf5

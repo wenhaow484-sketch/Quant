@@ -1,0 +1,26 @@
+{
+  "version": "style-financial-coverage-v3",
+  "baseline": "8d93f853ea2eb48c19c10adbf131962de5b4a587",
+  "span": [
+    "2021-01",
+    "2026-10"
+  ],
+  "denominators": {
+    "all": 6939945,
+    "price_volume": 6566854
+  },
+  "report_age": 250,
+  "comparison_tolerance_cny": 0.005,
+  "signal": "15:01 Asia/Shanghai",
+  "evidence": "原报告次日可用。只比较同身份及当期合并元金额，终止于此后版本或更正；特殊股本单独判定。",
+  "base_cash": "F060101B positive profit only",
+  "cash": "cumulative operating cashflow / abs(cumulative consolidated net profit); separate loss flag",
+  "bp": "signed ordinary book / same-scope positive direct market cap",
+  "ep": "reported ordinary earnings TTM / same-scope positive direct market cap",
+  "near_zero_display": {
+    "absolute_ratio": 100,
+    "absolute_profit_cny": 10000
+  },
+  "use": "historical_reconstruction_only",
+  "daily_minimum": 100
+}
