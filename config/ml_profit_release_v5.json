@@ -1,0 +1,28 @@
+{
+  "version": "ml_profit_v5",
+  "baseline_commit": "cbc41eb0e5bdd3d6ca4b7a79152d8591e0a03202",
+  "priority": {
+    "path": "reports/ml_profit_v5/priority/39c2c60c333083075cea3930ab1db5971620f1078df7bde6051a3d7c0bf22101/manifest.json",
+    "sha256": "d19b41d66443af0476c8e7bc5ce055ec2a702739c83141f4c6e5d410ee3dca53"
+  },
+  "remaining": {
+    "path": "reports/ml_profit_v5/priority/5758d73e9e6d3e0959d65e0db2a4316d5418841b7da2b631337a3396bddca991/manifest.json",
+    "sha256": "600fce5ef912cd4a8bc24a78ecc1efd2d3ad206791eb8966f3d55c428a4b80f4"
+  },
+  "documents": {
+    "path": "raw/official_filings/ml_profit_v5/documents-7c5f92e32ca48347bae2850a10b4c9df589379ad3cafa1796bb9ed2412ba4454.json",
+    "sha256": "5b98c2088e6a732055b545cf8c4d3bb460f1887221b23db5bd078163c0f65d28"
+  },
+  "filings": {
+    "path": "reports/ml_profit_v5/filings/0e23c5b44c1ed85c77daa4be8afc2135f404707ef822ee8560719db00c0b272c/cells.json",
+    "sha256": "9bf547688b8133027894f9fad359c6843abc87063845e573d2769617bb0b4529"
+  },
+  "evidence": {
+    "path": "reports/ml_profit_v5/evidence/00e524b8fa6c2cd314957698f4dcf03dbff7efee3957b1efe226163ad16ca262/manifest.json",
+    "sha256": "507d1ba2a1142e5130a1c4652966a126761f0dc92d621b319e42a59de6f24c8f"
+  },
+  "panel": {
+    "path": "mart/ml_profit_v5/panel/f49475dda80f3dc43191ba60c6e52431bd9b3b39d335e808a8bbb3350b7f482b/manifest.json",
+    "sha256": "94e8224133c6c3ffbce4ba5b6ea85b46d578dc41fd1a0dbf6b5c063c4ae6ce43"
+  }
+}

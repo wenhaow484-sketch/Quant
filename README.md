@@ -1,5 +1,7 @@
 # A 股 AI 辅助量化研究系统
 
+财报更正按科目核验后的当期特征使用 `load_month(month, version="v5")`。量价合格池中，V5 补回 418,501 个合并 ROA、3,511 个归母 EP 和 3,154 个归母 ROE。命令 `python scripts/ml_profit.py verify` 核验本机冻结发布。[V5 证据、覆盖与使用](docs/ml_profit_v5.md)
+
 机器学习财务与估值 V4 的默认八列使用当期财报和供应商日市值。按月读取 `quant_core.ml_finance_data.load_month`，可显式附加较早完整 TTM。覆盖汇总用 `python scripts/ml_finance.py summary` 查看。[口径与实测](docs/ml_finance_v4.md) · [逐月覆盖](docs/ml_finance_v4_monthly.csv) · [发布引用](config/ml_finance_release_v4.json)
 
 八项财务与规模指标的 V3 覆盖见[实测结果](docs/style_coverage_v3.md)和[逐月增减表](docs/style_coverage_v3_monthly.csv)。`python scripts/style_coverage.py summary` 读取量价合格池，`--pool all` 切换全部候选，`verify` 对照原始候选与冻结发布。

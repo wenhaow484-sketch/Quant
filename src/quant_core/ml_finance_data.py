@@ -1,7 +1,7 @@
 """按不可变发布读取一个月的 ML 特征，默认保留原候选和当前报告期缺值。"""
 import duckdb
 
-from .config import load_settings
+from .config import PROJECT_ROOT,load_settings
 from .csmar_financial import read
 from .ml_finance_panel import FEATURE_NAMES
 from .ml_finance_plan import PINS
@@ -9,10 +9,13 @@ from .replay_inputs import FrozenReader
 from .style_panel import KEY,ORDER
 
 
-def load_month(month,*,settings=None,price_volume_only=False,include_fallback=False):
+def load_month(month,*,settings=None,price_volume_only=False,include_fallback=False,version='v4'):
     settings=load_settings() if settings is None else settings
     reader=FrozenReader(settings)
-    release=read(PINS)
+    releases={'v4':PINS,'v5':PROJECT_ROOT/'config/ml_profit_release_v5.json'}
+    if version not in releases:
+        raise ValueError('unknown ML financial release')
+    release=read(releases[version])
     panel=reader.json(release['panel'])
     if month not in panel['months']:
         raise ValueError('month outside the frozen ML release')
