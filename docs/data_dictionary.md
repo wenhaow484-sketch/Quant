@@ -1,5 +1,7 @@
 # 第一版数据字典与字段映射
 
+V6 的 `parent_profit_ttm_cny` 是本信号日、原目标报告期已披露的归母净利润 TTM。CSMAR 原生字段为 `FS_Comins.B002000101`（合并表 A），PandaData 对应 `parent_profit`。`first_disclosure` 为主报告首披日，`evidence_tick` 为所选组成状态的起始信号日，`source` 记录所用版本依据，`recovered_numerator` 标记本次补回的金额。源行、组成期及各自公开日留在本地证据分区。[共用金额接口与定义](ml_parent_v6.md)
+
 V5 保留八个模型字段名。合并 ROA 的净利润可由同一报告期的合并间接法现金流量表 `D000101000` 核实。归母 EP 和 ROE 使用归属于母公司所有者的利润。`pub` 是证据公开日，`last_signal_day` 是含当日的最后有效信号日，`witness` 定位原表行或公告页。`delta` 在本地保存新增值、组成金额及实际采用的依据。[字段用途与新旧覆盖](ml_profit_v5.md)
 
 直接市值与 BP V2 的 `direct_cap` 是按原代码、交易日取得的 PandaData `get_factor.market_cap` 原值。`market_a` 是可用于 Size 的 A 股市值，`market_common` 是 BP 可用的全部普通股估值。`signed_common` 为有依据的归母普通股净资产，`book_value` 仅在披露、250 日和正权益条件满足后有值。`basis_day`、`anchor_public`、`anchor_from`、`trade_date` 与 `retrieved_at` 分别记载参照对应日期、公开日、允许使用日、价格日和真实采集时间。金额为人民币元，BP 为小数，Size 取自然对数。数值、范围、原因和来源可以同时查询。[V2 口径及限制](style_cap_v2.md)

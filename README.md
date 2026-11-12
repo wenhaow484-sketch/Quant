@@ -1,5 +1,7 @@
 # A 股 AI 辅助量化研究系统
 
+归母盈利特征 V6 将供应商标明的归母净利润按实际披露和更正日期生成共用底稿。EP、ROE 通过 `load_month(month, version="v6")` 读取，其他因子可用 `load_parent_profit_month(month)` 取得相同的 TTM 金额。原量价合格池的当期 EP、ROE 覆盖分别为 88.03%、87.12%。[取数示例、实测与限制](docs/ml_parent_v6.md)
+
 财报更正按科目核验后的当期特征使用 `load_month(month, version="v5")`。量价合格池中，V5 补回 418,501 个合并 ROA、3,511 个归母 EP 和 3,154 个归母 ROE。命令 `python scripts/ml_profit.py verify` 核验本机冻结发布。[V5 证据、覆盖与使用](docs/ml_profit_v5.md)
 
 机器学习财务与估值 V4 的默认八列使用当期财报和供应商日市值。按月读取 `quant_core.ml_finance_data.load_month`，可显式附加较早完整 TTM。覆盖汇总用 `python scripts/ml_finance.py summary` 查看。[口径与实测](docs/ml_finance_v4.md) · [逐月覆盖](docs/ml_finance_v4_monthly.csv) · [发布引用](config/ml_finance_release_v4.json)
