@@ -15,6 +15,8 @@ docs/ml_profit_v5_monthly.csv text eol=lf
 docs/ml_parent_v6_monthly.csv text eol=lf
 docs/ml_coverage_v7_monthly.csv text eol=lf
 docs/ml_disclosure_v8_monthly.csv text eol=lf
+docs/ml_complete_v9_monthly.csv text eol=lf
+docs/ml_complete_v9_local_monthly.csv text eol=lf
 *.ipynb text eol=lf
 *.ps1 text eol=crlf
 *.png binary

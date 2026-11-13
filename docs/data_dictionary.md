@@ -1,5 +1,7 @@
 # 第一版数据字典与字段映射
 
+V9 沿用八个模型列及其单位。在 `component_use` 中，`part` 为金额所属期末，`carrier` 为承载金额的报告期，`pub` 为这版金额的公告日，`last_day` 为其可用于研究的最后信号日（含当天）。`received` 记载来源取得时间。合并表金额统一为人民币元。实际修复旧值时，`fixes` 记录旧金额、新金额、来源及适用区间，`feature_changes` 按证券日列出依赖它的因子怎样变化。`gap_decisions` 保存每项尚缺及已恢复的理由，`opening_reconciliations` 保留同一原页中上年末与调整后期初的两列及供应商版本。[V9 口径、原页例子及验收](ml_complete_v9.md)
+
 V8 的 `component_use` 为证券日与组成项的实际用值记录。`part` 为该金额所属会计期末，`pub` 为承载该版金额的公开日期，`last_signal_day` 为最后可使用的信号日（含当天）。`route`、`witness` 和 `version_id` 记录核验方法、目录或原件定位、供应商版本。IPO 文件可一次承载多个报告期，`pub` 不代指所有历史期间的原始首披日。四类金额用人民币元，ROE、ROA 和 EP 用小数。[V8 读取与样例](ml_disclosure_v8.md)
 
 V6 的 `parent_profit_ttm_cny` 是本信号日、原目标报告期已披露的归母净利润 TTM。CSMAR 原生字段为 `FS_Comins.B002000101`（合并表 A），PandaData 对应 `parent_profit`。`first_disclosure` 为主报告首披日，`evidence_tick` 为所选组成状态的起始信号日，`source` 记录所用版本依据，`recovered_numerator` 标记本次补回的金额。源行、组成期及各自公开日留在本地证据分区。[共用金额接口与定义](ml_parent_v6.md)
