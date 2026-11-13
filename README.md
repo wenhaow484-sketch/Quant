@@ -1,5 +1,7 @@
 # A 股 AI 辅助量化研究系统
 
+财务与估值 V7 的八项共同覆盖达到量价合格证券日的 82.56%。`load_month(month, version="v7")` 读取特征，`load_financial_inputs_month(month)` 读取同一键和时点的共享金额。[覆盖与用法](docs/ml_coverage_v7.md) · [新财务特征取数规则](docs/data_contract.md#新财务特征的取数与补证)
+
 归母盈利特征 V6 将供应商标明的归母净利润按实际披露和更正日期生成共用底稿。EP、ROE 通过 `load_month(month, version="v6")` 读取，其他因子可用 `load_parent_profit_month(month)` 取得相同的 TTM 金额。原量价合格池的当期 EP、ROE 覆盖分别为 88.03%、87.12%。[取数示例、实测与限制](docs/ml_parent_v6.md)
 
 财报更正按科目核验后的当期特征使用 `load_month(month, version="v5")`。量价合格池中，V5 补回 418,501 个合并 ROA、3,511 个归母 EP 和 3,154 个归母 ROE。命令 `python scripts/ml_profit.py verify` 核验本机冻结发布。[V5 证据、覆盖与使用](docs/ml_profit_v5.md)

@@ -459,3 +459,19 @@ stock_code保留当时有效代码，不用2025年生效后的代码回写2021/2
 ## 八项覆盖 V3
 
 `direct_cap` 是供应商日市值原字段，`verified_a`、`verified_common` 分别是研究核准的 A 股普通股市值和发行人普通股估值，单位元。`verified_book` 保留普通股权益符号，`bp_positive` 延续正权益口径，`bp` 是新带符号比率。`ordinary_ttm` 为逐组成期核准的普通股利润，`parent_ttm_known` 为单独的归母口径。`loss_basis`、`cfo_basis` 是当期累计合并净利润和经营现金净额，`loss_flag` 随利润缺原值而为空，`def_cash_profit` 保存仅调整分母符号的结果。`old_*` 保存对应冻结基线。证券、报告期、状态起点与 `tick` 联结组成项账本，可查公开日、仓库来源定位和终止区间。[公式、覆盖分母和使用命令](style_coverage_v3.md)
+
+## V7 共享财务金额
+
+`quant_core.ml_finance_data.load_financial_inputs_month` 按月返回原证券日顺序。下列金额单位为人民币元。原始缺失保留空值，可计算的零和负值按各特征定义保留。
+
+| 字段 | 金额与日期 |
+| --- | --- |
+| `parent_profit_ttm_cny` | 按当时披露和更正版本确定的整体归母近 12 个月利润，与 V7 的 EP、归母 ROE 共用。 |
+| `consolidated_profit_ttm_cny`、`consolidated_profit_ytd_cny`、`operating_cashflow_ytd_cny` | 分别为合并近 12 个月净利润、主报告当年累计合并净利润、同期累计经营现金流。 |
+| `revenue_ytd_cny`、`prior_revenue_ytd_cny` | 普通合并营业收入的本期、上年同季度累计。 |
+| `assets_end_cny`、`assets_prior_end_cny`、`liabilities_end_cny` | 本期末总资产、上年同期期末总资产、本期末总负债。 |
+| `parent_equity_end_cny`、`parent_equity_prior_end_cny`、`ordinary_book_cny` | 两个期末的整体归母权益，以及单独验证的主报告普通股账面权益。 |
+| `source_market_cap_cny`、`vendor_positive_market_cap_cny` | V6 原供应商市值（含零），以及 V7 可作分母或取对数的同日正市值。混合股份公司沿用供应商口径。 |
+| `report_period`、`first_disclosure`、`report_age_days`、`source_state_day`、`kind` | 主报告期、首披日、距期末自然日数、基线财务状态版本日期和报表模板。各新增组成项的独立公开日、金额、来源和有效终止日由月分区的 `component_use` 连接冻结的 `proofs` 查询。 |
+
+通用流量和端点只在当时可用的普通合并报表范围输出。独立验收的金融行业特征可能有值，通用底稿相应字段仍会为空。模型用特征由 `load_month(month, version="v7")` 读取，受限科目和回退期按[数据契约](data_contract.md#新财务特征的取数与补证)处理。
