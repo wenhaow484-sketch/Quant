@@ -14,11 +14,11 @@
 
 直接历史市值与 BP V2 在原 70 个月证券日上独立发布。`python scripts/style_cap.py monthly --month 2024-04` 查看 V1/V2 两套分母的覆盖与进出，`python scripts/style_cap.py examples` 查看本机原始金额和日期。[方法与结果](docs/style_cap_v2.md) · [逐月对照表](docs/style_cap_v2_monthly.csv)
 
-财务与规模风格 V1 可用 `python scripts/style_characteristics.py status` 查看冻结实验，或在工作台打开“财务与规模风格”。70 个月覆盖、单股组成项、已核准的股本日期和完整相位结果见[方法、结果与运行命令](docs/style_characteristics.md)。
+财务与规模风格 V1 可用 `python scripts/style_characteristics.py status` 查看冻结实验。70 个月覆盖、单股组成项、已核准的股本日期和完整相位结果见[方法、结果与运行命令](docs/style_characteristics.md)。
 
 CSMAR 首批 18 个历史指标覆盖原 70 个月冻结候选。面板、来源、逐月覆盖与固定单因子诊断分别发布，使用 `python scripts/csmar_indicator_history.py verify` 核验本地版本。[指标口径与运行命令](docs/csmar_indicator_history.md)
 
-四项财务代表另有 250 自然日主方案与 200 日对照。两套使用相同证券日、原静态 XGBoost 和 Top4 交易契约。工作台可读取已发布的四月覆盖、模型和逐相位账户汇总。[口径、实验结果及重放命令](docs/csmar_four_age_experiment.md)
+四项财务代表另有 250 自然日主方案与 200 日对照。两套使用相同证券日、原静态 XGBoost 和 Top4 交易契约。四月覆盖、模型和逐相位账户汇总见[口径、实验结果及重放命令](docs/csmar_four_age_experiment.md)。
 
 量价取自 PandaData，新财务数据从 CSMAR 手动导入。Parquet 保存长期数据，DuckDB 提供查询。当前投资范围为沪深普通 A 股，保留历史已退市证券，北交所在本阶段范围外。已发布2021年1月—2026年10月的70个月候选Core/Mart、三项动量特征的XGBoost基线及冻结Top4模拟回测。各版本以相应验收与实验清单为准；历史市场全集完整性和实际可成交收益仍待验证，整体保持 `research_ready=false`。旧QMT/PTrade接口已退出活动依赖。
 
@@ -279,7 +279,7 @@ python scripts/experiment.py inspect --manifest $experimentManifest --manifest-s
 python scripts/experiment.py compare --plan $experimentPlan --experiment $m0 $h0 --experiment $m1 $h1 --experiment $m2 $h2 --experiment $m3 $h3
 ```
 
-`run`默认按方案顺序运行全部模型，也可先`--model M0`，再以`--baseline-run $m0 $h0`运行指定扩展模型。所有操作禁止网络请求；新结果只发布到独立`models/price_volume_experiments_v1/`，完整分数和模型留在本地数据根，不纳入Git。当前工作台仍读取旧基线和旧Top4清单；新四组结果先通过上述CLI和报告查看，不替换旧页面数据。
+`run` 默认按方案顺序运行全部模型，也可先 `--model M0`，再以 `--baseline-run $m0 $h0` 运行指定扩展模型。新结果独立发布到 `models/price_volume_experiments_v1/`，完整分数和模型留在本地。已冻结的四组结果可以在工作台的模型研究及历史回测页查看。
 
 ### 固定季度更新与预测留档
 
@@ -297,7 +297,7 @@ python scripts/experiment.py compare --plan $experimentPlan --experiment $experi
 python scripts/prediction_archive.py inspect
 ```
 
-季度版本发布在独立`models/quarterly_experiments_v1/`，预测记录在`reports/prediction_archive_v1/`。历史模拟与迟生成记录不能标成真实前瞻；真实前瞻尚未启动，决策前增量快照是近期独立任务。工作台「新版实验与组合」按类型读取两类新清单；旧模型和旧回测页面不切换解释口径。
+季度版本发布在独立 `models/quarterly_experiments_v1/`，预测记录在 `reports/prediction_archive_v1/`。真实前瞻尚未启动。工作台的模型研究及历史回测页可选择静态量价或季度实验。
 
 ## 本地研究工作台
 
@@ -316,12 +316,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\workbench.ps1 -Act
 - 若 Windows 为该快捷方式提供「固定到任务栏」，可右键选择。Windows 11 中可能需要先选「显示更多选项」。固定后点一次确认它打开工作台。 [Microsoft 任务栏帮助](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows)
 - 移动项目后，先移走指向旧位置的同名桌面快捷方式，再从新位置执行 `InstallShortcuts`。
 
-V0.1.1 默认使用「简洁研究模式」，先看页面摘要和核心图表。侧栏切换「专业分析模式」可展开统计详情、查看完整表格字段；两种模式的数据、计算与导出相同。版本筛选位于「高级设置」，完整哈希和字段解释位于页尾「技术来源与金融口径」。
+顶部四页依次为 **数据质量、因子库、模型研究、历史回测**。从数据质量时间轴点选月份可查看逐日缺因；在回测曲线上点选日期可固定当天账户。数据质量索引只由显式离线命令生成。完整公式、版本、统计口径与浏览器验收步骤见[工作台说明](docs/workbench.md)。
 
-日常研究从侧栏 **研究任务** 开始：新建或导入 JSON 提案，选择所需因子、填写资料和假设；进入 **因子登记与诊断**，选择冻结来源、分段和信号日期，点击「启动单因子诊断」。已完成报告可直接重看、切换因子和导出 CSV。点击「继续查看同源模型增量与组合」，比较模型排序、Top4报价收益和全部21相位的成本后账户。新增记录、待审核公式和诊断统计只保存在本机 `.quant-workbench/`；浏览、筛选和保存不会启动研究计算。缺少旧XGBoost清单时，独立研究任务仍可使用。
-
-等价 CLI 为 `python scripts/research.py sources`、`import --proposal <提案.json>`、`export --research-id <研究ID>`、`diagnose --research-id <研究ID> --source quarterly_v1 --factor realized_vol_20 --start 2025-01-01 --end 2025-01-31` 和 `report --job-id <诊断ID>`（子命令均接在 `python scripts/research.py` 后）。提案格式、数据边界、真实验收与失败恢复见[研究工作流说明](docs/research_workflow.md)。
-
-切换到「策略回测实验室」，选 XGBoost、相位 0，在「研究参数与成交假设」中选择基础成本与成交约束，可直接查看 2025-03-11 调仓。曲线点选会联动当日账本，交易表选行后可进入个股。摘要使用完整冻结区间，顶部日期只筛选曲线与明细；TopN 价格收益诊断不代表模拟账户收益。
-
-侧栏「保存与恢复研究视图」保存当前页面和筛选条件，在研究记录页选择「常用视图」恢复。个人记录保存于 `.quant-workbench/`。导出时使用表格下方「导出当前表格 CSV」，保留原字段、完整精度及版本哈希。更新代码后如仍显示旧界面，先用桌面 Stop 快捷方式关闭，再重新启动并刷新浏览器。数据来源、页面能力及验收见[工作台设计](docs/workbench.md)。
+原提案、诊断和个人研究记录保留在本机。已有研究的 CLI 见[研究工作流说明](docs/research_workflow.md)。更新代码时如已有旧进程，可用桌面 Stop 快捷方式关闭，再重新启动。

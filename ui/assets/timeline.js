@@ -1,0 +1,74 @@
+export default function render({parentElement, data, setStateValue}) {
+  const root = parentElement.querySelector('.mount');
+  const scroll = root.querySelector('.scroller')?.scrollLeft || 0;
+  root.replaceChildren();
+  const el = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const surface = el('div','surface'), legend = el('div','legend'), tip = el('div','tip');
+  tip.setAttribute('role','tooltip');
+  const bands = [['full','100%'],['near','99% 至不足 100%'],['high','90% 至不足 99%'],
+    ['mid','50% 至不足 90%'],['low','大于 0 至不足 50%'],['zero','全缺'],['empty','无合格样本'],['unknown','来源待核']];
+  for (const [cls,title] of bands) {
+    const label=el('span');label.append(el('i',cls),document.createTextNode(title));legend.append(label);
+  }
+  const scroller=el('div','scroller'), table=el('table','heat');
+  table.setAttribute('aria-label','月度因子覆盖时间轴');
+  const cols=el('colgroup');cols.append(el('col','label'));
+  for (const _ of data.months) cols.append(el('col'));
+  table.append(cols);
+  const thead=table.createTHead(), years=thead.insertRow(), monthLabels=thead.insertRow();
+  const first=el('th','label','因子 / 月份');first.rowSpan=2;years.append(first);
+  for (const year of new Set(data.months.map(m=>m.slice(0,4)))) {
+    const th=el('th','yr',year);th.colSpan=data.months.filter(m=>m.startsWith(year)).length;years.append(th);
+  }
+  for (const m of data.months) monthLabels.append(el('th','mo', ['01','04','07','10'].includes(m.slice(5))?m.slice(5):''));
+  const body=table.createTBody(), fmt=n=>n.toLocaleString('zh-CN');
+  let group='', active;
+  function description(row, j) {
+    const cell=row.cells[j], total=data.totals[j], month=data.months[j];
+    const title=row.name+' · '+month;
+    if (!cell || total==null) return title+'\n来源待核 · '+(data.issues[month] || '该版本尚无登记匹配的统计');
+    if (!total) return title+'\n无合格样本 · 有效 0 / 分母 0 · 缺失 0';
+    const percent=cell.ok===total?'100%':(cell.ok*100/total).toLocaleString('zh-CN',{maximumFractionDigits:4})+'%';
+    const lines=[title,'有效 '+fmt(cell.ok)+' / '+fmt(total)+'  ·  '+percent,'缺失 '+fmt(total-cell.ok)+' 个证券日'];
+    for (const [why,n] of Object.entries(cell.why).sort((a,b)=>b[1]-a[1]))
+      lines.push((data.reasons[why] || ('已记录原因 '+why))+' · '+fmt(n));
+    return lines.join('\n');
+  }
+  function show(text,x,y) {
+    tip.textContent=text;tip.classList.add('show');
+    tip.style.left=Math.max(4,Math.min(x+10,innerWidth-tip.offsetWidth-8))+'px';
+    tip.style.top=Math.max(4,Math.min(y+14,innerHeight-tip.offsetHeight-8))+'px';
+  }
+  let previousButton;
+  data.rows.forEach((row,i)=>{
+    const tr=body.insertRow();if (group!==row.group && i) tr.className='section';group=row.group;
+    const name=el('th','label',row.name);name.scope='row';tr.append(name);
+    data.months.forEach((month,j)=>{
+      const v=row.cells[j], n=data.totals[j], ratio=v&&n?v.ok/n:0;
+      const band=!v || n==null?'unknown':n===0?'empty':v.ok===n?'full':v.ok===0?'zero':
+        ratio>=.99?'near':ratio>=.9?'high':ratio>=.5?'mid':'low';
+      const td=el('td','cell'+(month.endsWith('-01')?' start':'')), btn=el('button',band);
+      const selected=data.selected?.factor===row.key && data.selected?.month===month;
+      btn.dataset.factor=row.key;btn.dataset.month=month;btn.type='button';btn.tabIndex=-1;
+      if (selected || (!data.selected && !i && !j)) {btn.tabIndex=0;active=btn;}
+      btn.setAttribute('aria-pressed',String(selected));btn.setAttribute('aria-label',description(row,j));
+      btn.onpointermove=e=>show(description(row,j),e.clientX,e.clientY);
+      btn.onpointerleave=btn.onblur=()=>tip.classList.remove('show');
+      btn.onfocus=()=>{if(previousButton) previousButton.tabIndex=-1;btn.tabIndex=0;previousButton=btn;
+        const b=btn.getBoundingClientRect();show(description(row,j),b.x,b.bottom);};
+      btn.onclick=()=>{setStateValue('cell',{factor:row.key,month});};
+      btn.onkeydown=e=>{
+        const delta={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[e.key];
+        if(delta){e.preventDefault();body.rows[i+delta[0]]?.cells[j+1+delta[1]]?.querySelector('button')?.focus();}
+      };
+      td.append(btn);tr.append(td);
+    });
+  });
+  scroller.append(table);surface.append(legend,scroller,el('p','quality-help','悬停查看缺失原因，点击月份展开逐交易日记录。'),tip);root.append(surface);
+  scroller.scrollLeft=scroll;previousButton=active;
+}

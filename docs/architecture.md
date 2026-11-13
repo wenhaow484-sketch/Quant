@@ -58,9 +58,9 @@ data_root/
 
 ## 本地交互式研究工作台
 
-`ui/` 只读加载已发布清单及 Parquet。页面保存的备注、视图和实验草稿独立落在 Git 忽略的用户工作区。前端不打开行情数据库写连接，也没有调用采集、训练或回测的执行入口。来源选择、查询范围与六页验收见[工作台设计](workbench.md)。
+`ui/` 只读加载已登记的结果清单和输出文件。四个页面共用顶部导航。历史笔记、视图及实验草稿留在个人工作区，研究命令与页面执行路径独立。[工作台设计](workbench.md)
 
-工作台的中文字段、显示单位和枚举解释集中在 `ui/presentation.py`，共享组件组织简洁/专业两种阅读模式。模式只影响展开层次和可见列，不参与数据选择、金融计算或版本判定；导出继续保留原字段和精确数值。
+`workbench_factors` 提供质量时间轴和公式卡片共用的因子目录。`workbench_quality` 独立生成日、月聚合并与冻结版本对账。`ui/report_sources.py` 按已选账户、相位及基准读取发布成果，逐日核对净值、现金、持仓与成交。
 
 ## 三层数据与五个 Core 数据集
 
@@ -220,11 +220,11 @@ schema 2在同一配置/CLI上增加`experiment_schedule`与`scheduled_runner`�
 
 `experiment_samples`保留基础候选分母并按显式名称形成float32矩阵；`experiment_runner`共用一套训练、全池预测和组合管线。M0先核对旧模型、完整分数、原评价及C账本，扩展模型核对同一候选键和监督键。新入选证券按实际身份从冻结执行行情补读。`experiment_evaluation`计算原分数IC/平均秩RankIC；`experiment_compare`报告全部模型和相位，复用旧日级区块抽样和来源完全匹配的反向动量C结果。
 
-运行目录可包含中断文件，但只有全部验收后最后写出的`experiment.json`/`comparison.json`才是发布标记。结果读取验证配置、输入和输出哈希，不要求当前源码等于历史运行源码；新计算记录实际代码内容和Git基点。无调度框架、后台任务或网页训练入口。新清单与旧`xgb_open20_baseline_v1`分型：原六页保留旧语义，研究工作流用下述独立适配器读取新结果。[设计](price_volume_experiment_design.md) · [结果与复现](price_volume_experiments.md)
+运行目录可包含中断文件，验收完成后最后写出的 `experiment.json` 或 `comparison.json` 作为发布标记。完整重放核验配置、输入与输出哈希。工作台从已登记的比较清单读取选中结果，核验使用的输出哈希与账户契约。[设计](price_volume_experiment_design.md) · [结果与复现](price_volume_experiments.md)
 
 ## 研究任务、因子和证据
 
-`ui/workflow_page.py` 和 `scripts/research.py` 共用 `research_workflow` 的提案校验、追加版本和诊断状态。它与旧个人工作区共用一个本地 SQLite 文件，使用独立表，不迁移或改写旧 `records`。资料引用仅是文字；不自动访问外部链接，不执行提案内容。任务页在旧模型目录发现之前分流。
+`scripts/research.py` 使用 `research_workflow` 的提案校验、追加版本和诊断状态。已有记录继续使用原工作区 SQLite 表。工作台以只读方式查找完成状态的诊断，并校验所选因子、版本和结果文件。
 
 `factor_registry` 登记已审核公式与实现摘要；`published_experiments` 从版本化来源索引选择 comparison，调用 `read_experiment()` 验证发布、输入和输出，分别解释 schema 1 的多运行与 schema 2 的多单元/模型版本。`factor_diagnostics` 读取该实验明确引用的月度 Mart 和特征审计，复用原候选、市场日时钟与成熟门；仅在显式执行时写入独立 UUID 报告。使用既有 OS 文件锁及本地事务，崩溃、并发和重复点击不能发布伪成功结果。详细边界见[工作流设计与验收](research_workflow.md)。
 

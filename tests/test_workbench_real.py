@@ -1,12 +1,8 @@
 """Opt-in acceptance on the real frozen warehouse. This test never publishes artifacts."""
 from datetime import date
-import json
 import os
-from pathlib import Path
-import tempfile
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
-import socket
 
 import pandas as pd
 
@@ -14,7 +10,6 @@ from quant_core.config import load_settings
 from ui import backtest as bt
 from ui.data import Catalog, Reader, Ref, Research
 from ui.research_views import monthly_quality, sample_volatility, stock_events, topn_repeats, topn_sample
-from ui.workspace import Workspace
 
 
 @skipUnless(os.getenv("QUANT_WORKBENCH_REAL_TEST") == "1", "explicit opt-in for the local frozen warehouse")
@@ -83,135 +78,51 @@ class RealWorkbenchTests(TestCase):
             for ref in self.research.used:
                 research.reader.verify(ref)
 
-    def test_streamlit_pages_filters_and_workspace(self):
-        from streamlit.testing.v1 import AppTest
+    def test_current_quality_all_partitions_and_joint_count(self):
+        from collections import Counter
+        from ui.report_sources import QualityIndex
+        index=QualityIndex(load_settings())
+        self.assertFalse(index.issues)
+        self.assertEqual(index.overview(),(6566854,5421462))
+        self.assertEqual(len(index.months),70)
+        self.assertEqual(len(index.items),13)
+        totals=Counter()
+        for month in index.months:
+            for factor in index.items:
+                day=index.days(month,factor.key)
+                reasons=Counter()
+                for row in day:
+                    self.assertEqual(row['ok']+sum(row['why'].values()),row['total'])
+                    reasons.update(row['why'])
+                entry=index.cell(month,factor.key)
+                self.assertEqual(dict(reasons),entry['why'])
+                self.assertEqual(sum(row['ok'] for row in day),entry['ok'])
+                totals[factor.key]+=entry['ok']
+        self.assertEqual(index.parts['2021-01']['statistics']['total'],0)
+        self.assertEqual(totals['size'],6565909)
 
-        with tempfile.TemporaryDirectory() as directory:
-            workspace = Workspace(Path(directory), load_settings().data_root)
-            with patch("ui.workspace.Workspace", return_value=workspace):
-                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "ui/app.py"),
-                                        default_timeout=60).run()
-
-                def button(label):
-                    return next(item for item in app.button if item.label == label)
-
-                def input_field(label):
-                    return next(item for item in app.text_input if item.label == label)
-
-                def page(label):
-                    app.radio(key="widget_page").set_value(label).run()
-                    self.assertEqual(app.header[0].value, label)
-                    self.assertFalse(app.exception or app.error)
-
-                self.assertEqual(app.header[0].value, "研究总览")
-                button("查看证券身份警报").click().run()
-                self.assertEqual(app.header[0].value, "数据质量中心")
-                app.selectbox(key="widget_quality_month").set_value("2025-02").run()
-                app.text_input(key="widget_quality_stock").set_value("300114.SZ").run()
-                button("打开 300114.SZ 个股诊断").click().run()
-                self.assertEqual(app.text_input(key="widget_stock").value, "300114.SZ")
-                button("记录该股票的研究备注").click().run()
-                input_field("名称").set_value("自动化备注")
-                app.text_area[0].set_value("检查已生效的证券代码")
-                button("保存记录").click().run()
-                note = workspace.list("note")[0]
-                self.assertEqual(note["payload"]["target"]["id"], "300114.SZ")
-                app.selectbox(key="record_note").set_value(note["id"]).run()
-                input_field("名称").set_value("已更新")
-                button("保存记录").click().run()
-                self.assertEqual(workspace.list("note")[0]["name"], "已更新")
-                app.checkbox[0].check().run()
-                button("删除记录").click().run()
-                self.assertFalse(workspace.list("note"))
-
-                page("模型研究中心")
-                app.selectbox(key="widget_tier").set_value("Top20").run()
-                saved_attribution = app.selectbox(key="widget_attribution_version").value
-                input_field("视图名称").set_value("排名研究")
-                button("保存当前视图").click().run()
-                view = workspace.list("view")[0]
-                page("策略回测实验室")
-                app.date_input(key="widget_dates").set_value((date(2025, 3, 1), date(2025, 3, 31))).run()
-                button("查看 2025-03-11 调仓").click().run()
-                self.assertEqual(app.date_input(key="widget_cycle").value, date(2025, 3, 11))
-                app.selectbox(key="widget_phase").set_value("all").run()
-                self.assertEqual(app.selectbox(key="widget_phase").value, "all")
-                self.assertTrue(any(item.label == "相位汇总 · 原冻结完整区间" for item in app.expander))
-                app.selectbox(key="widget_phase").set_value(0).run()
-                app.number_input(key="widget_top_n").set_value(10).run()
-                self.assertTrue(any("暂无已保存回测结果" in item.value for item in app.warning))
-                self.assertFalse(app.get("plotly_chart"))
-                button("将参数带入实验草稿").click().run()
-                input_field("名称").set_value("Top10 草稿")
-                button("保存记录").click().run()
-                self.assertEqual(workspace.list("draft")[0]["payload"]["top_n"], 10)
-                app.radio(key="widget_record_kind").set_value("view").run()
-                app.selectbox(key="record_view").set_value(view["id"]).run()
-                button("恢复此视图").click().run()
-                self.assertEqual(app.header[0].value, "模型研究中心")
-                self.assertEqual(app.selectbox(key="widget_tier").value, "Top20")
-                self.assertEqual(app.selectbox(key="widget_attribution_version").value, saved_attribution)
-                app.selectbox(key="widget_tier").set_value("Top50").run()
-                button("更新已恢复的视图「排名研究」").click().run()
-                self.assertEqual(workspace.list("view")[0]["payload"]["tier"], "Top50")
-                button("打开该模型的冻结回测").click().run()
-                self.assertEqual(app.header[0].value, "策略回测实验室")
-                self.assertFalse(app.exception or app.error)
-
-    def test_display_modes_keep_same_results_versions_and_exports(self):
-        from streamlit.testing.v1 import AppTest
-        from ui.components import PAGES
-        from ui.presentation import export_csv
-        from ui.research_views import topn_population
-
-        # Windows AppTest needs a loopback socketpair; every external connection is forbidden.
-        connect = socket.socket.connect
-        connect_ex = socket.socket.connect_ex
-
-        def local_only(original):
-            def checked(sock, address):
-                self.assertIsInstance(address, tuple)
-                self.assertIn(address[0], ("127.0.0.1", "::1", "localhost"))
-                return original(sock, address)
-            return checked
-
-        with tempfile.TemporaryDirectory() as directory:
-            workspace = Workspace(Path(directory), load_settings().data_root)
-            with patch("ui.workspace.Workspace", return_value=workspace), \
-                 patch("socket.socket.connect", local_only(connect)), \
-                 patch("socket.socket.connect_ex", local_only(connect_ex)):
-                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "ui/app.py"), default_timeout=60).run()
-                pages = [(page, "行情与特征") for page in PAGES]
-                pages += [(PAGES[4], section) for section in ("预测", "模拟交易", "证券事件")]
-                for page, section in pages:
-                    with self.subTest(page=page, section=section):
-                        app.session_state["research_context"].update(page=page, mode="simple", stock="600811.SH",
-                                                                      stock_section=section)
-                        app.run()
-                        self.assertFalse(app.error or app.exception)
-                        metrics = [(item.label, item.value) for item in app.metric]
-                        tables = [item.value.copy(deep=True) for item in app.dataframe]
-                        plots = [json.loads(item.proto.spec) for item in app.get("plotly_chart")]
-                        versions = {key: value for key, value in app.session_state["research_context"].items()
-                                    if key.endswith("_version")}
-                        app.radio(key="widget_mode").set_value("professional").run()
-                        self.assertFalse(app.error or app.exception)
-                        self.assertEqual(metrics, [(item.label, item.value) for item in app.metric])
-                        self.assertEqual(plots, [json.loads(item.proto.spec) for item in app.get("plotly_chart")])
-                        self.assertEqual(len(tables), len(app.dataframe))
-                        for before, after in zip(tables, app.dataframe):
-                            pd.testing.assert_frame_equal(before, after.value)
-                            self.assertEqual(export_csv(before, versions), export_csv(after.value, versions))
-                        self.assertEqual(versions, {key: value for key, value in app.session_state["research_context"].items()
-                                                   if key.endswith("_version")})
-                # Column-based multiselects must retain user choices across reruns.
-                app.radio(key="widget_page").set_value(PAGES[3]).run()
-                app.multiselect(key="widget_compare").set_value(["reversal", "momentum"]).run()
-                app.selectbox(key="widget_phase").set_value(1).run()
-                self.assertEqual(app.multiselect(key="widget_compare").value, ["reversal", "momentum"])
-                self.assertFalse(app.error or app.exception)
-                day = date(2025, 3, 11)
-                population = topn_population(self.research, "Top4", day, day).iloc[0]
-                sampled = topn_sample(self.research, "Top4", day, day)
-                self.assertEqual(population.selected, len(sampled))
-                self.assertEqual(population.observed, sampled.label_open_post_20.count())
+    def test_actual_account_dates_phases_and_benchmarks(self):
+        from ui.report_sources import Archive, BENCHMARKS, account, benchmark, parquet
+        a=Archive(load_settings(),'price_volume_v1')
+        for phase in (0,1,20):
+            rows,stats,phases,issues=account(a,'M0',phase)
+            self.assertEqual(issues,{})
+            self.assertEqual(len(phases),21)
+            held=next(r for r in rows if r['holdings'])
+            for r in [held,next(r for r in rows if not r['holdings'])] if phase==0 else [held]:
+                params=['M0',phase,r['date']]
+                where="WHERE strategy=? AND phase=? AND scenario='base' AND date=?"
+                nav=parquet(a.output('nav','M0'),where=where,params=params).iloc[0]
+                book=parquet(a.output('holdings','M0'),where=where,params=params,order='ORDER BY security_id,entry_date')
+                self.assertAlmostEqual(r['equity'],nav.equity)
+                self.assertAlmostEqual(r['cash'],nav.cash)
+                self.assertEqual([h['code'] for h in r['holdings']],book.stock_code.tolist())
+                for h,(_,orig) in zip(r['holdings'],book.iterrows()):
+                    self.assertAlmostEqual(h['value'],orig.value)
+                    self.assertAlmostEqual(h['weight'],orig.value/nav.equity)
+                self.assertAlmostEqual(nav.cash+book.value.sum(),nav.equity)
+            if phase==0:
+                dates=[r['date'] for r in rows]
+                indices=[benchmark(a.reader,dates,c) for c in BENCHMARKS.values() if c]
+                self.assertEqual(len({round(curve[-1],7) for curve in indices}),3)
+                self.assertTrue(all(len(curve)==len(rows) for curve in indices))

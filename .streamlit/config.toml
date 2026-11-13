@@ -10,3 +10,10 @@ gatherUsageStats = false
 [client]
 showErrorDetails = "none"
 toolbarMode = "minimal"
+
+[theme]
+base = "light"
+primaryColor = "#176452"
+backgroundColor = "#f9f8f4"
+secondaryBackgroundColor = "#edf1e8"
+textColor = "#21372e"
