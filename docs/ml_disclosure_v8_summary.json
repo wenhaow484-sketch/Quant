@@ -1,0 +1,871 @@
+{
+  "version": "ml_disclosure_recovery_v8",
+  "v7_sha256": "b7cd86204efd34d9524c02681493316980837a1cd9939f05145f5cb994c29a5b",
+  "panel_sha256": "62ca7fb7518d9ea7bb3e3007855714679349b8f04754f2bc0ed427b987a57808",
+  "coverage": [
+    {
+      "pool": "all",
+      "factor": "size",
+      "before": 6938950,
+      "after": 6938950,
+      "added": 0,
+      "exited": 0,
+      "denominator": 6939945,
+      "coverage_pct": 99.98566
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "before": 6681780,
+      "after": 6681780,
+      "added": 0,
+      "exited": 0,
+      "denominator": 6939945,
+      "coverage_pct": 96.28001
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "before": 6083063,
+      "after": 6235566,
+      "added": 152503,
+      "exited": 0,
+      "denominator": 6939945,
+      "coverage_pct": 89.85037
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "before": 5991899,
+      "after": 6111905,
+      "added": 120006,
+      "exited": 0,
+      "denominator": 6939945,
+      "coverage_pct": 88.06849
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "before": 6285545,
+      "after": 6285545,
+      "added": 0,
+      "exited": 0,
+      "denominator": 6939945,
+      "coverage_pct": 90.57053
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "before": 6837256,
+      "after": 6845604,
+      "added": 8348,
+      "exited": 0,
+      "denominator": 6939945,
+      "coverage_pct": 98.64061
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "before": 6832457,
+      "after": 6833573,
+      "added": 1116,
+      "exited": 0,
+      "denominator": 6939945,
+      "coverage_pct": 98.46725
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "before": 5979540,
+      "after": 6108947,
+      "added": 129407,
+      "exited": 0,
+      "denominator": 6939945,
+      "coverage_pct": 88.02587
+    },
+    {
+      "pool": "all",
+      "factor": "valuation",
+      "before": 5957846,
+      "after": 6107197,
+      "added": 149351,
+      "exited": 0,
+      "denominator": 6939945,
+      "coverage_pct": 88.00065
+    },
+    {
+      "pool": "all",
+      "factor": "financial_four",
+      "before": 5839905,
+      "after": 5859896,
+      "added": 19991,
+      "exited": 0,
+      "denominator": 6939945,
+      "coverage_pct": 84.43721
+    },
+    {
+      "pool": "all",
+      "factor": "all_eight",
+      "before": 5652213,
+      "after": 5666650,
+      "added": 14437,
+      "exited": 0,
+      "denominator": 6939945,
+      "coverage_pct": 81.65266
+    },
+    {
+      "pool": "price_volume",
+      "factor": "size",
+      "before": 6565909,
+      "after": 6565909,
+      "added": 0,
+      "exited": 0,
+      "denominator": 6566854,
+      "coverage_pct": 99.98561
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "before": 6356916,
+      "after": 6356916,
+      "added": 0,
+      "exited": 0,
+      "denominator": 6566854,
+      "coverage_pct": 96.80307
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "before": 5785469,
+      "after": 5934554,
+      "added": 149085,
+      "exited": 0,
+      "denominator": 6566854,
+      "coverage_pct": 90.37134
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "before": 5744646,
+      "after": 5862527,
+      "added": 117881,
+      "exited": 0,
+      "denominator": 6566854,
+      "coverage_pct": 89.27451
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "before": 5964471,
+      "after": 5964471,
+      "added": 0,
+      "exited": 0,
+      "denominator": 6566854,
+      "coverage_pct": 90.82692
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "before": 6497042,
+      "after": 6503936,
+      "added": 6894,
+      "exited": 0,
+      "denominator": 6566854,
+      "coverage_pct": 99.04189
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "before": 6490205,
+      "after": 6491321,
+      "added": 1116,
+      "exited": 0,
+      "denominator": 6566854,
+      "coverage_pct": 98.84978
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "before": 5688521,
+      "after": 5814043,
+      "added": 125522,
+      "exited": 0,
+      "denominator": 6566854,
+      "coverage_pct": 88.5362
+    },
+    {
+      "pool": "price_volume",
+      "factor": "valuation",
+      "before": 5673463,
+      "after": 5819477,
+      "added": 146014,
+      "exited": 0,
+      "denominator": 6566854,
+      "coverage_pct": 88.61895
+    },
+    {
+      "pool": "price_volume",
+      "factor": "financial_four",
+      "before": 5553594,
+      "after": 5572280,
+      "added": 18686,
+      "exited": 0,
+      "denominator": 6566854,
+      "coverage_pct": 84.85464
+    },
+    {
+      "pool": "price_volume",
+      "factor": "all_eight",
+      "before": 5421462,
+      "after": 5435821,
+      "added": 14359,
+      "exited": 0,
+      "denominator": 6566854,
+      "coverage_pct": 82.77664
+    }
+  ],
+  "missing": [
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "dated_parent_equity_missing",
+      "n": 17506
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 364
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 14699
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "n": 1052
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "ordinary_equity_scope_or_version",
+      "n": 171101
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 52448
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "zero_or_invalid_direct_market_cap",
+      "n": 995
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "dated_consolidated_profit_missing",
+      "n": 35704
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "dated_ocf_missing",
+      "n": 1110
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 1359
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 14699
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "n": 1052
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 52448
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "comparison_version_conflict",
+      "n": 276
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 364
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 14699
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "n": 1052
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "parent_ttm_incomplete",
+      "n": 634545
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 52448
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "zero_or_invalid_direct_market_cap",
+      "n": 995
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "dated_assets_missing",
+      "n": 22818
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "dated_liabilities_missing",
+      "n": 1965
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 1359
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 14699
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "n": 1052
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 52448
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "comparison_version_conflict",
+      "n": 290
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "equity_endpoint_missing",
+      "n": 57367
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 1359
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 14699
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "n": 1052
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "nonpositive_equity",
+      "n": 76332
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "parent_ttm_incomplete",
+      "n": 624468
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 52448
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "scope_or_version_not_resolved",
+      "n": 25
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "current_revenue_missing",
+      "n": 19760
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "financial_revenue_comparability",
+      "n": 138685
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 1359
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 14699
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "n": 1052
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "prior_revenue_missing",
+      "n": 426397
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 52448
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "asset_endpoint_missing",
+      "n": 65408
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "consolidated_ttm_incomplete",
+      "n": 696032
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 1359
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 14699
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "n": 1052
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 52448
+    },
+    {
+      "pool": "all",
+      "factor": "size",
+      "reason": "zero_or_invalid_direct_market_cap",
+      "n": 995
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "dated_parent_equity_missing",
+      "n": 14551.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 364.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 4634.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "ordinary_equity_scope_or_version",
+      "n": 152745.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 36699.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "zero_or_invalid_direct_market_cap",
+      "n": 945.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "reason": "dated_consolidated_profit_missing",
+      "n": 32067.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "reason": "dated_ocf_missing",
+      "n": 824.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 1309.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 4634.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 36699.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "comparison_version_conflict",
+      "n": 276.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 364.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 4634.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "parent_ttm_incomplete",
+      "n": 589382.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 36699.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "zero_or_invalid_direct_market_cap",
+      "n": 945.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "reason": "dated_assets_missing",
+      "n": 18401.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "reason": "dated_liabilities_missing",
+      "n": 1875.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 1309.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 4634.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 36699.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "comparison_version_conflict",
+      "n": 290.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "equity_endpoint_missing",
+      "n": 53225.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 1309.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 4634.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "nonpositive_equity",
+      "n": 20406.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "parent_ttm_incomplete",
+      "n": 587739.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 36699.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "scope_or_version_not_resolved",
+      "n": 25.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "current_revenue_missing",
+      "n": 17706.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "financial_revenue_comparability",
+      "n": 135242.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 1309.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 4634.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "prior_revenue_missing",
+      "n": 406793.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 36699.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "asset_endpoint_missing",
+      "n": 60941.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "consolidated_ttm_incomplete",
+      "n": 649228.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "identity_or_main_report_link_unresolved",
+      "n": 1309.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "no_matching_publication_in_csmar",
+      "n": 4634.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "report_not_yet_public_in_csmar",
+      "n": 36699.0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "size",
+      "reason": "zero_or_invalid_direct_market_cap",
+      "n": 945.0
+    }
+  ],
+  "component_uses": [
+    {
+      "route": "carrier_comparative_profit",
+      "term": "parent_profit",
+      "n": 138639
+    },
+    {
+      "route": "carrier_comparative_profit",
+      "term": "profit",
+      "n": 140826
+    },
+    {
+      "route": "ipo_dated_package",
+      "term": "assets",
+      "n": 109858
+    },
+    {
+      "route": "ipo_dated_package",
+      "term": "parent_equity",
+      "n": 109177
+    },
+    {
+      "route": "ipo_dated_package",
+      "term": "parent_profit",
+      "n": 108360
+    },
+    {
+      "route": "ipo_dated_package",
+      "term": "profit",
+      "n": 107958
+    },
+    {
+      "route": "regular_dated_native",
+      "term": "assets",
+      "n": 11208
+    },
+    {
+      "route": "regular_dated_native",
+      "term": "parent_equity",
+      "n": 1270
+    },
+    {
+      "route": "regular_dated_native",
+      "term": "parent_profit",
+      "n": 13417
+    },
+    {
+      "route": "regular_dated_native",
+      "term": "profit",
+      "n": 13417
+    },
+    {
+      "route": "target_original_comparative",
+      "term": "assets",
+      "n": 124
+    },
+    {
+      "route": "target_original_comparative",
+      "term": "parent_equity",
+      "n": 42
+    },
+    {
+      "route": "target_original_comparative",
+      "term": "parent_profit",
+      "n": 1052
+    },
+    {
+      "route": "target_original_comparative",
+      "term": "profit",
+      "n": 327
+    },
+    {
+      "route": "target_original_current",
+      "term": "assets",
+      "n": 176
+    },
+    {
+      "route": "target_original_current",
+      "term": "parent_equity",
+      "n": 176
+    },
+    {
+      "route": "target_original_current",
+      "term": "parent_profit",
+      "n": 658
+    },
+    {
+      "route": "target_original_current",
+      "term": "profit",
+      "n": 658
+    }
+  ],
+  "rows_with_new_components": {
+    "all": 281052,
+    "price_volume": 269211
+  }
+}

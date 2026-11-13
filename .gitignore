@@ -79,6 +79,7 @@ backups/
 !/docs/ml_profit_v5_monthly.csv
 !/docs/ml_parent_v6_monthly.csv
 !/docs/ml_coverage_v7_monthly.csv
+!/docs/ml_disclosure_v8_monthly.csv
 *.tsv
 *.h5
 *.hdf5

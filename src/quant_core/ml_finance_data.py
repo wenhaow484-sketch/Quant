@@ -13,7 +13,8 @@ def _month_reference(month,version,settings):
     settings=load_settings() if settings is None else settings
     reader=FrozenReader(settings)
     releases={'v4':PINS,'v5':PROJECT_ROOT/'config/ml_profit_release_v5.json','v6':PROJECT_ROOT/'config/ml_parent_release_v6.json',
-              'v7':PROJECT_ROOT/'config/ml_coverage_release_v7.json'}
+              'v7':PROJECT_ROOT/'config/ml_coverage_release_v7.json',
+              'v8':PROJECT_ROOT/'config/ml_disclosure_release_v8.json'}
     if version not in releases:
         raise ValueError('unknown ML financial release')
     release=read(releases[version])
@@ -66,13 +67,13 @@ def _load_amounts(month,version,output,settings,price_volume_only):
 
 def load_parent_profit_month(month,*,settings=None,price_volume_only=False,version='v6'):
     """共用的当期归母利润 TTM，按月及冻结版本查询。既有调用继续使用 V6。"""
-    if version not in ('v6','v7',):
-        raise ValueError('shared parent earnings require v6 through v7')
+    if version not in ('v6','v7','v8'):
+        raise ValueError('shared parent earnings require v6 through v8')
     return _load_amounts(month,version,'parent_amounts',settings,price_volume_only)
 
 
 def load_financial_inputs_month(month,*,settings=None,price_volume_only=False,version='v7'):
-    """当前报告期的共享金额与时钟。默认保持 V7。"""
-    if version not in ('v7',):
-        raise ValueError('shared financial inputs require v7')
+    """当前报告期的共享金额与时钟。默认保持 V7；V8 使用其独立发布引用。"""
+    if version not in ('v7','v8'):
+        raise ValueError('shared financial inputs require v7 through v8')
     return _load_amounts(month,version,'financial_inputs',settings,price_volume_only)

@@ -1,5 +1,7 @@
 # 第一版数据字典与字段映射
 
+V8 的 `component_use` 为证券日与组成项的实际用值记录。`part` 为该金额所属会计期末，`pub` 为承载该版金额的公开日期，`last_signal_day` 为最后可使用的信号日（含当天）。`route`、`witness` 和 `version_id` 记录核验方法、目录或原件定位、供应商版本。IPO 文件可一次承载多个报告期，`pub` 不代指所有历史期间的原始首披日。四类金额用人民币元，ROE、ROA 和 EP 用小数。[V8 读取与样例](ml_disclosure_v8.md)
+
 V6 的 `parent_profit_ttm_cny` 是本信号日、原目标报告期已披露的归母净利润 TTM。CSMAR 原生字段为 `FS_Comins.B002000101`（合并表 A），PandaData 对应 `parent_profit`。`first_disclosure` 为主报告首披日，`evidence_tick` 为所选组成状态的起始信号日，`source` 记录所用版本依据，`recovered_numerator` 标记本次补回的金额。源行、组成期及各自公开日留在本地证据分区。[共用金额接口与定义](ml_parent_v6.md)
 
 V5 保留八个模型字段名。合并 ROA 的净利润可由同一报告期的合并间接法现金流量表 `D000101000` 核实。归母 EP 和 ROE 使用归属于母公司所有者的利润。`pub` 是证据公开日，`last_signal_day` 是含当日的最后有效信号日，`witness` 定位原表行或公告页。`delta` 在本地保存新增值、组成金额及实际采用的依据。[字段用途与新旧覆盖](ml_profit_v5.md)

@@ -1,0 +1,43 @@
+{
+  "version": "ml_disclosure_recovery_v8",
+  "v7": {
+    "path": "mart/ml_financial_coverage_v7/panel/007ada3d4ebe934395a72c914aed55534a89b10b35d4654a3a7c4e7b80317bee/manifest.json",
+    "sha256": "b7cd86204efd34d9524c02681493316980837a1cd9939f05145f5cb994c29a5b"
+  },
+  "plan": {
+    "path": "reports/ml_disclosure_recovery_v8/queue/d27e168c2633df43a36bf6d92828edcea40b23d782a8c9d7bd6e5f99a4d1542b/manifest.json",
+    "sha256": "42b127c982d4b916a54daa6fedf1b9bf49085cbc48ebd977f0f5fc1429290edd"
+  },
+  "directory": {
+    "path": "raw/official_filings/ml_disclosure_recovery_v8/directory/a16050bd50e1141cc8b01076ad1ee62735a76276817ec73c8721fadf0cf99827/manifest.json",
+    "sha256": "18705787e535a2ebb64341d467c49ba3bd5c3463e41f2211cd3f8644c38d93a2"
+  },
+  "supplier_review": {
+    "path": "reports/ml_disclosure_recovery_v8/evidence/952998725415646dc69cf96ff5bc501a508989c526c626f57192974a4070dfab/manifest.json",
+    "sha256": "9d8626b2b87e4686afe7e5f63c08f3fa76c5c66f391d8b99adec5254b0fb23a5"
+  },
+  "filings": {
+    "path": "raw/official_filings/ml_disclosure_recovery_v8/filings/d7873cde96b54b6c4761e6e9c8a6daeafe356236bb0aec2ea562db68ef57e70f/manifest.json",
+    "sha256": "3f03e00c01c32be030742dfb8abb868d6818362b2b34880a429d9d3ec78b3439"
+  },
+  "cells": {
+    "path": "reports/ml_disclosure_recovery_v8/printed_cells/2c34ee694e0a7d69e12ae8ce86c70bd978d00d4b496e49648b7f3ed7c0efc8fd/manifest.json",
+    "sha256": "a211000d17bd7b50fe09bc30dead8097c0a4a0e24a6eb0dd6a83cce68e65983c"
+  },
+  "evidence": {
+    "path": "reports/ml_disclosure_recovery_v8/evidence/dc5bba75f70f982e16b5389f568de1136006b2e16abfdc9279c25d35569d05aa/manifest.json",
+    "sha256": "cea2e6af4a315b7a53f10e7b1b4efdb4e36f3178a6a3c33d4c1fef61ae59a7d0"
+  },
+  "panel": {
+    "path": "mart/ml_disclosure_recovery_v8/panel/f5a137583f76f2aa65b00a8043038c5ed30576d8fc235347a0b12912cb31fb39/manifest.json",
+    "sha256": "62ca7fb7518d9ea7bb3e3007855714679349b8f04754f2bc0ed427b987a57808"
+  },
+  "ipo_audit": {
+    "path": "reports/ml_disclosure_recovery_v8/ipo_audit/945e6aeddd12c5c6392b85fe62956d48bc44d98b6f349456c367a2ab38c9098a/manifest.json",
+    "sha256": "bfd998f9a6c3a5637a7a7013d51a57d42f67d678fc2fb5e5f891fc3bb9b4168d"
+  },
+  "quality": {
+    "path": "reports/ml_disclosure_recovery_v8/quality/541438ab232ea44bd3527c1407e9a1fb136c63c1a0cac018d81c71d1338ff3a9/manifest.json",
+    "sha256": "25aa26cc9e0ebf522c1be33eaa8f852c13f21ccca8e67921b60ac36617d1347b"
+  }
+}
