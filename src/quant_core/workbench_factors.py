@@ -1,6 +1,6 @@
 """工作台活跃因子目录。展示范围与模型训练白名单独立。"""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .ml_finance_panel import FEATURE_NAMES
 from .factor_registry import factor_record
@@ -19,6 +19,23 @@ class Factor:
     fields: str
     boundary: str
     reason_column: str = ''
+
+
+RECOVERY_VERSION = 'target_recovery_v1'
+
+
+def finance_label(version):
+    return 'V9 定向补缺版' if version == RECOVERY_VERSION else version.upper()
+
+
+def factors_for_version(version, factors=None):
+    items = active_factors() if factors is None else factors
+    def financial(f):
+        boundary = f.boundary
+        if f.key == 'bp' and version == RECOVERY_VERSION:
+            boundary = '扣除计入归母权益的优先股、永续债等非普通权益；保留真实零与负权益。'
+        return replace(f, version=finance_label(version), boundary=boundary)
+    return tuple(financial(f) if f.source == 'finance' else f for f in items)
 
 
 def active_factors():

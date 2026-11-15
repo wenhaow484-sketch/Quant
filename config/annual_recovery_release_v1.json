@@ -1,0 +1,25 @@
+{
+  "version": "annual_recovery_v1",
+  "purpose": "research_overlay",
+  "published": true,
+  "queue": {
+    "path": "reports/annual_recovery_v1/queue/1d33027c7fba40c302f960275ad01a299532afecbf34950977366b24acf231bd/manifest.json",
+    "sha256": "be765ab45d5d183966d8ce00da654715ed7e2cc147345a1daa76a93eeb24e2e1"
+  },
+  "profit": {
+    "path": "reports/annual_recovery_v1/profit/b47457b069f4fdba76caa523e7702ffe8a68557012443465e19ee37e662d97b6/manifest.json",
+    "sha256": "93b2c88476cd88b25446f088ce54d50a4427f49f30f49dea4f24b619bcd45ded"
+  },
+  "companions": {
+    "path": "reports/annual_recovery_v1/companions/1eddd2bae448a36bb62a963bb1b4efbc5b73dd63452697bd719e5394dd583fb7/manifest.json",
+    "sha256": "29722ad97964957a304caefc26734ab4a0d6f4193a903ad681726919deaab578"
+  },
+  "panel": {
+    "path": "mart/annual_recovery_v1/74841aaf9dc09ee0bb83558590f20f294903cb6a156986640bb0466ee8cfdcf7/manifest.json",
+    "sha256": "2a520520e50c406085535522fbd4f5b1e5357bd18af015b3d45d8aae15784467"
+  },
+  "quality": {
+    "path": "reports/annual_recovery_v1/quality/e2264d9d2177ec5234daf9dae59b90db42d47f471f4b27184530bb10f24496c3/manifest.json",
+    "sha256": "a6a625bb40880b8a6f26989f706cfed9dae9a66983b377e9d3c884dbfa3f7461"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "version": "profit_pilot_v1",
+  "v9_panel_sha256": "cb2dbbab7d73efe2296c0022e9521d4181019b4975da8a5ba207d907bd6aaad7",
+  "v9_evidence_sha256": "a0a9a2b0f05645064b250c25be9091d8b53a9dc367eadbdf8412476e63251078",
+  "months": 70,
+  "rows": 6939945,
+  "price_volume_rows": 6566854,
+  "selection_limit": 50,
+  "selection_order": ["eligible_pure_profit_days_desc", "security_id_asc", "main_period_asc"],
+  "selected_gap_reasons": ["parent_ttm_incomplete", "consolidated_ttm_incomplete"],
+  "expand_verified_rule": "Other matching interim ordinary consolidated reports with missing prior fiscal-year profit in the frozen candidate panel, including rows with other missing factors.",
+  "public_clock": "publication_day < signal_day <= last_supported_day",
+  "main_age_days": 250,
+  "admission": "Use an independently printed signed annual amount and the later dated version evidence, or the specific signed original and correction review. Preserve previous values, scope and economic denominator gates.",
+  "purpose": "research_overlay"
+}

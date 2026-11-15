@@ -1,6 +1,6 @@
 """冻结报告的只读投影。仅核验本页消费的发布清单、注册及输出，不重跑研究。"""
 
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from contextlib import closing
 import json
 import sqlite3
@@ -14,7 +14,7 @@ from quant_core.experiment_plan import ExperimentPlan
 from quant_core.lake import sha256
 from quant_core.published_experiments import PublicationReader, research_sources
 from quant_core.research_workflow import WorkflowStore
-from quant_core.workbench_factors import active_factors, REASONS
+from quant_core.workbench_factors import RECOVERY_VERSION, active_factors, factors_for_version, REASONS
 
 REASONS = {**REASONS,
     'version_scope_unresolved_v9':'财报版本、期间或合并范围仍有歧义',
@@ -22,6 +22,13 @@ REASONS = {**REASONS,
     'no_published_report_within_window':'对照定期报告、发行文件和供应商历史版本，当时尚无已公开且在 250 天内的主报告',
     'old_input_version_unresolved':'旧底稿使用了后来披露的金额，当时可用的完整分子或分母仍缺证据',
     'negative_liabilities':'合并负债总额为负，仍需核对该金额的列报口径',
+    'no_current_equity_anchor_with_matching_historical_package':'尚未找到与当期期末归母权益相符的历史报表版本',
+    'printed_section_or_dated_version_unresolved':'权益明细或其当时可用的版本尚未核清',
+    'explicit_nonordinary_edition_outside_signal_window':'已查到其他权益工具金额，但其披露版本不适用于这个交易日',
+    'financial_template_ordinary_equity_not_verified':'金融报表中归属于普通股的权益金额尚未核实',
+    'identity_bridge_not_available':'历史证券代码与报表主体尚未对应',
+    'competing_ordinary_equity_versions':'同一日存在相互冲突的普通股权益版本',
+    'parent_version_or_component_scope_mismatch':'归母权益的版本或组成范围尚未对齐',
 }
 REASONS.update({'external_'+key:value+'，定位到的公告原件均未能取得' for key,value in list(REASONS.items())})
 
@@ -55,20 +62,27 @@ SOURCE_ERRORS = (OSError, ValueError, KeyError, TypeError, duckdb.Error, sqlite3
 
 def release_factors(version, factors=None):
     items = active_factors() if factors is None else factors
-    return tuple(replace(f, version=version.upper()) if version in ('v8','v9') and f.source=='finance' else f for f in items)
+    return factors_for_version(version, items) if version in ('v8','v9',RECOVERY_VERSION) else tuple(items)
 
 
 class QualityIndex:
     def __init__(self, settings, factors=None, *, version='v7'):
-        if version not in ('v7','v8','v9'):
+        if version not in ('v7','v8','v9',RECOVERY_VERSION):
             raise ValueError('未知财务质量版本')
         self.reader = PublicationReader(settings)
         self.items = release_factors(version, factors)
         self.months = list(pd.period_range('2021-01', '2026-10', freq='M').astype(str))
         self.parts, self.issues, self.compatible = {}, {}, set()
         self.digest = ''
+        self.changes = {}
+        self.endpoint_gaps = None
         try:
-            if version in ('v8','v9'):
+            if version == RECOVERY_VERSION:
+                release = local_json('config/target_recovery_release_v1.json')
+                ref = local_json('config/workbench_target_recovery_v1.json')
+                if release.get('published') is not True or release['version'] != version:
+                    raise ValueError('待发布的财务来源')
+            elif version in ('v8','v9'):
                 release=local_json('config/ml_complete_release_v9.json' if version=='v9' else 'config/ml_disclosure_release_v8.json')
                 ref=release['quality']
             else:
@@ -83,6 +97,17 @@ class QualityIndex:
                 or root['dependencies']['market'] != research_sources()['price_volume_v1']['comparison']
             ):
                 raise ValueError('冻结版本不一致')
+            if version == RECOVERY_VERSION:
+                panel = self.reader.json(release['panel'])
+                audit = self.reader.json(release['quality'])
+                if (root['dependencies']['audit'] != release['quality'] or audit['dependencies']['panel'] != release['panel']
+                        or root['coverage'] != panel['outputs']['summary'] or root['audit_summary'] != audit['outputs']['audit']):
+                    raise ValueError('补缺结果与工作台索引版本不一致')
+                summary = self.reader.json(root['coverage'])
+                if summary['version'] != version:
+                    raise ValueError('覆盖汇总版本不一致')
+                self.changes = {r['factor']: r for r in summary['coverage'] if r['pool'] == 'price_volume'}
+                self.endpoint_gaps = self.reader.json(root['audit_summary'])['only_roe_roa_endpoints']
             self.digest = ref['sha256']
             self.compatible = {f.key for f in self.items if root['series'].get(f.key) == asdict(f)}
             for month, part_ref in root['months'].items():

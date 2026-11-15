@@ -1,0 +1,25 @@
+{
+  "version": "profit_pilot_v1",
+  "purpose": "research_overlay",
+  "published": true,
+  "structured": {
+    "path": "reports/profit_pilot_v1/structured/a8325d4fc761030320d5f38d5eca8f58df36eb2dc24c3ab0e11b63e1c06b7ac4/manifest.json",
+    "sha256": "90cfd6265928ace31ba2f73023580edaf8cb10ca14a4b6f02a30a53946366a5d"
+  },
+  "filings": {
+    "path": "reports/profit_pilot_v1/filing_review/51b2a01324cdf5b3ba0decdb82dd4d6a0dd5e30a949b0d3f4a01d050e632bcd0/manifest.json",
+    "sha256": "17c316c857b78a6150e5d3e44c760be9c575327ca2b88f310f9eb2202711274b"
+  },
+  "panel": {
+    "path": "mart/profit_pilot_v1/5b8f2cdb07d156b270bc76b5f151bc605642127c33a1d1ec3cb874afdc60a2d5/manifest.json",
+    "sha256": "282d82a46fb5e3b6ba3c4deee8fda6c19ea1f1c4b7aa3e3628fee47c8ab0d1cb"
+  },
+  "cases": {
+    "path": "reports/profit_pilot_v1/cases/c7691b579c78fe2f25aef724d181664ed195ded4b9b4738f4644cec561919ec8/manifest.json",
+    "sha256": "515138c937998d78f0851b3baca925a38c7e1ad0e83dffb564c734b63131b7c5"
+  },
+  "evidence_gaps": {
+    "path": "reports/profit_pilot_v1/evidence_gaps/bbc1b751209b994ed92ee58dd598ea24fb18d1ef6f4ad36f46aa53fb62ec474f/manifest.json",
+    "sha256": "569c408c149af6062a5445e7cf6c00ba5547972a340d8392752e47b358b358d9"
+  }
+}
