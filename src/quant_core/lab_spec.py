@@ -1,0 +1,128 @@
+"""本地研究实验的参数与单变量对照，两类任务共用一份校验。"""
+from bisect import bisect_right
+from copy import deepcopy
+from dataclasses import replace
+from datetime import date
+import math
+import re
+
+from .backtest_contract import Execution, comparison_contracts
+from .workbench_factors import active_factors
+
+FINANCE = ('v9','target_recovery_v1')
+ALGORITHMS = ('XGBoost','LightGBM','Ridge')
+ARCHIVES = ('M0','M1','M2','M3','M0_static','M1_static','M0_expanding_quarterly','M1_expanding_quarterly')
+KNOWN = {f.key for f in active_factors()}
+FEES = ('commission','minimum','stamp','slippage')
+BOUNDS = {'initial_cash': (0.01,1e12), 'positions': (1,1000), 'hold': (1,1389),
+          'interval': (1,1389), 'horizon': (1,1389), 'depth': (1,16), 'rounds': (1,2000),
+          'leaves': (2,1024), 'learning_rate': (0.0001,1.), 'alpha': (0.000001,1e8)}
+INTEGER = {'positions','hold','interval','horizon','depth','rounds','leaves'}
+SWEEPS = ('positions','initial_cash','hold','interval','release','horizon','algorithm','depth','rounds','learning_rate','leaves','alpha',*FEES)
+BASE_FEE = dict(commission=.0003,minimum=5.,stamp=.0005,slippage=.001)
+
+
+def defaults():
+    return dict(mode='replay',name='新回测',model_name='我的选股模型',source='M0',release=FINANCE[-1],
+        factors=['mom_5','mom_10','mom_20'],algorithm='XGBoost',schedule='static',horizon=20,
+        depth=3,rounds=120,leaves=8,learning_rate=.05,alpha=1.,train='2021-01-04',
+        validation='2024-01-01',evaluation='2025-01-01',end='2026-10-30',
+        start='2025-01-02',stop='2026-10-30',initial_cash=1000000.,positions=4,
+        hold=20,interval=21,phase=-1,fees=BASE_FEE.copy(),segments=[],sweep='',values=[])
+
+
+def title(value):
+    if not isinstance(value,str) or not 1 <= len(value.strip()) <= 100 or any(ord(c)<32 for c in value):
+        raise ValueError('名称须为 1 至 100 字')
+    return value.strip()
+
+
+def day(value):
+    if not isinstance(value,str) or date.fromisoformat(value).isoformat()!=value:
+        raise ValueError('日期须为 YYYY-MM-DD')
+    return value
+
+
+def number(value,lo,hi,integer=False):
+    return type(value) in ((int,) if integer else (int,float)) and math.isfinite(value) and lo<=value<=hi
+
+
+def rates(row):
+    if not isinstance(row,dict) or set(row)!=set(FEES):
+        raise ValueError('费用字段不完整')
+    return Execution(**row)
+
+
+def verify(p):
+    if set(p)!=set(defaults()) or p['mode'] not in ('replay','train','prepare','coverage'):
+        raise ValueError('实验配置不完整或模式无效')
+    title(p['name'])
+    title(p['model_name'])
+    if p['source'] not in ARCHIVES and not re.fullmatch(r'local/[0-9a-f]{32}/[0-9]+',p['source']):
+        raise ValueError('请选择已登记的预测')
+    if p['release'] not in FINANCE or p['algorithm'] not in ALGORITHMS or p['schedule'] not in ('static','quarterly'):
+        raise ValueError('数据、算法或日程无效')
+    fs=p['factors']
+    if not isinstance(fs,list) or not 1<=len(fs)<=32 or len(fs)!=len(set(fs)):
+        raise ValueError('请选择不重复的因子')
+    for f in fs:
+        if f not in KNOWN and not (re.fullmatch(r'mom_[1-9][0-9]{0,3}',f) and int(f[4:])<=1389):
+            raise ValueError('未登记的因子或动量窗口')
+    for key,(lo,hi) in BOUNDS.items():
+        if not number(p[key],lo,hi,key in INTEGER):
+            raise ValueError(f'{key} 超出可用范围 {lo}–{hi}')
+    if not number(p['phase'],-1,p['interval']-1,True):
+        raise ValueError('起始相位须小于调仓间隔')
+    for k in ('train','validation','evaluation','end','start','stop'):
+        day(p[k])
+    if not p['train']<p['validation']<p['evaluation']<=p['end'] or p['start']>p['stop']:
+        raise ValueError('训练、验证、评价或回测日期顺序无效')
+    if p['mode']=='train' and not p['evaluation']<=p['start']<=p['stop']<=p['end']:
+        raise ValueError('回测须位于历史评价区间内')
+    rates(p['fees'])
+    if type(p['segments']) is not list or len(p['segments'])>100:
+        raise ValueError('分段费用无效')
+    dates=[]
+    for r in p['segments']:
+        dates.append(day(r['date']))
+        rates({k:v for k,v in r.items() if k!='date'})
+    if dates!=sorted(set(dates)) or any(not p['start']<=d<=p['stop'] for d in dates):
+        raise ValueError('费率生效日须在回测期内、递增且唯一')
+    return p
+
+
+def variants(spec):
+    verify(spec)
+    k,values=spec['sweep'],spec['values']
+    if not k and values==[]:
+        return [deepcopy(spec)]
+    if k not in SWEEPS or not isinstance(values,list) or not 2<=len(values)<=12 or len(set(values))!=len(values):
+        raise ValueError('单变量对照需要 2 至 12 个不同的值')
+    if k in ('release','horizon','algorithm','depth','rounds','learning_rate','leaves','alpha') and spec['mode']!='train':
+        raise ValueError('修改模型设置需要训练模式')
+    if k in FEES and spec['segments']:
+        raise ValueError('比较单项费率请使用整段固定费用')
+    if (k=='leaves' and spec['algorithm']!='LightGBM' or k=='alpha' and spec['algorithm']!='Ridge'
+            or k in ('depth','rounds','learning_rate') and spec['algorithm']=='Ridge'):
+        raise ValueError('选定算法不使用该参数')
+    result=[]
+    for value in values:
+        p=deepcopy(spec)
+        (p['fees'] if k in FEES else p)[k]=value
+        p.update(sweep='',values=[])
+        result.append(verify(p))
+    return result
+
+
+def contract(p,horizon):
+    return replace(comparison_contracts()['C'],initial_cash=p['initial_cash'],max_positions=p['positions'],
+        hold_market_days=p['hold'],rebalance_interval=p['interval'],label_horizon=horizon,
+        execution=rates(p['fees']))
+
+
+def fee_calendar(p,calendar):
+    dates=[row['date'] for row in p['segments']]
+    if not set(dates)<=set(calendar.strftime('%Y-%m-%d')):
+        raise ValueError('费率生效日须为实际交易日')
+    timeline=[rates(p['fees']),*[rates({k:s[k] for k in FEES}) for s in p['segments']]]
+    return lambda at: timeline[bisect_right(dates, at.date().isoformat())]

@@ -135,7 +135,7 @@ def form_selections(reader, review, groups, old_top, first_signal, last_signal, 
     return selected, pd.DataFrame(audits), boundary, prediction_rows
 
 
-def independent_accounts(nav, orders, holdings, bars, calendar, contract):
+def independent_accounts(nav, orders, holdings, bars, calendar, contract, *, execution_on=None):
     """直接价格比值、市场日索引及费用算式，独立于撮合函数核算全部成功交易。"""
     buys = {}
     max_error = 0.
@@ -155,10 +155,11 @@ def independent_accounts(nav, orders, holdings, bars, calendar, contract):
         else:
             principal, entry = buys[key]
             expected = principal*bar.open_post/entry
-        fee = max(contract.execution.minimum,contract.execution.commission*expected)
+        rates = execution_on(row.date) if execution_on else contract.execution
+        fee = max(rates.minimum,rates.commission*expected)
         if row.side == 'sell':
-            fee += contract.execution.stamp*expected
-        errors = [abs(row.gross-expected),abs(row.fee-fee),abs(row.slippage-contract.execution.slippage*expected)]
+            fee += rates.stamp*expected
+        errors = [abs(row.gross-expected),abs(row.fee-fee),abs(row.slippage-rates.slippage*expected)]
         max_error = max(max_error,*errors)
         checked += 1
     if max_error > 1e-7:

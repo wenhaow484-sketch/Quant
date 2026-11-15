@@ -95,6 +95,8 @@ def single(settings, f):
 
 def model_page(settings):
     heading('模型研究', '查看已发布的单因子评价和同阶段多因子实验。')
+    from ui.lab_results import model_view
+    model_view(settings)
     with st.container(key='single_factor_section'):
         single_section(settings)
     with st.container(key='multi_factor_section'):
@@ -159,5 +161,4 @@ def multi_section(settings):
             grid_table(rows, [('model', '20 日平均报价收益'), *QUANTILES])
     except SOURCE_ERRORS as exc:
         st.warning('多因子档案待核 · ' + source_issue(exc))
-    section('Ridge 线性模型', '尚未运行')
-    st.caption('当前没有可展示的 Ridge 模型或评价档案。')
+    st.caption('此处是冻结量价档案。自行训练的算法在「我的模型」查看。')

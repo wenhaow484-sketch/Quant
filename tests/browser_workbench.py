@@ -109,7 +109,7 @@ def run(port, screenshots, require_finance_version=None):
                     page.screenshot(path=str(screenshots / (name + ('-mobile' if mobile else '') + '.png')))
 
             page.goto(origin)
-            expect(page.get_by_role('radio')).to_have_count(4)
+            expect(page.get_by_role('radio')).to_have_count(5)
             cells = page.locator('button[data-factor]')
             expect(cells).to_have_count(13 * 70)
             jan_roe=page.locator('button[data-factor="parent_roe_ttm"][data-month="2022-01"]')
@@ -155,7 +155,7 @@ def run(port, screenshots, require_finance_version=None):
             expect(card.locator('dt').get_by_text('可用时点', exact=True)).to_be_visible()
             fit()
             go('模型研究')
-            expect(page.get_by_text('有效配对', exact=True).first).to_be_visible()
+            expect(page.locator('.report-table').get_by_text('有效配对', exact=True).first).to_be_visible()
             capture('models')
             select('研究因子', '账面市值比 BP')
             expect(page.get_by_text('V2 历史诊断', exact=True)).to_be_visible()
@@ -164,7 +164,7 @@ def run(port, screenshots, require_finance_version=None):
             expect(
                 page.get_by_role('cell', name='M1_expanding_quarterly', exact=True).first
             ).to_be_visible()
-            expect(page.get_by_text('尚未运行', exact=True)).to_be_visible()
+            expect(page.get_by_text('此处是冻结量价档案。自行训练的算法在「我的模型」查看。')).to_be_visible()
             fit()
             go('历史回测')
             curve = page.locator('canvas.curve')

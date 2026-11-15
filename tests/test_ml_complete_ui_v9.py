@@ -169,7 +169,7 @@ class V9WorkbenchTests(unittest.TestCase):
         with patch('quant_core.config.load_settings', return_value=self.settings):
             app = AppTest.from_file(str(app_path)).run(timeout=20)
             self.assertFalse(app.exception)
-            self.assertEqual(app.radio[0].options, ['数据质量', '因子库', '模型研究', '历史回测'])
+            self.assertEqual(app.radio[0].options, ['数据质量', '因子库', '模型研究', '研究实验', '历史回测'])
             html = ''.join(element.value for element in app.get('html'))
             self.assertIn('财务 V9', html)
             self.assertIn('138', html)

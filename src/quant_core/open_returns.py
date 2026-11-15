@@ -6,7 +6,7 @@ import pandas as pd
 
 from .bulk_month import fingerprint
 from .config import PROJECT_ROOT
-from .cross_month import _checked
+from .cross_month import _checked,has_window_event
 from .research_dataset import KEY,_calendar
 from .market_period import market_days,month_period
 from .return_identity import identity_tables,identity_dates,identity_bridge_ids
@@ -108,19 +108,17 @@ def build_open_labels(features,tables,calendar,*,target_period,source_versions,b
     reports={}
     for h in horizons:
         exit_pos=positions+h+1;boundary=(~entry_ok)|(exit_pos>=len(days));exit_clip=np.clip(exit_pos,0,len(days)-1)
-        window=positions[:,None]+np.arange(1,h+2)[None,:];clipped=np.clip(window,0,len(days)-1)
-        flags=suspended[rows[:,None],clipped];future_st=st[rows[:,None],clipped]
         first=price[rows,entry_clip];last=price[rows,exit_clip]
         reason=np.full(len(result),'ok_post_open_price_return',dtype=object)
         def mark(mask,text):reason[np.asarray(mask)&(reason=='ok_post_open_price_return')]=text
         mark(boundary,'calendar_right_boundary')
-        mark(~available[clipped].all(axis=1),'missing_selected_month_context')
+        mark(has_window_event(~available,rows,entry_clip,exit_clip),'missing_selected_month_context')
         future_delisted=(retired.notna()&retired.le(pd.Series(days[exit_clip]))).to_numpy()
         mark(future_delisted,'delisted_by_planned_exit')
-        mark(identity[rows[:,None],clipped].any(axis=1)|origin_identity,'historical_identity_conflict')
-        mark(flags[:,0]==1,'entry_suspended');mark(flags[:,-1]==1,'planned_exit_suspended')
-        mark(~np.isfinite(flags).all(axis=1),'unknown_window_status')
-        mark(~member[rows[:,None],clipped].all(axis=1),'historical_membership_gap')
+        mark(has_window_event(identity,rows,entry_clip,exit_clip)|origin_identity,'historical_identity_conflict')
+        mark(suspended[rows,entry_clip]==1,'entry_suspended');mark(suspended[rows,exit_clip]==1,'planned_exit_suspended')
+        mark(has_window_event(~np.isfinite(suspended),rows,entry_clip,exit_clip),'unknown_window_status')
+        mark(has_window_event(~member,rows,entry_clip,exit_clip),'historical_membership_gap')
         mark(~np.isfinite(first)|~np.isfinite(last)|(first<=0)|(last<=0),'missing_or_invalid_open_post')
         mark(~reliable[rows,entry_clip]|~reliable[rows,exit_clip],'unverified_open_post')
         for left,right in zip(sorted(set(days.strftime('%Y-%m'))),sorted(set(days.strftime('%Y-%m')))[1:]):
@@ -137,7 +135,7 @@ def build_open_labels(features,tables,calendar,*,target_period,source_versions,b
         # 日线接口的历史到达时点未证实，保守在计划退出日收盘后成熟。
         result[prefix+'available_at_'+str(h)]=(end_dates+pd.Timedelta(hours=15,minutes=1)).dt.tz_localize('Asia/Shanghai')
         segments={'origin_st':origin_st==1,'origin_suspended':origin_s==1,
-            'future_suspension':(flags==1).any(axis=1),'known_delisted_by_exit':future_delisted}
+            'future_suspension':has_window_event(suspended==1,rows,entry_clip,exit_clip),'known_delisted_by_exit':future_delisted}
         reports[str(h)]={'rows':len(result),'valid':int(valid.sum()),'missing':int((~valid).sum()),'missing_rate':float((~valid).mean()),
             'status_counts':pd.Series(reason).value_counts().astype(int).to_dict(),
             'segments':{name:{'rows':int(mask.sum()),'valid':int((valid&mask).sum()),'missing':int((~valid&mask).sum())} for name,mask in segments.items()},

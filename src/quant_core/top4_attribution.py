@@ -9,7 +9,7 @@ LOT = PATH + ['security_id', 'due_date']
 DAY = PATH + ['date']
 
 
-def reconcile(nav, orders, holdings, delisted, *, initial_cash=INITIAL):
+def reconcile(nav, orders, holdings, delisted, *, initial_cash=INITIAL, tolerance=1e-6):
     traded = orders.loc[orders.status.eq('simulated')].copy()
     traded['cost'] = traded.fee + traded.slippage
     traded['cash_flow'] = np.where(traded.side.eq('buy'), -traded.gross, traded.gross) - traded.cost
@@ -29,7 +29,7 @@ def reconcile(nav, orders, holdings, delisted, *, initial_cash=INITIAL):
         'positions': daily.positions - daily.positions_from_marks,
     })
     max_error = errors.abs().max().to_dict()
-    if any(n > 1e-6 for n in max_error.values()):
+    if max_error['positions']!=0 or any(n > tolerance for n in max_error.values()):
         raise ValueError(f'逐日现金、持仓或净值不平 {max_error}')
 
     buys = traded.loc[traded.side.eq('buy')].set_index(LOT)
@@ -83,7 +83,7 @@ def reconcile(nav, orders, holdings, delisted, *, initial_cash=INITIAL):
     contribution = lots.groupby(PATH).net_pnl.sum()
     equity = daily.groupby(PATH).equity.last()
     max_error['lifetime'] = float((equity - initial_cash - contribution).abs().max())
-    if max_error['lifetime'] > 1e-6:
+    if max_error['lifetime'] > tolerance:
         raise ValueError('逐笔累计损益与期末净值不平')
     return lots.reset_index(), daily.reset_index(), blocked, max_error
 

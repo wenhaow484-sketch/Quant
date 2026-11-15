@@ -90,7 +90,7 @@ def buy_quantity(budget, cap, code, execution):
     return quantity if quantity >= minimum else 0
 
 
-def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, delisted, *, contract=None, diagnostics=None, intents=None):
+def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, delisted, *, contract=None, diagnostics=None, intents=None, execution_on=None):
     contract = contract or BacktestContract(phase=phase, scenario=scenario, execution=SCENARIOS[scenario])
     if contract.phase != phase or contract.scenario != scenario:
         raise ValueError('调用参数与显式契约相位/情景冲突')
@@ -101,6 +101,8 @@ def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, deli
     actions, nav, positions = [], [], []
     key = dict(strategy=strategy, phase=phase, scenario=scenario)
     for i, day in enumerate(calendar):
+        if execution_on is not None:
+            execution = execution_on(day)
         available_before_open = cash
         held_before_open = set(holdings)
         volume = fees = 0.
@@ -204,7 +206,7 @@ def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, deli
     # 全日量只写入独立诊断；posttrade_only的开盘账本完全不包含该事后字段。
     for action in actions:
         bar = bars.get(action['date'], {}).get(action['security_id'])
-        diagnostic = volume_diagnostic(bar, action['units'], execution)
+        diagnostic = volume_diagnostic(bar, action['units'], execution_on(action['date']) if execution_on else execution)
         reason = diagnostic['legacy_volume_reason']
         if diagnostics is not None:
             diagnostics.append({**key, **{k: action[k] for k in ('date', 'signal_date', 'due_date', 'security_id', 'stock_code', 'side', 'status', 'units')},

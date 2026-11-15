@@ -57,15 +57,9 @@ def audit_month(frame, calendar):
         raise ValueError('有效特征含非有限值')
 
 
-def build_history_marts(settings, acceptance, *, only=None, progress=print):
-    report, periods, pairs, calendar = verified_inputs(settings, acceptance)
-    months = report['monthly']
-    requested = set(periods if only is None else only)
-    if not requested or not requested.issubset(periods):
-        raise ValueError('选择月份超出已验收历史')
-    root = within_root(settings.mart, f"candidate/{POLICY}/{acceptance['sha256']}")
-    root.mkdir(parents=True, exist_ok=True)
-    summaries = {}
+def history_components(settings, report, calendar):
+    """Shared frozen Core readers, stable identity evidence and verified month bridges."""
+    months = report["monthly"]
     identity_refs = []
     for item in months.values():
         quality = read_json_reference(settings, item['base_core']['quality'])
@@ -124,6 +118,20 @@ def build_history_marts(settings, acceptance, *, only=None, progress=print):
         if codes != actual or item['verified_rows'] != sum(months[p]['security_days'] for p in pair):
             raise ValueError(f'{pair} 独立证据候选并集不完整')
         return {'periods': list(pair), 'symbols': codes}
+
+    return identity, load, bridge
+
+
+def build_history_marts(settings, acceptance, *, only=None, progress=print):
+    report, periods, pairs, calendar = verified_inputs(settings, acceptance)
+    months = report['monthly']
+    requested = set(periods if only is None else only)
+    if not requested or not requested.issubset(periods):
+        raise ValueError('选择月份超出已验收历史')
+    root = within_root(settings.mart, f"candidate/{POLICY}/{acceptance['sha256']}")
+    root.mkdir(parents=True, exist_ok=True)
+    summaries = {}
+    identity, load, bridge = history_components(settings, report, calendar)
 
     for period in periods:
         if period not in requested:

@@ -318,6 +318,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\workbench.ps1 -Act
 - 若 Windows 为该快捷方式提供「固定到任务栏」，可右键选择。Windows 11 中可能需要先选「显示更多选项」。固定后点一次确认它打开工作台。 [Microsoft 任务栏帮助](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows)
 - 移动项目后，先移走指向旧位置的同名桌面快捷方式，再从新位置执行 `InstallShortcuts`。
 
-顶部四页依次为 **数据质量、因子库、模型研究、历史回测**。从数据质量时间轴点选月份可查看逐日缺因；在回测曲线上点选日期可固定当天账户。数据质量索引只由显式离线命令生成。完整公式、版本、统计口径与浏览器验收步骤见[工作台说明](docs/workbench.md)。
+顶部依次为 **数据质量、因子库、模型研究、研究实验、历史回测**。在「研究实验」中选已有预测可以重新回测，也可以给模型命名，选择数据版本、因子和预测期限后训练。每次提交都有独立编号，可刷新后继续查看。点击净值曲线可查看当天持仓、成交与现金。[研究实验操作与环境](docs/research_lab.md) · [工作台说明](docs/workbench.md)
 
 原提案、诊断和个人研究记录保留在本机。已有研究的 CLI 见[研究工作流说明](docs/research_workflow.md)。更新代码时如已有旧进程，可用桌面 Stop 快捷方式关闭，再重新启动。

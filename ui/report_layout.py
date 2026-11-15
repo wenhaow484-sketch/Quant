@@ -1,4 +1,4 @@
-"""Shared typography, cards and source states for the four read-only views."""
+"""Shared typography, navigation, cards and source states for the research workbench."""
 
 from html import escape
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 import streamlit as st
 
 ASSETS = Path(__file__).resolve().parent / 'assets'
-PAGES = ('数据质量', '因子库', '模型研究', '历史回测')
+PAGES = ('数据质量', '因子库', '模型研究', '研究实验', '历史回测')
 
 
 def esc(value):

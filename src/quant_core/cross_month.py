@@ -37,7 +37,17 @@ def _checked(frame,name):
     return frame
 
 
-def build_cross_month(tables,calendar,*,target_period,source_versions,listed=None,delisted=None,identity_evidence=None):
+def has_window_event(mask,rows,start,end):
+    """闭区间内有任一标记；按日累计，内存不随证券日数乘窗口长度增长。"""
+    sums=mask.cumsum(axis=-1,dtype=np.int32)
+    if mask.ndim==1:
+        return sums[end]-np.where(start==0,0,sums[np.maximum(start-1,0)])>0
+    before=sums[rows,np.maximum(start-1,0)]
+    return sums[rows,end]-np.where(start==0,0,before)>0
+
+
+def build_cross_month(tables,calendar,*,target_period,source_versions,listed=None,delisted=None,identity_evidence=None,
+                      extra_momentum=()):
     period=month_period(target_period);days=_calendar(calendar);plan=window_plan(days,period)
     versions=[v['period'] for v in source_versions]
     if len(versions)!=len(set(versions)):raise ValueError('同月只能显式选择一个快照版本')
@@ -105,23 +115,24 @@ def build_cross_month(tables,calendar,*,target_period,source_versions,listed=Non
                                ('daily_prices','raw_batch_id','origin_plain_raw_batch_id')]:
         index=tables[name].set_index(KEY)[column]
         result[target]=pd.MultiIndex.from_frame(anchor[KEY]).map(index)
-    for horizon,forward in [(5,False),(10,False),(20,False),(5,True),(20,True)]:
-        offsets=np.arange(0,horizon+1) if forward else np.arange(-horizon,1)
-        window=positions[:,None]+offsets[None,:]
-        boundary=(window<0).any(axis=1)|(window>=len(days)).any(axis=1)
-        clipped=np.clip(window,0,len(days)-1)
-        values=close[rows[:,None],clipped];flags=suspended[rows[:,None],clipped]
-        memberships=member[rows[:,None],clipped];identities=identity[rows[:,None],clipped]
+    if any(type(h) is not int or h<=0 for h in extra_momentum):
+        raise ValueError('动量窗口必须是正整数')
+    backward = tuple(dict.fromkeys((5,10,20,*extra_momentum)))
+    for horizon,forward in [(h,False) for h in backward]+[(5,True),(20,True)]:
+        left=positions if forward else positions-horizon
+        right=positions+horizon if forward else positions
+        boundary=(left<0)|(right>=len(days))
+        lo,hi=np.maximum(left,0),np.minimum(right,len(days)-1)
         reason=np.full(len(result),'ok_close_valuation' if forward else 'ok_after_close',dtype=object)
         def mark(mask,text):
             # 保存最高优先级的主因；已证实原因覆盖一般缺失，样本不删。
             reason[mask]=text
-        mark((~np.isfinite(values)|(values<=0)).any(axis=1),'missing_or_invalid_price')
-        mark(~memberships.all(axis=1),'historical_membership_gap')
-        mark(~np.isfinite(flags).all(axis=1),'unknown_window_status')
-        mark((flags==1).any(axis=1),'suspension_in_label_window' if forward else 'historical_suspension')
-        mark(~available_months[clipped].all(axis=1),'missing_selected_month_context')
-        mark(identities.any(axis=1),'identity_in_label_window' if forward else 'historical_identity_conflict')
+        mark(has_window_event(~np.isfinite(close)|(close<=0),rows,lo,hi),'missing_or_invalid_price')
+        mark(has_window_event(~member,rows,lo,hi),'historical_membership_gap')
+        mark(has_window_event(~np.isfinite(suspended),rows,lo,hi),'unknown_window_status')
+        mark(has_window_event(suspended==1,rows,lo,hi),'suspension_in_label_window' if forward else 'historical_suspension')
+        mark(has_window_event(~available_months,rows,lo,hi),'missing_selected_month_context')
+        mark(has_window_event(identity,rows,lo,hi),'identity_in_label_window' if forward else 'historical_identity_conflict')
         if not forward:
             start=pd.Series(days[np.clip(positions-horizon,0,len(days)-1)])
             mark((listed_dates.notna()&listed_dates.le(dates)&listed_dates.gt(start)).to_numpy(),'insufficient_listing_history')
