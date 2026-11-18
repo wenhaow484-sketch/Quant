@@ -1,0 +1,198 @@
+{
+  "version": "profit_pilot_evidence_gaps_v1",
+  "structured_sha256": "90cfd6265928ace31ba2f73023580edaf8cb10ca14a4b6f02a30a53946366a5d",
+  "v9_panel_sha256": "cb2dbbab7d73efe2296c0022e9521d4181019b4975da8a5ba207d907bd6aaad7",
+  "v9_evidence_sha256": "a0a9a2b0f05645064b250c25be9091d8b53a9dc367eadbdf8412476e63251078",
+  "unit": "年度科目按发行人、上年年末、利润归属去重。载体科目额外区分当前主报告期。各表的行数不代表可恢复证券日。",
+  "annual_key_states": [
+    {
+      "pool": "all",
+      "state": "approved",
+      "annual_field_keys": 1863
+    },
+    {
+      "pool": "all",
+      "state": "no_nomination",
+      "annual_field_keys": 1116
+    },
+    {
+      "pool": "all",
+      "state": "rejected_only",
+      "annual_field_keys": 10
+    },
+    {
+      "pool": "pilot",
+      "state": "approved",
+      "annual_field_keys": 62
+    },
+    {
+      "pool": "pilot",
+      "state": "no_nomination",
+      "annual_field_keys": 29
+    },
+    {
+      "pool": "pilot",
+      "state": "rejected_only",
+      "annual_field_keys": 3
+    }
+  ],
+  "carrier_key_states": [
+    {
+      "pool": "all",
+      "state": "approved",
+      "carrier_field_keys": 4232
+    },
+    {
+      "pool": "all",
+      "state": "no_nomination",
+      "carrier_field_keys": 2231
+    },
+    {
+      "pool": "all",
+      "state": "rejected_only",
+      "carrier_field_keys": 84
+    },
+    {
+      "pool": "pilot",
+      "state": "approved",
+      "carrier_field_keys": 62
+    },
+    {
+      "pool": "pilot",
+      "state": "no_nomination",
+      "carrier_field_keys": 29
+    },
+    {
+      "pool": "pilot",
+      "state": "rejected_only",
+      "carrier_field_keys": 3
+    }
+  ],
+  "rejection_reasons": [
+    {
+      "pool": "all",
+      "gate": "accounting_basis_guard",
+      "carrier_field_keys": 2
+    },
+    {
+      "pool": "all",
+      "gate": "same_day_correction_review",
+      "carrier_field_keys": 82
+    },
+    {
+      "pool": "pilot",
+      "gate": "same_day_correction_review",
+      "carrier_field_keys": 3
+    }
+  ],
+  "first_missing_evidence": [
+    {
+      "pool": "all",
+      "reason": "additional_source_version_or_scope_checks",
+      "carrier_field_keys": 275
+    },
+    {
+      "pool": "all",
+      "reason": "annual_edition_differs_from_printed",
+      "carrier_field_keys": 64
+    },
+    {
+      "pool": "all",
+      "reason": "later_annual_edition_missing_or_invalid",
+      "carrier_field_keys": 51
+    },
+    {
+      "pool": "all",
+      "reason": "later_carrier_date_missing",
+      "carrier_field_keys": 30
+    },
+    {
+      "pool": "all",
+      "reason": "native_profit_pairs_absent_or_different",
+      "carrier_field_keys": 217
+    },
+    {
+      "pool": "all",
+      "reason": "no_accepted_printed_annual",
+      "carrier_field_keys": 1594
+    },
+    {
+      "pool": "pilot",
+      "reason": "additional_source_version_or_scope_checks",
+      "carrier_field_keys": 4
+    },
+    {
+      "pool": "pilot",
+      "reason": "annual_edition_differs_from_printed",
+      "carrier_field_keys": 2
+    },
+    {
+      "pool": "pilot",
+      "reason": "native_profit_pairs_absent_or_different",
+      "carrier_field_keys": 3
+    },
+    {
+      "pool": "pilot",
+      "reason": "no_accepted_printed_annual",
+      "carrier_field_keys": 20
+    }
+  ],
+  "missing_annual_original": [
+    {
+      "pool": "all",
+      "original_status": "catalog_original_read_field_unverified",
+      "carrier_field_keys": 708,
+      "issuer_years": 199,
+      "with_readable_file_on_date": 708
+    },
+    {
+      "pool": "all",
+      "original_status": "no_regular_first_disclosure",
+      "carrier_field_keys": 707,
+      "issuer_years": 227,
+      "with_readable_file_on_date": 0
+    },
+    {
+      "pool": "all",
+      "original_status": "no_regular_report_in_targeted_catalog_on_date",
+      "carrier_field_keys": 133,
+      "issuer_years": 50,
+      "with_readable_file_on_date": 117
+    },
+    {
+      "pool": "all",
+      "original_status": "previous_printed_candidate_did_not_pass",
+      "carrier_field_keys": 46,
+      "issuer_years": 19,
+      "with_readable_file_on_date": 46
+    },
+    {
+      "pool": "pilot",
+      "original_status": "catalog_original_read_field_unverified",
+      "carrier_field_keys": 15,
+      "issuer_years": 10,
+      "with_readable_file_on_date": 15
+    },
+    {
+      "pool": "pilot",
+      "original_status": "no_regular_first_disclosure",
+      "carrier_field_keys": 2,
+      "issuer_years": 1,
+      "with_readable_file_on_date": 0
+    },
+    {
+      "pool": "pilot",
+      "original_status": "no_regular_report_in_targeted_catalog_on_date",
+      "carrier_field_keys": 2,
+      "issuer_years": 1,
+      "with_readable_file_on_date": 2
+    },
+    {
+      "pool": "pilot",
+      "original_status": "previous_printed_candidate_did_not_pass",
+      "carrier_field_keys": 1,
+      "issuer_years": 1,
+      "with_readable_file_on_date": 1
+    }
+  ]
+}

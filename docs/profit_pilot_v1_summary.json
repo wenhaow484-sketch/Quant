@@ -1,0 +1,1706 @@
+{
+  "schema": 1,
+  "v9": "cb2dbbab7d73efe2296c0022e9521d4181019b4975da8a5ba207d907bd6aaad7",
+  "panel": "282d82a46fb5e3b6ba3c4deee8fda6c19ea1f1c4b7aa3e3628fee47c8ab0d1cb",
+  "months": 70,
+  "coverage": [
+    {
+      "pool": "all",
+      "factor": "size",
+      "denominator": 6939945,
+      "before": 6939945,
+      "after": 6939945,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "denominator": 6939945,
+      "before": 6778369,
+      "after": 6778369,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "denominator": 6939945,
+      "before": 6435906,
+      "after": 6593352,
+      "added": 157446,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "denominator": 6939945,
+      "before": 6294204,
+      "after": 6449425,
+      "added": 155221,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "denominator": 6939945,
+      "before": 6539736,
+      "after": 6539736,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "denominator": 6939945,
+      "before": 6925666,
+      "after": 6925666,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "denominator": 6939945,
+      "before": 6921965,
+      "after": 6921965,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "denominator": 6939945,
+      "before": 6364944,
+      "after": 6526548,
+      "added": 161604,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "all_eight",
+      "denominator": 6939945,
+      "before": 6058484,
+      "after": 6210254,
+      "added": 151770,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "size",
+      "denominator": 6566854,
+      "before": 6566854,
+      "after": 6566854,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "denominator": 6566854,
+      "before": 6441921,
+      "after": 6441921,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "denominator": 6566854,
+      "before": 6110188,
+      "after": 6266374,
+      "added": 156186,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "denominator": 6566854,
+      "before": 6025598,
+      "after": 6179608,
+      "added": 154010,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "denominator": 6566854,
+      "before": 6203958,
+      "after": 6203958,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "denominator": 6566854,
+      "before": 6558188,
+      "after": 6558188,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "denominator": 6566854,
+      "before": 6555389,
+      "after": 6555389,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "denominator": 6566854,
+      "before": 6042436,
+      "after": 6202739,
+      "added": 160303,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "all_eight",
+      "denominator": 6566854,
+      "before": 5803317,
+      "after": 5953885,
+      "added": 150568,
+      "exited": 0
+    }
+  ],
+  "factor_attribution": [
+    {
+      "pool": "all",
+      "factor": "all_eight",
+      "top50": false,
+      "pure": true,
+      "route": "batch",
+      "days": 147568
+    },
+    {
+      "pool": "all",
+      "factor": "all_eight",
+      "top50": false,
+      "pure": true,
+      "route": "original",
+      "days": 322
+    },
+    {
+      "pool": "all",
+      "factor": "all_eight",
+      "top50": true,
+      "pure": true,
+      "route": "batch",
+      "days": 3382
+    },
+    {
+      "pool": "all",
+      "factor": "all_eight",
+      "top50": true,
+      "pure": true,
+      "route": "original",
+      "days": 498
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "top50": false,
+      "pure": false,
+      "route": "batch",
+      "days": 1708
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "top50": false,
+      "pure": true,
+      "route": "batch",
+      "days": 151586
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "top50": false,
+      "pure": true,
+      "route": "original",
+      "days": 272
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "top50": true,
+      "pure": true,
+      "route": "batch",
+      "days": 3506
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "top50": true,
+      "pure": true,
+      "route": "original",
+      "days": 374
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "top50": false,
+      "pure": false,
+      "route": "batch",
+      "days": 608
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "top50": false,
+      "pure": true,
+      "route": "batch",
+      "days": 150461
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "top50": false,
+      "pure": true,
+      "route": "original",
+      "days": 272
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "top50": true,
+      "pure": true,
+      "route": "batch",
+      "days": 3506
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "top50": true,
+      "pure": true,
+      "route": "original",
+      "days": 374
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "top50": false,
+      "pure": false,
+      "route": "batch",
+      "days": 1708
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "top50": false,
+      "pure": false,
+      "route": "original",
+      "days": 42
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "top50": false,
+      "pure": true,
+      "route": "batch",
+      "days": 155027
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "top50": false,
+      "pure": true,
+      "route": "original",
+      "days": 322
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "top50": true,
+      "pure": true,
+      "route": "batch",
+      "days": 4007
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "top50": true,
+      "pure": true,
+      "route": "original",
+      "days": 498
+    },
+    {
+      "pool": "price_volume",
+      "factor": "all_eight",
+      "top50": false,
+      "pure": true,
+      "route": "batch",
+      "days": 146366
+    },
+    {
+      "pool": "price_volume",
+      "factor": "all_eight",
+      "top50": false,
+      "pure": true,
+      "route": "original",
+      "days": 322
+    },
+    {
+      "pool": "price_volume",
+      "factor": "all_eight",
+      "top50": true,
+      "pure": true,
+      "route": "batch",
+      "days": 3382
+    },
+    {
+      "pool": "price_volume",
+      "factor": "all_eight",
+      "top50": true,
+      "pure": true,
+      "route": "original",
+      "days": 498
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "top50": false,
+      "pure": false,
+      "route": "batch",
+      "days": 1679
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "top50": false,
+      "pure": true,
+      "route": "batch",
+      "days": 150355
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "top50": false,
+      "pure": true,
+      "route": "original",
+      "days": 272
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "top50": true,
+      "pure": true,
+      "route": "batch",
+      "days": 3506
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "top50": true,
+      "pure": true,
+      "route": "original",
+      "days": 374
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "top50": false,
+      "pure": false,
+      "route": "batch",
+      "days": 608
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "top50": false,
+      "pure": true,
+      "route": "batch",
+      "days": 149250
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "top50": false,
+      "pure": true,
+      "route": "original",
+      "days": 272
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "top50": true,
+      "pure": true,
+      "route": "batch",
+      "days": 3506
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "top50": true,
+      "pure": true,
+      "route": "original",
+      "days": 374
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "top50": false,
+      "pure": false,
+      "route": "batch",
+      "days": 1679
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "top50": false,
+      "pure": false,
+      "route": "original",
+      "days": 42
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "top50": false,
+      "pure": true,
+      "route": "batch",
+      "days": 153755
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "top50": false,
+      "pure": true,
+      "route": "original",
+      "days": 322
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "top50": true,
+      "pure": true,
+      "route": "batch",
+      "days": 4007
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "top50": true,
+      "pure": true,
+      "route": "original",
+      "days": 498
+    }
+  ],
+  "amount_attribution": [
+    {
+      "pool": "all",
+      "family": "consolidated",
+      "top50": false,
+      "pure": false,
+      "route": "batch",
+      "days": 1708
+    },
+    {
+      "pool": "all",
+      "family": "consolidated",
+      "top50": false,
+      "pure": false,
+      "route": "original",
+      "days": 42
+    },
+    {
+      "pool": "all",
+      "family": "consolidated",
+      "top50": false,
+      "pure": true,
+      "route": "batch",
+      "days": 155775
+    },
+    {
+      "pool": "all",
+      "family": "consolidated",
+      "top50": false,
+      "pure": true,
+      "route": "original",
+      "days": 322
+    },
+    {
+      "pool": "all",
+      "family": "consolidated",
+      "top50": true,
+      "pure": true,
+      "route": "batch",
+      "days": 4007
+    },
+    {
+      "pool": "all",
+      "family": "consolidated",
+      "top50": true,
+      "pure": true,
+      "route": "original",
+      "days": 498
+    },
+    {
+      "pool": "all",
+      "family": "parent",
+      "top50": false,
+      "pure": false,
+      "route": "batch",
+      "days": 1708
+    },
+    {
+      "pool": "all",
+      "family": "parent",
+      "top50": false,
+      "pure": true,
+      "route": "batch",
+      "days": 151586
+    },
+    {
+      "pool": "all",
+      "family": "parent",
+      "top50": false,
+      "pure": true,
+      "route": "original",
+      "days": 272
+    },
+    {
+      "pool": "all",
+      "family": "parent",
+      "top50": true,
+      "pure": true,
+      "route": "batch",
+      "days": 3506
+    },
+    {
+      "pool": "all",
+      "family": "parent",
+      "top50": true,
+      "pure": true,
+      "route": "original",
+      "days": 374
+    },
+    {
+      "pool": "price_volume",
+      "family": "consolidated",
+      "top50": false,
+      "pure": false,
+      "route": "batch",
+      "days": 1679
+    },
+    {
+      "pool": "price_volume",
+      "family": "consolidated",
+      "top50": false,
+      "pure": false,
+      "route": "original",
+      "days": 42
+    },
+    {
+      "pool": "price_volume",
+      "family": "consolidated",
+      "top50": false,
+      "pure": true,
+      "route": "batch",
+      "days": 154503
+    },
+    {
+      "pool": "price_volume",
+      "family": "consolidated",
+      "top50": false,
+      "pure": true,
+      "route": "original",
+      "days": 322
+    },
+    {
+      "pool": "price_volume",
+      "family": "consolidated",
+      "top50": true,
+      "pure": true,
+      "route": "batch",
+      "days": 4007
+    },
+    {
+      "pool": "price_volume",
+      "family": "consolidated",
+      "top50": true,
+      "pure": true,
+      "route": "original",
+      "days": 498
+    },
+    {
+      "pool": "price_volume",
+      "family": "parent",
+      "top50": false,
+      "pure": false,
+      "route": "batch",
+      "days": 1679
+    },
+    {
+      "pool": "price_volume",
+      "family": "parent",
+      "top50": false,
+      "pure": true,
+      "route": "batch",
+      "days": 150355
+    },
+    {
+      "pool": "price_volume",
+      "family": "parent",
+      "top50": false,
+      "pure": true,
+      "route": "original",
+      "days": 272
+    },
+    {
+      "pool": "price_volume",
+      "family": "parent",
+      "top50": true,
+      "pure": true,
+      "route": "batch",
+      "days": 3506
+    },
+    {
+      "pool": "price_volume",
+      "family": "parent",
+      "top50": true,
+      "pure": true,
+      "route": "original",
+      "days": 374
+    }
+  ],
+  "remaining": [
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "dated_parent_equity_missing",
+      "days": 5603
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 822
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "days": 597
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "no_published_report_within_window",
+      "days": 455
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "ordinary_equity_scope_or_version",
+      "days": 148666
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 5433
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "dated_consolidated_profit_missing",
+      "days": 7035
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "dated_ocf_missing",
+      "days": 3638
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 822
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "days": 597
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "no_published_report_within_window",
+      "days": 455
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 5433
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "comparison_version_conflict",
+      "days": 276
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 822
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "days": 597
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "no_published_report_within_window",
+      "days": 455
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "parent_ttm_incomplete",
+      "days": 339010
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 5433
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "dated_assets_missing",
+      "days": 6238
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "dated_liabilities_missing",
+      "days": 734
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 822
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "days": 597
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "no_published_report_within_window",
+      "days": 455
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 5433
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "comparison_version_conflict",
+      "days": 290
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "equity_endpoint_missing",
+      "days": 70519
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 822
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "days": 597
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "no_published_report_within_window",
+      "days": 455
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "nonpositive_equity",
+      "days": 76715
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "parent_ttm_incomplete",
+      "days": 335625
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 5433
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "reason": "version_scope_unresolved_v9",
+      "days": 64
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "current_revenue_missing",
+      "days": 5400
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "financial_template_income",
+      "days": 138680
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 822
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "days": 597
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "no_published_report_within_window",
+      "days": 455
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "prior_revenue_missing",
+      "days": 248656
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 5433
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "reason": "zero_revenue_base",
+      "days": 166
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "asset_endpoint_missing",
+      "days": 94725
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "consolidated_ttm_incomplete",
+      "days": 311344
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 822
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "no_public_report_inside_250_in_csmar",
+      "days": 597
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "no_published_report_within_window",
+      "days": 455
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 5433
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "reason": "version_scope_unresolved_v9",
+      "days": 21
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "dated_parent_equity_missing",
+      "days": 4769
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 262
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "ordinary_equity_scope_or_version",
+      "days": 117184
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 2718
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "reason": "dated_consolidated_profit_missing",
+      "days": 6342
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "reason": "dated_ocf_missing",
+      "days": 2143
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 262
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 2718
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "comparison_version_conflict",
+      "days": 276
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 262
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "parent_ttm_incomplete",
+      "days": 297224
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 2718
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "reason": "dated_assets_missing",
+      "days": 5035
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "reason": "dated_liabilities_missing",
+      "days": 651
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 262
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 2718
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "comparison_version_conflict",
+      "days": 290
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "equity_endpoint_missing",
+      "days": 66535
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 262
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "nonpositive_equity",
+      "days": 20407
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "parent_ttm_incomplete",
+      "days": 296970
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 2718
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "reason": "version_scope_unresolved_v9",
+      "days": 64
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "current_revenue_missing",
+      "days": 4736
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "financial_template_income",
+      "days": 135237
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 262
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "prior_revenue_missing",
+      "days": 219940
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 2718
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "reason": "zero_revenue_base",
+      "days": 3
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "asset_endpoint_missing",
+      "days": 88777
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "consolidated_ttm_incomplete",
+      "days": 272337
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "no_matching_publication_in_csmar",
+      "days": 262
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "report_not_yet_public_in_csmar",
+      "days": 2718
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "reason": "version_scope_unresolved_v9",
+      "days": 21
+    }
+  ],
+  "missing_combinations": [
+    {
+      "pool": "all",
+      "missing": "bp",
+      "days": 69873
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit",
+      "days": 231
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,ep,leverage,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 8724
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,ep,leverage,parent_roe_ttm,roa_ttm",
+      "days": 243
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,ep,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 4760
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,ep,parent_roe_ttm,roa_ttm",
+      "days": 358
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,leverage,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 39
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,leverage,parent_roe_ttm,roa_ttm",
+      "days": 537
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,leverage,roa_ttm",
+      "days": 175
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,parent_roe_ttm",
+      "days": 9
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 84
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,parent_roe_ttm,roa_ttm",
+      "days": 100
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,revenue_yoy",
+      "days": 101
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,revenue_yoy,roa_ttm",
+      "days": 564
+    },
+    {
+      "pool": "all",
+      "missing": "bp,cash_profit,roa_ttm",
+      "days": 335
+    },
+    {
+      "pool": "all",
+      "missing": "bp,ep,leverage,parent_roe_ttm",
+      "days": 43
+    },
+    {
+      "pool": "all",
+      "missing": "bp,ep,leverage,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 183
+    },
+    {
+      "pool": "all",
+      "missing": "bp,ep,leverage,parent_roe_ttm,roa_ttm",
+      "days": 275
+    },
+    {
+      "pool": "all",
+      "missing": "bp,ep,parent_roe_ttm",
+      "days": 2899
+    },
+    {
+      "pool": "all",
+      "missing": "bp,ep,parent_roe_ttm,revenue_yoy",
+      "days": 646
+    },
+    {
+      "pool": "all",
+      "missing": "bp,ep,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 53131
+    },
+    {
+      "pool": "all",
+      "missing": "bp,ep,parent_roe_ttm,roa_ttm",
+      "days": 3010
+    },
+    {
+      "pool": "all",
+      "missing": "bp,leverage",
+      "days": 386
+    },
+    {
+      "pool": "all",
+      "missing": "bp,leverage,parent_roe_ttm",
+      "days": 45
+    },
+    {
+      "pool": "all",
+      "missing": "bp,leverage,parent_roe_ttm,revenue_yoy",
+      "days": 1
+    },
+    {
+      "pool": "all",
+      "missing": "bp,leverage,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 264
+    },
+    {
+      "pool": "all",
+      "missing": "bp,leverage,parent_roe_ttm,roa_ttm",
+      "days": 724
+    },
+    {
+      "pool": "all",
+      "missing": "bp,leverage,revenue_yoy,roa_ttm",
+      "days": 139
+    },
+    {
+      "pool": "all",
+      "missing": "bp,leverage,roa_ttm",
+      "days": 2377
+    },
+    {
+      "pool": "all",
+      "missing": "bp,parent_roe_ttm",
+      "days": 2703
+    },
+    {
+      "pool": "all",
+      "missing": "bp,parent_roe_ttm,revenue_yoy",
+      "days": 108
+    },
+    {
+      "pool": "all",
+      "missing": "bp,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 544
+    },
+    {
+      "pool": "all",
+      "missing": "bp,parent_roe_ttm,roa_ttm",
+      "days": 1092
+    },
+    {
+      "pool": "all",
+      "missing": "bp,revenue_yoy",
+      "days": 4867
+    },
+    {
+      "pool": "all",
+      "missing": "bp,revenue_yoy,roa_ttm",
+      "days": 599
+    },
+    {
+      "pool": "all",
+      "missing": "bp,roa_ttm",
+      "days": 1407
+    },
+    {
+      "pool": "all",
+      "missing": "cash_profit",
+      "days": 9
+    },
+    {
+      "pool": "all",
+      "missing": "cash_profit,ep,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 1061
+    },
+    {
+      "pool": "all",
+      "missing": "cash_profit,ep,parent_roe_ttm,roa_ttm",
+      "days": 183
+    },
+    {
+      "pool": "all",
+      "missing": "cash_profit,revenue_yoy,roa_ttm",
+      "days": 143
+    },
+    {
+      "pool": "all",
+      "missing": "cash_profit,roa_ttm",
+      "days": 324
+    },
+    {
+      "pool": "all",
+      "missing": "ep,parent_roe_ttm",
+      "days": 26900
+    },
+    {
+      "pool": "all",
+      "missing": "ep,parent_roe_ttm,revenue_yoy",
+      "days": 1063
+    },
+    {
+      "pool": "all",
+      "missing": "ep,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 189698
+    },
+    {
+      "pool": "all",
+      "missing": "ep,parent_roe_ttm,roa_ttm",
+      "days": 53416
+    },
+    {
+      "pool": "all",
+      "missing": "leverage,parent_roe_ttm",
+      "days": 1
+    },
+    {
+      "pool": "all",
+      "missing": "leverage,roa_ttm",
+      "days": 123
+    },
+    {
+      "pool": "all",
+      "missing": "parent_roe_ttm",
+      "days": 76681
+    },
+    {
+      "pool": "all",
+      "missing": "parent_roe_ttm,revenue_yoy",
+      "days": 1233
+    },
+    {
+      "pool": "all",
+      "missing": "parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 2123
+    },
+    {
+      "pool": "all",
+      "missing": "parent_roe_ttm,roa_ttm",
+      "days": 57639
+    },
+    {
+      "pool": "all",
+      "missing": "revenue_yoy",
+      "days": 128495
+    },
+    {
+      "pool": "all",
+      "missing": "revenue_yoy,roa_ttm",
+      "days": 1639
+    },
+    {
+      "pool": "all",
+      "missing": "roa_ttm",
+      "days": 27384
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp",
+      "days": 62114
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit",
+      "days": 109
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,ep,leverage,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 4372
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,ep,leverage,parent_roe_ttm,roa_ttm",
+      "days": 162
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,ep,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 3326
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,ep,parent_roe_ttm,roa_ttm",
+      "days": 356
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,leverage,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 39
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,leverage,parent_roe_ttm,roa_ttm",
+      "days": 512
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,leverage,roa_ttm",
+      "days": 74
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,parent_roe_ttm",
+      "days": 9
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 64
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,parent_roe_ttm,roa_ttm",
+      "days": 80
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,revenue_yoy",
+      "days": 61
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,revenue_yoy,roa_ttm",
+      "days": 492
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,cash_profit,roa_ttm",
+      "days": 304
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,ep,leverage,parent_roe_ttm",
+      "days": 43
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,ep,leverage,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 74
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,ep,leverage,parent_roe_ttm,roa_ttm",
+      "days": 270
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,ep,parent_roe_ttm",
+      "days": 2443
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,ep,parent_roe_ttm,revenue_yoy",
+      "days": 646
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,ep,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 34757
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,ep,parent_roe_ttm,roa_ttm",
+      "days": 2508
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,leverage",
+      "days": 324
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,leverage,parent_roe_ttm",
+      "days": 45
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,leverage,parent_roe_ttm,revenue_yoy",
+      "days": 1
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,leverage,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 264
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,leverage,parent_roe_ttm,roa_ttm",
+      "days": 452
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,leverage,revenue_yoy,roa_ttm",
+      "days": 139
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,leverage,roa_ttm",
+      "days": 1811
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,parent_roe_ttm",
+      "days": 1314
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,parent_roe_ttm,revenue_yoy",
+      "days": 78
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 421
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,parent_roe_ttm,roa_ttm",
+      "days": 925
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,revenue_yoy",
+      "days": 4734
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,revenue_yoy,roa_ttm",
+      "days": 529
+    },
+    {
+      "pool": "price_volume",
+      "missing": "bp,roa_ttm",
+      "days": 1081
+    },
+    {
+      "pool": "price_volume",
+      "missing": "cash_profit",
+      "days": 9
+    },
+    {
+      "pool": "price_volume",
+      "missing": "cash_profit,ep,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 968
+    },
+    {
+      "pool": "price_volume",
+      "missing": "cash_profit,ep,parent_roe_ttm,roa_ttm",
+      "days": 183
+    },
+    {
+      "pool": "price_volume",
+      "missing": "cash_profit,revenue_yoy,roa_ttm",
+      "days": 143
+    },
+    {
+      "pool": "price_volume",
+      "missing": "cash_profit,roa_ttm",
+      "days": 202
+    },
+    {
+      "pool": "price_volume",
+      "missing": "ep,parent_roe_ttm",
+      "days": 24435
+    },
+    {
+      "pool": "price_volume",
+      "missing": "ep,parent_roe_ttm,revenue_yoy",
+      "days": 1017
+    },
+    {
+      "pool": "price_volume",
+      "missing": "ep,parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 181579
+    },
+    {
+      "pool": "price_volume",
+      "missing": "ep,parent_roe_ttm,roa_ttm",
+      "days": 43341
+    },
+    {
+      "pool": "price_volume",
+      "missing": "leverage,parent_roe_ttm",
+      "days": 1
+    },
+    {
+      "pool": "price_volume",
+      "missing": "leverage,roa_ttm",
+      "days": 83
+    },
+    {
+      "pool": "price_volume",
+      "missing": "parent_roe_ttm",
+      "days": 25479
+    },
+    {
+      "pool": "price_volume",
+      "missing": "parent_roe_ttm,revenue_yoy",
+      "days": 327
+    },
+    {
+      "pool": "price_volume",
+      "missing": "parent_roe_ttm,revenue_yoy,roa_ttm",
+      "days": 1851
+    },
+    {
+      "pool": "price_volume",
+      "missing": "parent_roe_ttm,roa_ttm",
+      "days": 54904
+    },
+    {
+      "pool": "price_volume",
+      "missing": "revenue_yoy",
+      "days": 125665
+    },
+    {
+      "pool": "price_volume",
+      "missing": "revenue_yoy,roa_ttm",
+      "days": 1349
+    },
+    {
+      "pool": "price_volume",
+      "missing": "roa_ttm",
+      "days": 26500
+    }
+  ]
+}
