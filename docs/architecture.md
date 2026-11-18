@@ -1,5 +1,7 @@
 # 数据仓库第一版架构
 
+逐股归因从两个已冻结账户的持仓、订单、净值和报价分区生成独立发布清单。五因子生产器先保存真实回执，再用已核验的披露版本计算 BP 和归母 EP。模拟账户登记和未来评分分别排他写入，工作台只读结果。[逐股查询](security_attribution.md) · [前瞻采集和登记](forward_selection.md)
+
 `style_characteristics_v1` 通过既有 CSMAR 科目版本接口及 PandaData 原价／股本参照构建财务事件分片，再生成每月原值、日截面暴露和模型输入。财务面板与训练 Mart 各自保留原行序；读取按明确的证券日键与发布 SHA 连接。公告原件、请求回执、诊断、账户复核和全量质量门通过独立清单查询，工作台只读。[三层发布与命令](style_characteristics.md)
 
 财报采集复用 `reference_data.collect`、受控供应商、请求台账、写锁及主 Raw catalog。独立的 `financial_reports_v1` Core 按报告期窗口保存标准列和行级来源，`financial_factors_v1` Mart 按稳定身份与信息可用事件保存因子。DuckDB 只读显式发布分区，信号查询左连冻结证券日。公告核对、标准化、历史查询和报价诊断见[财报仓库](financial_warehouse.md)。

@@ -1,6 +1,8 @@
 # A 股 AI 辅助量化研究系统
 
-「同池选股与成交归因 V1」提供连续账户、固定身份哈希与 Ridge 对照、实际股票仓位匹配指数和到期报价诊断。三动量前瞻批次从 2026 年 11 月 19 日的开盘决策起记录。运行 `python scripts/selection_experiment.py verify` 可只读核对已发布的完整候选与主比较。[查看账本、研究结果及运行入口](docs/selection_increment_v1.md)
+「同池选股与成交归因 V1」提供连续账户、固定身份哈希与 Ridge 对照、实际股票仓位匹配指数和到期报价诊断。季度视图可按证券和起点追溯原始订单。运行 `python scripts/selection_experiment.py verify` 可只读核对已发布的完整候选与主比较。[固定对照](docs/selection_increment_v1.md) · [逐股盈亏与拒单报价](docs/security_attribution.md)
+
+三动量首笔真实预测已在 2026 年 11 月 19 日开盘前提交。五因子输入另行保存每日市值和财报披露版本，使用 `python scripts/forward_selection.py status` 查询实际到达、质量缺口及模拟账户登记。[五因子前瞻输入](docs/forward_selection.md)
 
 研究实验新增日截面处理、收益排名/去均值标签、分散持仓对照、多期限因子诊断、日期印花税和基准超额评价。任务日志和取消入口在运行记录中，旧实验保留原口径。[方法、操作与验收](docs/research_methods_v1.md)
 

@@ -6,7 +6,7 @@ from uuid import uuid4
 import duckdb
 import pandas as pd
 
-from .forward_inputs import FACTORS, ReceiptSource, build_candidates, get_pool, identity_requests, price_requests, state_requests
+from .forward_inputs import FACTORS, build_candidates, receive_population
 from .frozen_source import implementation_record
 from .lake import json_new, parquet_new, sha256
 from .lab_implementation import capture_source,confirm_source
@@ -173,14 +173,7 @@ def collect_day(settings,signal,*,preflight=False):
         json_new(folder/'start.json',attempt)
         try:
             source_code,source_ref=freeze_producer(settings,folder)
-            with ReceiptSource(settings,refresh=retry) as provider:
-                states=provider.fetch(state_requests(days))
-                pool=get_pool(reader,days,states)
-                current=pool.loc[pool.trade_date.eq(days[-1])&pool.entry_candidate&~pool.is_st]
-                _,needed=identity_requests(reader,plan,days,pool)
-                listings=provider.fetch(needed)
-                prices=provider.fetch(price_requests(days,sorted(current.stock_code)))
-            frame,stats=build_candidates(reader,plan,days,decision,states,prices,listings)
+            frame,stats,receipts=receive_population(settings,reader,plan,days,decision,refresh=retry)
             confirm_source(source_code)
             if sha256(Path(__file__).resolve().parents[2]/source_code['producer_cli_path'])!=source_code['producer_cli']['sha256']:
                 raise ValueError('producer_changed_during_capture')
@@ -191,8 +184,7 @@ def collect_day(settings,signal,*,preflight=False):
                 available_at=stats['data_retrieved_at'],created_at=created.isoformat(),planned_decision_at=decision.isoformat(),
                 model_version=plan['model_version'],experiment=plan['experiment'],cell=plan['cell'],
                 candidates=file_reference(settings,folder/'candidates.parquet'),calendar_dates=calendar.strftime('%Y-%m-%d').tolist(),
-                validation_status='verified_incremental_snapshot',quality_gaps=[],state_receipts=states,price_receipts=prices,
-                listing_receipts=listings,producer_source=source_ref,
+                validation_status='verified_incremental_snapshot',quality_gaps=[],**receipts,producer_source=source_ref,
                 implementation=implementation_record(('forward_inputs.py','forward_campaign.py','forward_evaluation.py','prediction_archive.py','lake.py')),
                 sources=list(reader.inputs.values()),**stats)
             json_new(folder/'snapshot.json',snap)

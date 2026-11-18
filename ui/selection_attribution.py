@@ -8,6 +8,7 @@ from quant_core.lab_benchmark import planned_buy_mask
 from ui.report_sources import parquet
 from ui.presentation import value_label
 from ui.security_attribution import show_securities
+from ui.forward_selection import show_finance_inputs
 
 
 def show_attribution(reader,account,phase,key):
@@ -120,6 +121,10 @@ def show_study_comparison(reader,study,key,end):
             show_securities(reader, release['historical'], key)
         except (OSError,ValueError) as error:
             st.warning(f'逐股归因发布文件无法核验（{type(error).__name__}），请检查本地发布版本。')
+    try:
+        show_finance_inputs(reader, release['deployment'])
+    except (OSError,ValueError) as error:
+        st.warning(f'五因子前瞻回执无法核验（{type(error).__name__}），请检查本地发布版本。')
     with st.expander('三动量前瞻留档进度'):
         plan=reader.json(release['deployment'])
         folder=reader.file(release['deployment']).parent/'status'

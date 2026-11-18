@@ -262,3 +262,15 @@ def build_candidates(reader,deployment,days,decision,state_records,price_records
 def complete_history(membership,symbols,days):
     # 可空布尔的 all() 会跳过缺失；上市前或退市后的空格须逐格排除。
     return membership.reindex(index=symbols,columns=days).eq(True).fillna(False).all(axis=1)
+
+
+def receive_population(settings, reader, plan, days, decision, *, refresh=False):
+    with ReceiptSource(settings,refresh=refresh) as provider:
+        states = provider.fetch(state_requests(days))
+        pool = get_pool(reader,days,states)
+        current = pool.loc[pool.trade_date.eq(days[-1]) & pool.entry_candidate & ~pool.is_st]
+        _, needed = identity_requests(reader,plan,days,pool)
+        listings = provider.fetch(needed)
+        prices = provider.fetch(price_requests(days,sorted(current.stock_code)))
+    frame, stats = build_candidates(reader,plan,days,decision,states,prices,listings)
+    return frame, stats, dict(state_receipts=states, price_receipts=prices, listing_receipts=listings)

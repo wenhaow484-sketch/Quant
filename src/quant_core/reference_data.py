@@ -81,7 +81,9 @@ class ReferenceProvider(PandaDataProvider):
     def _params(self, method, params):
         if validate_request(method, params) not in self.approved:
             raise ProviderError('outside_reference_plan')
-        out = dict(params)
+        # Some SDK methods append default fields in place. The approved request and its Raw
+        # manifest must retain the exact input even when later batches share a projection.
+        out = {k: v.copy() if isinstance(v, list) else v for k, v in params.items()}
         for key in ('start_date', 'end_date', 'date', 'info_date'):
             if key in out:
                 out[key] = _compact_date(out[key])
@@ -133,13 +135,17 @@ def audit_tasks():
     return tasks
 
 
-def collect(settings, tasks, *, allow_http=True, provider=None, max_attempts=2, progress=print, peak_memory=lambda:None):
+def collect(settings, tasks, *, allow_http=True, provider=None, max_attempts=2, progress=print,
+            peak_memory=lambda:None, refresh_tasks=()):
     """先落盘请求方案；完整Raw按哈希复用。错误留痕、有限重试；无Core成功标记。"""
     if type(max_attempts) is not int or not 1 <= max_attempts <= 3:
         raise ValueError('重试上限须在1至3')
     identifiers = [t['id'] for t in tasks]
     if len(set(identifiers)) != len(tasks):
         raise ValueError('任务名称重复')
+    refresh_tasks = set(refresh_tasks)
+    if not refresh_tasks.issubset(identifiers):
+        raise ValueError('刷新请求超出本次采集方案')
     for task in tasks:
         if set(task) != {'id', 'method', 'params'}:
             raise ValueError('未知任务字段')
@@ -154,7 +160,7 @@ def collect(settings, tasks, *, allow_http=True, provider=None, max_attempts=2, 
         active = None
         for i, task in enumerate(tasks):
             method, params = task['method'], task['params']
-            record = lake.cached(method, params)
+            record = None if task['id'] in refresh_tasks else lake.cached(method, params)
             reused = record is not None
             if not reused and consecutive_errors >= 3:
                 item = dict(task=task, status='ERROR', category='not_attempted_after_consecutive_errors')
