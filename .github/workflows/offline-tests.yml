@@ -1,0 +1,33 @@
+name: Offline research checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements-research-lab.txt
+      - name: Install isolated research and test dependencies
+        run: python -m pip install -r requirements-research-lab.txt -e ".[workbench,filings,checks]"
+      - name: Check active Python code
+        run: python -m ruff check src scripts ui tests
+      - name: Check formatting of the security-day reader and views
+        run: python -m ruff format --check src/quant_core/security_day.py ui/security_day.py tests/test_security_day.py tests/browser_security_day.py
+      - name: Check reader types
+        run: python -m mypy
+      - name: Run isolated synthetic tests
+        run: python scripts/run_tests.py

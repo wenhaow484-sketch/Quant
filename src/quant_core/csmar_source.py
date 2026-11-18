@@ -136,6 +136,7 @@ def csv_records(path, table, codec):
             raise ValueError(f'missing source columns for {table}: {sorted(set(required) - set(header))}')
         yield header
         line, offset = 1, len(first)
+        start, line_start = offset, line + 1
         data = b''
         codec = 'utf-8' if codec == 'utf-8-sig' else codec
         for piece in f:

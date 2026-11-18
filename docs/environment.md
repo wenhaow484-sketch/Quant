@@ -25,6 +25,41 @@ python scripts/warehouse.py sample
 
 上述组件版本沿用既有环境核验记录，不是跨机器的依赖锁文件。不要为修复 PyArrow 而直接升级现有 NumPy。未来确有额外依赖需求时，先核对 SDK 兼容性，再评估独立研究环境。
 
+## Windows 无法激活时
+
+2026-11-18 在普通 Windows 进程中验证 `conda.exe --version` 返回 25.5.1，`conda.exe run -n pandadata python` 正常导入 pandas 和 DuckDB。临时 PowerShell 内的 `conda` 是外部程序，直接 `conda activate pandadata` 后 Python 仍指向 base。可用下列命令明确选环境。
+
+```powershell
+conda.exe run -n pandadata python -B -c "import duckdb,pandas,sys; print(sys.executable, duckdb.__version__, pandas.__version__)"
+conda.exe run -n pandadata python -B scripts/warehouse.py sample
+```
+
+另在受限执行器复现了 `conda.exe` 的 Windows DLL 重定位错误。此时 base Python 模块仍能读取环境清单，通过该清单找到的 `pandadata` 解释器已实际运行只读采集计划。
+```powershell
+$envInfo = python -m conda info --envs --json | ConvertFrom-Json
+$quantEnv = @($envInfo.envs | Where-Object { (Split-Path -Leaf $_) -eq 'pandadata' })
+if ($quantEnv.Count -ne 1) { throw '未找到唯一的 pandadata 环境' }
+$quantPython = Join-Path $quantEnv[0] 'python.exe'
+& $quantPython -B -c "import duckdb,pandas,sys; print(sys.executable, sys.version.split()[0], duckdb.__version__, pandas.__version__)"
+& $quantPython -B scripts/warehouse.py sample
+```
+
+第一行的 `python` 需指向装有 Conda 的 base 解释器；若当前命令指向其他环境，可指定安装目录中的 base Python。此次验证使用 Python 3.12.15、DuckDB 2.0.0、pandas 3.0.6。普通 Windows 与受限进程的结果分别记录，沿用现有 base 与 PowerShell 配置。
+
+## 合成测试与 CI
+
+在全新的 Python 3.12 虚拟环境一次安装研究锁与测试依赖，运行与 GitHub Actions 相同的检查。工作台选装的 Streamlit/Plotly、财报公告核对所需的 PyMuPDF、pdfplumber、requests，以及开发工具在 `pyproject.toml` 分组定义。实验使用版本锁，基础包允许兼容版本。
+
+```powershell
+python -m pip install -r requirements-research-lab.txt -e ".[workbench,filings,checks]"
+python -m ruff check src scripts ui tests
+python -m ruff format --check src/quant_core/security_day.py ui/security_day.py tests/test_security_day.py tests/browser_security_day.py
+python -m mypy
+python scripts/run_tests.py
+```
+
+静态错误扫描覆盖活动 Python 目录。格式和类型检查从新个股查询边界起步。CI 使用完整 Git 历史校验冻结实现，只运行隔离合成测试。Playwright Python 包用于合成的浏览器验收入口回归。真实浏览器联测另需 Chrome 与本机发布库。[工作流定义](../.github/workflows/offline-tests.yml)
+
 ## 配置和数据边界
 
 配置读取顺序为显式 `--config`、`QUANT_CONFIG`、被忽略的 `config/local.toml`、`config/settings.example.toml`。模板使用通用数据根目录，本机实际数据根目录由本地配置或 `QUANT_DATA_ROOT` 指定。`warehouse_v1` 是新的独立子目录；程序不扫描旧 Parquet 目录，也不把旧库当作新 catalog。

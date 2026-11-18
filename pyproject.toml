@@ -12,5 +12,24 @@ dependencies = ["pandas>=2.2,<4", "numpy>=1.26,<3", "duckdb>=1.4,<3"]
 [project.optional-dependencies]
 workbench = ["streamlit>=1.55,<2", "plotly>=6,<7"]
 
+filings = ["PyMuPDF>=1.25,<3", "pdfplumber>=0.10,<1", "requests>=2.32,<3"]
+checks = ["ruff==0.14.3", "mypy==1.18.2", "playwright>=1.49,<2"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+cache-dir = ".tmp/ruff-cache"
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.mypy]
+python_version = "3.12"
+check_untyped_defs = true
+ignore_missing_imports = true
+follow_imports = "silent"
+cache_dir = ".tmp/mypy-cache"
+files = ["src/quant_core/security_day.py"]
+
 [tool.setuptools.packages.find]
 where = ["src"]

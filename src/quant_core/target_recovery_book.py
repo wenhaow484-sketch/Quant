@@ -97,7 +97,8 @@ def ordinary_section(section,columns,parent):
     if len(columns)!=2 or sorted(columns) not in (['comparative','current'],['current','opening']):return None
     col=columns.index('current');scale=Decimal(SCALE[parent['unit']]);seen=set();values={};blank=[]
     for pg,raw in section[1:-1]:
-        text=compact(raw);match=VALUES.search(raw)
+        text = compact(raw)
+        match = VALUES.search(raw)
         if match:
             label=compact(raw[:match.start()]);tokens=AMOUNT.findall(match[1])
         else:
