@@ -9,7 +9,7 @@ import pandas as pd
 
 from quant_core.early_history import run_stage, stage_jobs
 from quant_core.early_history_live import load_live
-from quant_core.early_history_acceptance import acceptance
+from quant_core.early_history_acceptance import acceptance, finish_quota_bound_finance
 from quant_core.early_history_quota import quota_deadline, run_with_quota, wait_until
 from quant_core.early_open import labels_complete, publish_open_after_writer
 from quant_core.early_rules import audit_bands
@@ -88,6 +88,25 @@ class EarlyHistoryTest(unittest.TestCase):
         with patch('quant_core.early_open.publish_open_core',side_effect=FileExistsError(17,'conflict','other')):
             with self.assertRaises(FileExistsError):
                 publish_open_after_writer(settings,None,{})
+
+    def test_financial_quality_failures_cannot_be_released_with_quota_failures(self):
+        financial={'months':{}}
+        state=financial,{'2018-01':'bad','2018-02':'quota'},'version'
+        reader=SimpleNamespace(json={'bad':{'reason':'duplicate_raw_statement_ordinals'},
+            'quota':{'reason':'financial_request_incomplete_client_daily_limit'}}.__getitem__)
+        with (patch('quant_core.early_history_acceptance.current',return_value=state),
+              patch('quant_core.early_financial_live.consume_available') as consume):
+            self.assertEqual(finish_quota_bound_finance(None,reader,'pin','progress'),state)
+            consume.assert_not_called()
+        before=dict(reason='financial_request_incomplete_client_daily_limit',at='2020-02-29T15:59:58.500000+00:00')
+        complete=({'months':dict.fromkeys(range(108))},{},'finished')
+        with (patch('quant_core.early_history_acceptance.current',side_effect=[(financial,{'2018-02':'quota'},'x'),complete]),
+              patch('quant_core.early_financial_live.consume_available') as consume,
+              patch('quant_core.early_history_acceptance.RequestController')):
+            waits=[]
+            self.assertEqual(finish_quota_bound_finance(None,SimpleNamespace(json=lambda _:before),'pin','progress',wait=waits.append),complete)
+            self.assertEqual(waits,[datetime(2020,3,1,tzinfo=BILLING_TIMEZONE).timestamp()])
+            consume.assert_called_once_with(None,'progress')
 
     def test_seam_precedes_dependent_mart(self):
         tasks = [{'kind':'mart','job_id':'mart:2020-12','period':'2020-12'},

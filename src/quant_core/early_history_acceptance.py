@@ -1,14 +1,18 @@
 """Reconcile market publications and financial coverage against the registered early history plan."""
 from collections import Counter
+from datetime import datetime,timedelta
 import json
+import time
 
 import pandas as pd
 
 from .config import PROJECT_ROOT
 from .early_financial_live import current
+from .early_history_quota import QUOTA, wait_until
 from .early_open import labels_complete
 from .market_month import file_reference, immutable_report
 from .published_experiments import PublicationReader
+from .request_control import BILLING_TIMEZONE,RequestController
 
 
 def acceptance(plan,stage,stages_done,labels,financial,failures):
@@ -38,11 +42,52 @@ def verify_finance_bindings(reader,result,market_core,financial):
                 raise ValueError('early_financial_month_bound_to_other_market_Core')
 
 
+def finish_quota_bound_finance(settings,reader,pin,progress,*,wait=wait_until):
+    from .early_financial_live import consume_available
+    previous_count,empty_retries = -1,0
+    queued_since = time.monotonic()
+    while True:
+        financial,failures,ref = current(reader,pin)
+        if not failures:
+            if len(financial['months'])<108 and time.monotonic()-queued_since<86400:
+                response = consume_available(settings,progress)
+                if response['state']=='queued':
+                    time.sleep(30)
+                    continue
+                if response['state']=='source_blocked':
+                    continue
+                return current(reader,pin)
+            return financial,failures,ref
+        receipts = [reader.json(item) for item in failures.values()]
+        categories = [r['reason'].removeprefix('financial_request_incomplete_') for r in receipts]
+        if not set(categories)<=QUOTA:
+            return financial,failures,ref
+        completed = len(financial['months'])
+        empty_retries = empty_retries+1 if completed==previous_count else 0
+        if empty_retries>=3:
+            return financial,failures,ref
+        controller = RequestController(settings)
+        deadlines = []
+        for category,receipt in zip(categories,receipts):
+            deadline = controller.next_retry_at(category)
+            if category=='client_daily_limit':
+                failed = datetime.fromisoformat(receipt['at']).astimezone(BILLING_TIMEZONE)
+                deadline = (failed+timedelta(days=1)).replace(hour=0,minute=0,second=0,microsecond=0).timestamp()
+            deadlines.append(deadline)
+        wait(max(deadlines))
+        consume_available(settings,progress)
+        previous_count = completed
+
+
 def publish_acceptance(settings,plan,stage,stages_done,label_ref,live):
     reader = PublicationReader(settings)
     labels = reader.json(label_ref)
     pin = json.loads((PROJECT_ROOT/'config/early_financial_release_v2.json').read_bytes())
-    financial,failures,finance_ref = current(reader,pin)
+    if stage=='all' and stages_done and labels.get('complete') and labels_complete(labels,plan):
+        progress = reader.json(live)['refs']['progress']
+        financial,failures,finance_ref = finish_quota_bound_finance(settings,reader,pin,progress)
+    else:
+        financial,failures,finance_ref = current(reader,pin)
     result = acceptance(plan,stage,stages_done,labels,financial,failures)
     verify_finance_bindings(reader,result,reader.json(labels['open_publication'])['monthly'],financial)
     result.update(labels=label_ref,market_release=live,financial_release=finance_ref)
