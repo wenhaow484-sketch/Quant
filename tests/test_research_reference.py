@@ -1,8 +1,10 @@
 """合成边界/隔离缓存验收；不证明真实数据PIT或账号权限。"""
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import duckdb
 import pandas as pd
@@ -37,6 +39,9 @@ class ReferenceTests(unittest.TestCase):
     def setUp(self):
         temp=tempfile.TemporaryDirectory(prefix='reference-',dir=PROJECT_ROOT/'.tmp')
         self.addCleanup(temp.cleanup);self.root=Path(temp.name)
+        isolate = patch.dict(os.environ, {'QUANT_DATA_ROOT': str(self.root / 'data')})
+        isolate.start()
+        self.addCleanup(isolate.stop)
         p=self.root/'config.toml';p.write_text('[paths]\ndata_root='+json.dumps((self.root/'data').as_posix()),encoding='utf-8')
         self.settings=load_settings(p)
         self.task=dict(id='synthetic',method='get_share_float',params=dict(symbol=['000001.SZ'],start_date='2023-01-03',end_date='2023-01-03',fields=[]))
@@ -62,6 +67,19 @@ class ReferenceTests(unittest.TestCase):
         with duckdb.connect(str(self.settings.catalog),read_only=True) as c:
             self.assertEqual(c.execute('SELECT count(*) FROM raw_batches').fetchone()[0],1)
             self.assertEqual(c.execute('SELECT count(*) FROM current_snapshot').fetchone()[0],0)
+
+    def test_selected_refresh_appends_a_receipt_and_preserves_other_batches(self):
+        sibling = dict(self.task, id='sibling', params=dict(self.task['params'], symbol=['000002.SZ']))
+        tasks = [self.task, sibling]
+        first = collect(self.settings, tasks, provider=FakeProvider(), progress=lambda _: None)
+        initial = json.loads(first.read_bytes())['results']
+        refreshed = FakeProvider()
+        second = collect(self.settings, tasks, refresh_tasks=['sibling'], provider=refreshed, progress=lambda _: None)
+        current = json.loads(second.read_bytes())['results']
+        self.assertEqual(refreshed.calls, 1)
+        self.assertEqual(current[0]['record'], initial[0]['record'])
+        self.assertNotEqual(current[1]['record'], initial[1]['record'])
+        self.assertEqual(json.loads(first.read_bytes())['results'], initial)
 
     def test_failed_request_not_cached_or_published_and_recovers(self):
         path=collect(self.settings,[self.task],provider=FakeProvider(10),max_attempts=1,progress=lambda x:None)

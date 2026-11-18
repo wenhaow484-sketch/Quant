@@ -11,6 +11,8 @@ python scripts/warehouse.py sample
 
 `sample` 默认仅显示固定小样本计划，不登录、不联网、不创建数据输出。测试使用合成数据和项目忽略目录中的隔离临时文件；通过测试不能证明真实行情、金融口径或全市场覆盖可信。
 
+`scripts/run_tests.py` 为合成测试创建临时配置，各用例可以指定自己的数据根。只有显式设置 `QUANT_WORKBENCH_REAL_TEST=1` 或 `QUANT_WORKFLOW_REAL_TEST=1` 时，相应的真实仓库验收才在合成测试结束后读取调用者的数据配置。
+
 | 组件 | 已知环境与处理方式 |
 | --- | --- |
 | Python | 既有环境为 3.12.15，实际使用前以解释器输出为准 |

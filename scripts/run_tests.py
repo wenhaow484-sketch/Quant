@@ -1,21 +1,59 @@
-"""仅在隔离临时目录运行新系统 unittest，不访问真实 API。"""
-import tempfile
+"""在隔离库运行合成测试，显式启用的真实仓库验收使用调用者的配置。"""
+import json
 import os
-import unittest
+from pathlib import Path
 import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
 import _bootstrap
 
-if __name__ == "__main__":
-    sys.path.insert(0, str(_bootstrap.PROJECT_ROOT))  # ui/ lives at the repository root
-    scratch = _bootstrap.PROJECT_ROOT / ".tmp/tests_v2"
-    scratch.mkdir(parents=True, exist_ok=True)
-    tempfile.tempdir = str(scratch)
-    # 相对路径误写也只能落在本次临时工作目录，不污染仓库根或真实数据目录。
-    original_directory = os.getcwd()
-    with tempfile.TemporaryDirectory(prefix="working-directory-", dir=scratch) as directory:
+
+REAL_MODULES = {'test_research_workflow_real': 'QUANT_WORKFLOW_REAL_TEST',
+                'test_workbench_real': 'QUANT_WORKBENCH_REAL_TEST'}
+
+
+class ProjectLoader(unittest.TestLoader):
+    def __init__(self):
+        super().__init__()
+        self.real = unittest.TestSuite()
+
+    def loadTestsFromModule(self, module, *, pattern=None):
+        tests = super().loadTestsFromModule(module, pattern=pattern)
+        flag = REAL_MODULES.get(module.__name__)
+        if flag and os.getenv(flag) == '1':
+            self.real.addTests(tests)
+            return self.suiteClass()
+        return tests
+
+
+def run():
+    root = _bootstrap.PROJECT_ROOT
+    sys.path.insert(0, str(root))
+    scratch = root / '.tmp'
+    scratch.mkdir(exist_ok=True)
+    original_directory = Path.cwd()
+    previous_tempdir = tempfile.tempdir
+    loader = ProjectLoader()
+    runner = unittest.TextTestRunner(verbosity=2)
+    # 较短的隔离路径也能容纳 Windows 上带有两段 SHA-256 的凭据夹具。
+    with tempfile.TemporaryDirectory(prefix='t', dir=scratch) as directory:
+        work = Path(directory)
+        config = work / 'settings.toml'
+        config.write_text('[paths]\ndata_root=' + json.dumps((work / 'data').as_posix()), encoding='utf-8')
         try:
-            os.chdir(directory)
-            result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.discover(str(_bootstrap.PROJECT_ROOT / "tests")))
+            tempfile.tempdir = str(work)
+            os.chdir(work)
+            with patch.dict(os.environ, {'QUANT_CONFIG': str(config)}):
+                os.environ.pop('QUANT_DATA_ROOT', None)
+                synthetic = runner.run(loader.discover(str(root / 'tests')))
+            live = runner.run(loader.real) if loader.real.countTestCases() else None
         finally:
             os.chdir(original_directory)
-    raise SystemExit(0 if result.wasSuccessful() else 1)
+            tempfile.tempdir = previous_tempdir
+    return synthetic.wasSuccessful() and (live is None or live.wasSuccessful())
+
+
+if __name__ == '__main__':
+    raise SystemExit(0 if run() else 1)
