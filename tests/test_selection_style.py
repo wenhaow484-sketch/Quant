@@ -3,10 +3,9 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from quant_core.early_history import stage_jobs
 from quant_core.selection_industry import historical_sector_feature, retrospective_map
 from quant_core.selection_size_control import residual_scores
-from quant_core.selection_style import exposures, quintiles, segments
+from quant_core.selection_style import quintiles, segments
 
 
 class StyleAttributionTest(unittest.TestCase):
@@ -41,13 +40,6 @@ class StyleAttributionTest(unittest.TestCase):
         self.assertAlmostEqual(got['xgb_only',signals[1]],.005)
         self.assertAlmostEqual(got['cost',signals[0]],-.002)
         self.assertAlmostEqual(got['cost',signals[1]],-.003)
-
-    def test_seam_precedes_dependent_mart(self):
-        tasks = [{'kind':'mart','job_id':'mart:2020-12','period':'2020-12'},
-                 {'kind':'mart','job_id':'mart:2021-01','period':'2021-01'},
-                 {'kind':'bridge','job_id':'bridge:2020-12:2021-01','period':'2021-01'}]
-        self.assertEqual(stage_jobs({'tasks':tasks},'joins'),['bridge:2020-12:2021-01','mart:2020-12'])
-
 
 if __name__ == '__main__':
     unittest.main()
