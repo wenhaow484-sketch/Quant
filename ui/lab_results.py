@@ -103,6 +103,20 @@ def model_view(settings):
             data_table(df.loc[df.model.eq(cell), ['model','rank_ic','pairs','valid','q1','q2','q3','q4','q5']].rename(
                 columns=dict(model='模型',rank_ic='平均 RankIC',pairs='有效配对',valid='有效日',**{f'q{i}':f'第{i}组报价收益' for i in range(1,6)})))
         st.caption('冻结模型 · 预测 20 个交易日 · 归档登记 ' + local_date(archive.registered_at))
+        scores = disclosure(store, scope+'/'+mid, 'scores_open', '逐日预测分数')
+        if scores.open:
+            with scores:
+                run, prefix, digest = archive.cells[cell]
+                parts = {}
+                for name, ref in run['outputs'].items():
+                    if name.startswith(prefix+'predictions_') and name.endswith('.parquet'):
+                        parts.setdefault(name[-15:-8], []).append(ref)
+                feature_model = next(f for f in archive.plan.models if cell == f.name or cell.startswith(f.name+'_'))
+                frozen = dict(id=digest, factors=list(feature_model.feature_names), horizon=20, parts=parts)
+                account = (catalog.accounts[account_link]['item']['account'] if account_link in catalog.accounts
+                           else {'outputs': {'orders': run['outputs'][prefix+'orders.parquet']}})
+                daily_scores(store, scope+'/'+mid, archive.reader, frozen, account,
+                             (archive.plan.inputs, run['feature_audit']), frozen_contract=archive.plan.backtest.record())
         if st.button('查看此模型的回测', key='lab_model_account'):
             goto('历史回测', account_link)
         return
@@ -128,24 +142,50 @@ def model_view(settings):
     scores=disclosure(store,scope,'scores_open','逐日预测分数')
     if scores.open:
         with scores:
-            daily_scores(store,scope,reader,m)
+            from quant_core.security_day import local_sources
+            source = catalog.accounts.get(model['source'])
+            if source is None:
+                st.warning('原训练登记缺档，无法核验本模型的逐日输入。')
+            else:
+                record = store.result(source['run'])
+                daily_scores(store, scope, reader, m, catalog.accounts[account_link]['item']['account'],
+                             local_sources(reader, record), windows=record.get('window_index'))
     if st.button('查看此模型的回测',key='lab_model_account'):
         goto('历史回测',account_link)
 
 
-def daily_scores(store,scope,reader,model):
+def daily_scores(store,scope,reader,model,account,sources,*,windows=None,frozen_contract=None):
+    from ui.security_day import frozen_daily_ranks, score_days, score_table
     month=select(store,scope,'month','预测月份',model['parts'])
-    paths=[str(reader.file(ref)) for ref in model['parts'][month]]
-    with duckdb.connect() as con:
-        days=[str(t[0])[:10] for t in con.execute('SELECT DISTINCT trade_date FROM read_parquet(?) ORDER BY 1',[paths]).fetchall()]
-        if not days:
-            st.info('此月未发布预测分数。')
+    files=tuple((str(reader.file(ref)),ref['sha256']) for ref in model['parts'][month])
+    days=score_days(files)
+    if not days:
+        st.info('此月未发布预测分数。')
+        return
+    day=select(store,scope+'/'+month,'day','信号日',days)
+    code=text_field(store,scope,'stock','按股票代码查询',placeholder='例如 600519.SH，留空显示前 50 名').strip().upper()
+    if code:
+        from ui.data import stock_code
+        try:
+            code = stock_code(code)
+        except ValueError as exc:
+            st.info(str(exc))
             return
-        day=select(store,scope+'/'+month,'day','信号日',days)
-        code=text_field(store,scope,'stock','按股票代码查询',placeholder='例如 600519.SH，留空显示前 50 名')
-        frame=con.execute('''SELECT stock_code 股票,rank 排名,score 预测分数 FROM read_parquet(?)
-            WHERE trade_date=? AND (?='' OR stock_code=?) ORDER BY rank LIMIT 50''',[paths,day,code.strip(),code.strip()]).df()
-        data_table(frame)
+    replayed_rank = None
+    if frozen_contract:
+        table = frozen_daily_ranks(files, day, frozen_contract)
+        table = table.loc[table.stock_code.eq(code)] if code else table.head(50)
+        if code and not table.empty:
+            replayed_rank = int(table.iloc[0]['rank'])
+        st.caption('此档案按完整当日分数和原回测契约复算排名。')
+    else:
+        table = score_table(files, day, code)
+    data_table(table.rename(columns=dict(stock_code='股票',rank='排名',score='预测分数')))
+    if code:
+        from ui.security_day import render_security_day
+        render_security_day(reader, model, account, day, code, *sources, windows=windows, replayed_rank=replayed_rank)
+    else:
+        st.caption('输入完整证券代码可展开证券日透视，核对原始因子、财报披露及所选账户的订单。')
 
 
 def show_coverage(rows):
