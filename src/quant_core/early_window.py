@@ -1,0 +1,101 @@
+"""Build a complete early open-to-open window as soon as its adjacent Core months exist."""
+import json
+
+import pandas as pd
+
+from .bulk_month import fingerprint
+from .config import PROJECT_ROOT
+from .cross_storage import build_selected_mart,publish_cross_month
+from .early_open import feature_reference
+from .history_bridge import UnionBridgeSession,make_union_bridge
+from .market_cache import combined_calendar
+from .market_month import file_reference,immutable_report
+from .open_returns import window_requirements
+from .open_returns_storage import build_open_mart,publish_open_mart
+from .post_open_core import open_bridge
+from .published_experiments import PublicationReader
+
+
+def verified_edge(settings,reader,core,left,right,calendar_refs,days,cache):
+    parent = reader.json(core[right]['price_plan'])
+    versions = [core[m]['base_core'] for m in (left,right)]
+    inputs = [core[m]['open_selection'] for m in (left,right)]
+    bridge = make_union_bridge(settings,parent,versions,calendar_refs,post_open=True)
+    plan_ref = file_reference(settings,immutable_report(settings,'early_window_bridge_plan',bridge))
+    result = UnionBridgeSession(settings,parent,bridge).run(independent_ledger=
+          'early_window_bridges/'+bridge['fingerprint']+'.duckdb')
+    proofs,failures = [],[]
+    if result['pass']:
+        for probe in result['raw_references']:
+            try:
+                verified = open_bridge(settings,inputs,probe,days,core_cache=cache)
+            except ValueError as exc:
+                failures.append(dict(probe=probe,reason=str(exc)))
+                continue
+            proofs.append(file_reference(settings,immutable_report(settings,'early_open_bridge',verified)))
+    return dict(left=left,right=right,source_versions=versions,bridge_plan=plan_ref,
+                close_bridge=result['report_reference'],open_proofs=proofs,failed_open_proofs=failures,
+                passed=bool(result['pass'] and proofs and not failures),
+                stopped_reason='open_bridge_failed' if failures else result['stopped_reason'])
+
+
+def publish_seam(settings,left):
+    from .early_history_live import load_live
+    reader = PublicationReader(settings)
+    pins = json.loads((PROJECT_ROOT/'config/early_history_release_v1.json').read_bytes())
+    live = load_live(reader,pins)
+    core = live['open']['monthly']
+    right = str(pd.Period(left,'M')+1)
+    if any(not core.get(m,{}).get('coverage_complete') for m in (left,right)):
+        raise ValueError('verified_seam_Core_missing')
+    calendars = [reader.json(core[m]['price_plan'])['calendar_reference'] for m in (left,right)]
+    days = combined_calendar(settings,calendars,[left,right])
+    edge = verified_edge(settings,reader,core,left,right,calendars,days,{})
+    return file_reference(settings,immutable_report(settings,'early_history_seam',edge|dict(
+        plan=pins['plan'],opened=live['refs']['open'],research_ready=False)))
+
+
+def publish_window(settings,period):
+    reader = PublicationReader(settings)
+    pins = json.loads((PROJECT_ROOT/'config/early_history_release_v1.json').read_bytes())
+    opened = reader.json(pins['open'])
+    plan = reader.json(pins['plan'])
+    if opened['plan'] != plan['fingerprint'] or period not in opened['monthly'] or period >= '2021-01':
+        raise ValueError('window_outside_pinned_early_Core')
+    core = opened['monthly']
+    target = pd.Period(period,'M')
+    neighborhood = [str(target+i) for i in range(-2,3) if str(target+i) in core]
+    calendars = {}
+    for month in neighborhood:
+        ref = reader.json(core[month]['price_plan'])['calendar_reference']
+        calendars[fingerprint(ref)] = ref
+    days = combined_calendar(settings,list(calendars.values()),[min(neighborhood),max(neighborhood)])
+    window = window_requirements(days,period)
+    required = window['required_months']
+    if not window['calendar_complete'] or not all(core.get(m,{}).get('coverage_complete') for m in required):
+        raise ValueError('calendar_or_verified_adjacent_open_Core_missing')
+    base = [core[m]['base_core'] for m in required]
+    opens = [core[m]['open_selection'] for m in required]
+    close_bridges,open_proofs = [],[]
+    cache = {}
+    for left,right in zip(required,required[1:]):
+        edge = verified_edge(settings,reader,core,left,right,list(calendars.values()),days,cache)
+        if not edge['passed']:
+            ref = file_reference(settings,immutable_report(settings,'early_window_blocked',edge))
+            raise ValueError('independent_early_window_bridge_failed: '+ref['path'])
+        close_bridges.append(edge['close_bridge'])
+        open_proofs.extend(edge['open_proofs'])
+        print('Verified boundary',left,right,flush=True)
+    bundle = file_reference(settings,immutable_report(settings,'early_window_close_bridges',dict(
+        kind='adjusted_bridge_bundle_v1',source_versions=base,results=close_bridges)))
+    features,quality = build_selected_mart(settings,base,days,target_period=period,bridge_reference=bundle)
+    feature = publish_cross_month(settings,features,quality,backup_before_update=True)
+    selection = feature_reference(settings,period,dict(publication_id=feature['publication_id'],
+                                  quality=file_reference(settings,feature['quality_report'])))
+    labels,quality = build_open_mart(settings,core_references=opens,feature_selection=selection,
+                                     calendar=days,bridge_references=open_proofs)
+    return file_reference(settings,immutable_report(settings,'early_window',dict(
+        kind='early_open_window_v1',plan=pins['plan'],opened=pins['open'],period=period,months=required,
+        close_bridges=close_bridges,open_proofs=open_proofs,features=selection,
+        labels=publish_open_mart(settings,labels,quality),rows=len(labels),statistics=quality['horizon_statistics'],
+        research_ready=False)))

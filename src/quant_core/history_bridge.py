@@ -1,5 +1,6 @@
 """相邻月完整并集核验：复用已通过且版本相同的独立Raw，只补未覆盖业务键。"""
 from contextlib import ExitStack
+from dataclasses import replace
 
 import duckdb
 import pandas as pd
@@ -13,6 +14,8 @@ from .cross_adjustment import compare_adjusted_bridge
 from .cross_bridge import BridgeProvider,bridge_inputs
 from .cross_storage import read_core_reference
 from .lake import Lake
+from .config import within_root
+from .locking import exclusive_file_lock
 from .market_cache import combined_calendar
 from .market_month import read_json_reference,immutable_report,file_reference
 from .market_period import month_bounds
@@ -126,8 +129,16 @@ class UnionBridgeSession(CapacitySession):
     def _raw_metadata(self,identifier,metrics):
         return {'bulk_task_id':identifier,'month_campaign':self.campaign,'bridge_plan_hash':self.plan['fingerprint'],'network_metrics':metrics}
 
-    def run(self):
-        with month_lock(self.settings,self.parent),Lake(month_settings(self.settings,self.parent)) as lake,ExitStack() as stack:
+    def run(self, *, independent_ledger=None):
+        scoped = month_settings(self.settings,self.parent)
+        lock = month_lock(self.settings,self.parent)
+        if independent_ledger is not None:
+            # Reusing an older month's Core must never rebind that month's collection
+            # budget or mix new bridge tasks into its previously published job ledger.
+            ledger = within_root(self.settings.state,independent_ledger)
+            scoped = replace(self.settings,catalog=ledger)
+            lock = exclusive_file_lock(ledger.with_suffix('.lock'))
+        with lock,Lake(scoped) as lake,ExitStack() as stack:
             self.lake,self.stack=lake,stack;self.store=TaskStore(lake,self.campaign,self.budget)
             self.store.register(self.plan['tasks']);self.store.recover();self.started=self.store.used();stopped=None
             frames=[];references=[]

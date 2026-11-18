@@ -1,5 +1,5 @@
 """明确字段Core版本＋既有动量版本→独立多周期Mart；无网络调用。"""
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import duckdb
 import pandas as pd
@@ -38,7 +38,9 @@ def build_open_mart(settings,*,core_references,feature_selection,calendar,bridge
     catalog=within_root(settings.warehouse,feature_selection['catalog'])
     with duckdb.connect(str(catalog),read_only=True) as con:
         row=con.execute('SELECT manifest_path,manifest_sha256,quality_path,quality_sha256 FROM mart_publications WHERE publication_id=?',[feature_selection['publication_id']]).fetchone()
-    if not row or list(row)!=[feature_selection['manifest']['path'],feature_selection['manifest']['sha256'],feature_selection['quality']['path'],feature_selection['quality']['sha256']]:
+    def matched(reference, recorded_path, digest):
+        return PureWindowsPath(recorded_path).as_posix()==PureWindowsPath(reference['path']).as_posix() and digest==reference['sha256']
+    if not row or not matched(feature_selection['manifest'],row[0],row[1]) or not matched(feature_selection['quality'],row[2],row[3]):
         raise ValueError('特征发布ID和所选证据不符')
     coverage=[]
     for ref in bridge_references:

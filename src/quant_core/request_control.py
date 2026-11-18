@@ -13,6 +13,7 @@ from .config import PROJECT_ROOT
 from .locking import exclusive_file_lock
 
 CONTROL_CATEGORIES = ('client_daily_limit', 'client_rate_limit', 'client_cooldown', 'response_size_limit')
+BILLING_TIMEZONE = timezone(timedelta(hours=8))
 
 
 def add_transport_arguments(parser,*,legacy_flag='--allow-http-this-run',dest='allow_http_this_run'):
@@ -97,7 +98,7 @@ class RequestController:
         while True:
             with self._connection() as con:
                 now = self.clock()
-                day = datetime.fromtimestamp(now, timezone(timedelta(hours=8))).date().isoformat()
+                day = datetime.fromtimestamp(now, BILLING_TIMEZONE).date().isoformat()
                 if now < self._state(con, 'cooldown_until'):
                     raise RequestControlError('client_cooldown')
                 count = con.execute('SELECT count(*) FROM network_attempts WHERE started_at>?', [now - 60.]).fetchone()[0]
@@ -122,6 +123,26 @@ class RequestController:
                         raise
                     return identifier
             self.sleep(min(wait, 1.))
+
+    def next_retry_at(self,category):
+        """Return the ledger's Shanghai billing reset or next admissible rolling rate slot."""
+        now = self.clock()
+        if category=='client_daily_limit':
+            minimum = self.policy.estimated_bytes(self.policy.response_cap_bytes+1)
+            if minimum+self.policy.external_reserve_bytes>self.policy.daily_budget_bytes:
+                raise ValueError('single_request_reservation_exceeds_daily_budget')
+            local = datetime.fromtimestamp(now,BILLING_TIMEZONE)
+            return (local+timedelta(days=1)).replace(hour=0,minute=0,second=0,microsecond=0).timestamp()
+        if category not in ('rate_limit','client_cooldown','client_rate_limit'):
+            raise ValueError('no_quota_clock_for_this_failure')
+        with self._connection() as con:
+            cooldown = self._state(con,'cooldown_until')
+            count,oldest = con.execute('SELECT count(*),min(started_at) FROM network_attempts WHERE started_at>?',
+                                       [now-60.]).fetchone()
+        rate_slot = oldest+60. if count>=self.policy.requests_per_minute else now
+        if category=='rate_limit' and cooldown<=now:
+            cooldown = now+self.policy.cooldown_seconds
+        return max(now,cooldown,rate_slot)
 
     def finish(self, identifier, response_bytes, category=None):
         with self._connection() as con:

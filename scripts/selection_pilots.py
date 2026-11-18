@@ -15,6 +15,7 @@ from quant_core.market_month import (DiscoverySession,file_reference,immutable_r
 from quant_core.bulk_month import MonthProvider
 from quant_core.identity_alias import OLD, ALIAS, make_resolution
 from quant_core.lake import Lake
+from quant_core.locking import exclusive_file_lock
 from quant_core.market_period import month_bounds
 from quant_core.replay_inputs import FrozenReader
 
@@ -69,7 +70,7 @@ def verify_alias(settings, bootstrap_ref, allow_http):
     start,end=month_bounds(plan['period'])
     refs=[]
     scoped=replace(settings,catalog=settings.state/'selection_identity_probes.duckdb')
-    with Lake(scoped) as lake,lake.writer(),MonthProvider(settings,plan,allow_http=allow_http) as provider:
+    with exclusive_file_lock(scoped.catalog.with_suffix('.lock')), Lake(scoped) as lake, MonthProvider(settings,plan,allow_http=allow_http) as provider:
         for code in (OLD,ALIAS):
             for method,fields in [('get_stock_daily',[]),('get_stock_daily_post',plan['post_fields'])]:
                 params=dict(symbol=[code],start_date=start,end_date=end,st=True,indicator='',fields=fields)

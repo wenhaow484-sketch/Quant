@@ -1,0 +1,22 @@
+{
+  "plan": {
+    "path": "reports/history_plan_696cea1e388c4e02c3330363f8ddde5a348dfee3f882b925b8d8fc3040e11c96.json",
+    "sha256": "72f5c5dc85761ac19bf66d2715404dd9de6acd787065288553c2f212ee4fcc5c"
+  },
+  "open": {
+    "path": "reports/early_history_open_536c417961a05d9da02fe1e0be3ef2f95641df2f7850afc74532d77418efb446.json",
+    "sha256": "be4130b073071404125905165169483e35526f4f60c39ee9ebc3bd30b753ea4f"
+  },
+  "sample_windows": [
+    {
+      "path": "reports/early_window_f292d677c1ad4bd9018eefe7d44153465718cde76316aa835958116344885e99.json",
+      "sha256": "f6277098eb92cff679405b342820dfbc463701cf2ec29c448bcab850c1fb7ec3"
+    }
+  ],
+  "seams": [
+    {
+      "path": "reports/early_history_seam_3f96477fe6af82182f98fd7f48d27d079cd08df1a02abdef8c136bb3b7287222.json",
+      "sha256": "1b6fb239dcd4beee6f136f61b613d74c68417818bab16fca9c674e934a9abcc5"
+    }
+  ]
+}

@@ -151,17 +151,19 @@ def execute_month(settings,store,job,guard,*,authorize,allow_http,provider_facto
     return selection
 
 
-def execute_bridge(settings,store,job,guard,*,authorize,allow_http,provider_factory,post_open=False):
+def execute_bridge(settings,store,job,guard,*,authorize,allow_http,provider_factory,post_open=False,prior_results=()):
     selected=store.selections();left,right=job['left'],job['right'];owner=selected[right]
     parent=read_json_reference(settings,owner['price_plan']);references=[selected[p]['core_reference'] for p in (left,right)]
     calendars=list({fingerprint(store.calendars()[p[:4]]):store.calendars()[p[:4]] for p in (left,right)}.values())
-    priors=list(store.plan['seeds'].get('bridge_results',[]))
+    priors=list(store.plan['seeds'].get('bridge_results',[]))+list(prior_results)
     priors += [v['payload']['report_reference'] for v in store.jobs().values() if v['payload'].get('report_reference') and v['payload'].get('bridge_result')]
     plan=make_union_bridge(settings,parent,references,calendars,prior_results=priors,post_open=post_open)
     plan_path=immutable_report(settings,'history_union_bridge_plan',plan)
+    independent = ('bridge_jobs/'+store.plan['history_id']+'/'+parent['campaign']+'.duckdb'
+                   if right in store.plan['seeds'].get('months',{}) else None)
     with guard.activate([parent['campaign']]):
         result=UnionBridgeSession(settings,parent,plan,max_new_calls=calls_remaining(guard.limit,guard.spent),
-            authorize_new_requests=authorize,allow_http=allow_http,provider_factory=provider_factory).run()
+            authorize_new_requests=authorize,allow_http=allow_http,provider_factory=provider_factory).run(independent_ledger=independent)
     if not result['pass']:raise HistoryBlocked(result['stopped_reason'] or 'independent_price_conflict')
     return {'bridge_result':True,'report_reference':result['report_reference'],'plan':file_reference(settings,plan_path)}
 
@@ -186,7 +188,7 @@ def execute_mart(settings,store,job):
             'source_versions':references,'research_ready':False}
 
 
-def run_history(settings,plan,*,selected_jobs=None,max_new_calls=None,authorize_new_requests=True,allow_http=True,provider_factory=None,on_job=None,post_open=False):
+def run_history(settings,plan,*,selected_jobs=None,max_new_calls=None,authorize_new_requests=True,allow_http=True,provider_factory=None,on_job=None,post_open=False,prior_bridge_results=()):
     with open_history(settings,plan) as store:
         store.recover();guard=CollectionBudget(store.con,history_id=plan['history_id'],
             catalog=history_catalog(settings,plan).relative_to(settings.warehouse).as_posix(),total=plan['global_budget'],max_new_calls=max_new_calls)
@@ -215,7 +217,7 @@ def run_history(settings,plan,*,selected_jobs=None,max_new_calls=None,authorize_
             store.set_job(job['job_id'],'RUNNING')
             try:
                 if job['kind']=='month':payload=execute_month(settings,store,job,guard,authorize=authorize_new_requests,allow_http=allow_http,provider_factory=provider_factory)
-                elif job['kind']=='bridge':payload=execute_bridge(settings,store,job,guard,authorize=authorize_new_requests,allow_http=allow_http,provider_factory=provider_factory,post_open=post_open)
+                elif job['kind']=='bridge':payload=execute_bridge(settings,store,job,guard,authorize=authorize_new_requests,allow_http=allow_http,provider_factory=provider_factory,post_open=post_open,prior_results=prior_bridge_results)
                 else:payload=execute_mart(settings,store,job)
                 if on_job:on_job(job,payload)
                 store.set_job(job['job_id'],'COMPLETED',payload);done.append(job['job_id'])
