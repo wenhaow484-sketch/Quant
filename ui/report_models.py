@@ -98,6 +98,11 @@ def model_page(settings):
     heading('模型研究', '按实验查看训练版本、预测期限和逐日股票分数。')
     from ui.lab_results import model_view
     model_view(settings)
+    financial=disclosure(LabStore(settings),'financial-review','open','财务因子增量实验')
+    if financial.open:
+        from ui.financial_review import render
+        with financial:
+            render(st, settings)
     references=disclosure(LabStore(settings),'diagnostics','open','单因子评价与冻结多模型对照')
     if references.open:
         with references:

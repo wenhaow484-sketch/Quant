@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "quarterly_review": {
+    "path": "reports/quarterly_filing_review_v1/aa1113840fa9131c3830ebb980bd5b0053670a5a881f4351ec3d2797dfb15494/review_d4fa266255a553a720e9ccd90675ae719e219cbf66c06b31fc7bfb67a15e34ba.json",
+    "sha256": "0526df5c96fffa346a3012c7f8f460de33e86d5daf6287f3332d85f1b96403ca"
+  },
+  "accrual": {
+    "path": "reports/accrual_experiment_v1/eb93436b721d029872194da45f53b47cc3c6162e51d05ad5802e838a58a5b04a/manifest.json",
+    "sha256": "a0ad845f2254171ddcc311b43d2bb64f5315ea0da71e837027a7eaa73879c127"
+  }
+}

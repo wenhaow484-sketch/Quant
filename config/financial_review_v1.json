@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "exploration": "financial_exploration_release_v1.json",
+  "sample": {"per_direction": 25, "seed": "quant-quarterly-two-way-v1", "first": "2026q2"},
+  "accrual": {"feature": "accrual_assets_ttm", "formula": "(consolidated net_profit TTM - operating_cashflow TTM) / mean(total_assets[q],total_assets[q-4])", "evidence": "strict_filing_verified", "missing": "retain_candidate_as_nan", "baseline": "selection_release_v1.json", "window": "historical", "primary": "daily_paired_net_return", "block_lengths": [21,42]}
+}
