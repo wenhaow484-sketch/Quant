@@ -1,10 +1,12 @@
 """Opt-in real frozen sources plus bounded Streamlit interactions; no training/network."""
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase,skipUnless
 from unittest.mock import patch
 
 from quant_core.config import load_settings
+from quant_core.lab_store import LabStore
 from quant_core.published_experiments import PublishedStudy,research_sources
 from quant_core.research_workflow import WorkflowStore
 
@@ -13,6 +15,18 @@ APP=str(Path(__file__).resolve().parents[1]/'ui/app.py')
 
 @skipUnless(os.getenv('QUANT_WORKFLOW_REAL_TEST')=='1','opt-in real frozen workflow acceptance')
 class RealWorkflowTests(TestCase):
+    def setUp(self):
+        tmp=TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        original=LabStore.__init__
+        def isolated(store,settings):
+            original(store,settings)
+            store.workspace=Path(tmp.name)
+            store.db=store.workspace/'workspace.sqlite3'
+        override=patch.object(LabStore,'__init__',isolated)
+        override.start()
+        self.addCleanup(override.stop)
+
     def test_both_schemas_all_cells_and_phases_read_only(self):
         settings=load_settings()
         with patch('socket.socket.connect',side_effect=AssertionError('no network')), \
@@ -41,31 +55,38 @@ class RealWorkflowTests(TestCase):
         with patch('ui.workspace.Workspace',side_effect=forbidden), \
              patch('ui.data.Catalog',side_effect=forbidden), \
              patch.object(WorkflowStore,'connection',side_effect=forbidden), \
-             patch('quant_core.workbench_quality.build',side_effect=forbidden):
+             patch.object(LabStore,'register',side_effect=forbidden), \
+             patch.object(LabStore,'launch',side_effect=forbidden), \
+             patch('quant_core.workbench_quality.build',side_effect=forbidden), \
+             patch('quant_core.workbench_recovery_quality.build',side_effect=forbidden):
             app=AppTest.from_file(APP,default_timeout=60).run()
             self.assertEqual(app.radio(key='workbench_page').value,PAGES[0])
             self.assertEqual(tuple(app.radio(key='workbench_page').options),PAGES)
             for name in PAGES:
                 app.radio(key='workbench_page').set_value(name).run()
                 self.assertFalse(app.error or app.exception)
-                self.assertFalse(app.button or app.get('form'))
+                self.assertEqual(LabStore(load_settings()).list(),[])
 
     def test_frozen_model_and_phase_selection(self):
         from streamlit.testing.v1 import AppTest
         from ui.report_sources import Archive
+        LabStore(load_settings()).save_view('diagnostics',{'open':True})
         app=AppTest.from_file(APP,default_timeout=60).run()
         app.radio(key='workbench_page').set_value('模型研究').run()
-        app.selectbox(key='single_factor').set_value('bp').run()
+        def field(label):
+            return next(x for x in app.selectbox if x.label==label)
+        field('研究因子').set_value('bp').run()
         from ui.report_sources import current_finance_version
-        self.assertTrue(any(current_finance_version().upper()+' 尚无' in x.value for x in app.info))
-        app.selectbox(key='model_archive').set_value('quarterly_v1').run()
+        from quant_core.workbench_factors import finance_label
+        self.assertTrue(any(finance_label(current_finance_version())+' 尚无' in x.value for x in app.info))
+        field('实验档案').set_value('quarterly_v1').run()
         self.assertFalse(app.error or app.exception)
         sources=Archive(load_settings(),'quarterly_v1')
         self.assertEqual(set(sources.model_results('diagnostic').model),set(sources.cells))
         app.radio(key='workbench_page').set_value('历史回测').run()
-        app.selectbox(key='account_phase').set_value(20).run()
-        app.selectbox(key='account_benchmark').set_value('关闭').run()
-        self.assertEqual(app.selectbox(key='account_phase').value,20)
+        field('相位').set_value(20).run()
+        field('价格指数基准').set_value('关闭').run()
+        self.assertEqual(field('相位').value,20)
         self.assertFalse(app.error or app.exception)
 
     def test_one_registration_reaches_both_pages_and_hash_failure_is_visible(self):
@@ -88,12 +109,15 @@ class RealWorkflowTests(TestCase):
             self.assertIn('合成核验因子',cards)
 
         from ui.report_sources import current_finance_version
-        release_file='ml_complete_release_v9.json' if current_finance_version()=='v9' else 'ml_disclosure_release_v8.json'
+        release_file={'v9':'ml_complete_release_v9.json','v8':'ml_disclosure_release_v8.json',
+                      'target_recovery_v1':'target_recovery_release_v1.json'}[current_finance_version()]
         def damaged_pin(name):
             value=local_json(name)
             return dict(value,quality=dict(value['quality'],sha256='0'*64)) if name.endswith(release_file) else value
         with patch('ui.report_sources.local_json',side_effect=damaged_pin):
-            app=AppTest.from_file(APP,default_timeout=60).run()
+            app=AppTest.from_file(APP,default_timeout=60)
+            app.query_params['page']='数据质量'
+            app.run()
             self.assertTrue(any('来源待核' in x.value for x in app.warning))
             data=json.loads(app.get('bidi_component')[0].proto.json)
             self.assertIn('哈希',data['issues']['2021-01'])

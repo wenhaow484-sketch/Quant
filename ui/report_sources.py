@@ -203,6 +203,7 @@ class Archive:
         ):
             raise ValueError('比较发布与登记不符')
         reg = self.reader.json(self.report['registration'])
+        self.registered_at = reg.get('registered_at')
         if reg['plan_hash'] != self.plan.plan_hash or self.reader.json(reg['plan']) != self.plan.record():
             raise ValueError('注册方案冲突')
         refs = self.report['experiments'] if static else [self.report['experiment']]

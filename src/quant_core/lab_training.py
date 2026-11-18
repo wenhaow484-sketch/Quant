@@ -7,6 +7,7 @@ import pandas as pd
 from .experiment_samples import KEYS
 from .lab_data import save_frame
 from .lab_spec import contract
+from .lab_store import now
 from .market_month import file_reference
 from .ml_finance_panel import FEATURE_NAMES
 from .top4_ranking import rank_candidates
@@ -148,6 +149,7 @@ def train(data,p,out,progress):
     if not np.isfinite(scoring.score).all():
         raise ValueError('预测缺少分数')
     pred_id=uuid4().hex
+    trained_at=now()
     cfg=contract(p,p['horizon'])
     parts={}
     metrics=[]
@@ -160,6 +162,6 @@ def train(data,p,out,progress):
             ranks.append(r)
         output=part[KEYS+['stage','score']].assign(rank=pd.concat(ranks))
         parts[month]=[save_frame(data.settings,out,'predictions_'+month,output)]
-    return dict(id=pred_id,name=p['model_name'],horizon=p['horizon'],parts=parts,versions=versions,coverage=coverage,
+    return dict(id=pred_id,name=p['model_name'],trained_at=trained_at,horizon=p['horizon'],parts=parts,versions=versions,coverage=coverage,
         evaluation=save_frame(data.settings,out,'evaluation',pd.DataFrame(metrics)),algorithm=p['algorithm'],
         factors=p['factors'],release=p['release'],schedule=p['schedule'])

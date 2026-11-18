@@ -2,8 +2,6 @@
 
 工作台默认展示 V9 定向补缺版。八项财务与估值指标共同覆盖 5,982,275／6,566,854 个量价合格证券日（91.10%）。数据质量页可按月、日查看缺因，因子卡列出本轮新增与退出。原始 V9 可继续用 `load_month(month, version="v9")` 读取。[补缺结果与新版读取方法](docs/target_recovery_v1.md) · [原始 V9](docs/ml_complete_v9.md)
 
-财务与估值 V9 已发布。八项在 6,566,854 个量价合格证券日中共同覆盖 88.37%，工作台默认展示 V9。用 `load_month(month, version="v9")` 读取；旧版继续按原版本号读取。[逐项覆盖与剩余原因](docs/ml_complete_v9.md)
-
 财务 V8 已按 70 个月重算。用 `load_month(month, version="v8")` 读取。八项在量价合格池共同覆盖 82.78%，工作台的时间轴可查看当月逐日结果。[实际补回、证据和剩余原因](docs/ml_disclosure_v8.md)
 
 财务与估值 V7 的八项共同覆盖达到量价合格证券日的 82.56%。`load_month(month, version="v7")` 读取特征，`load_financial_inputs_month(month)` 读取同一键和时点的共享金额。[覆盖与用法](docs/ml_coverage_v7.md) · [新财务特征取数规则](docs/data_contract.md#新财务特征的取数与补证)
@@ -320,6 +318,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\workbench.ps1 -Act
 - 若 Windows 为该快捷方式提供「固定到任务栏」，可右键选择。Windows 11 中可能需要先选「显示更多选项」。固定后点一次确认它打开工作台。 [Microsoft 任务栏帮助](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows)
 - 移动项目后，先移走指向旧位置的同名桌面快捷方式，再从新位置执行 `InstallShortcuts`。
 
-顶部依次为 **数据质量、因子库、模型研究、研究实验、历史回测**。在「研究实验」中选已有预测可以重新回测，也可以给模型命名，选择数据版本、因子和预测期限后训练。每次提交都有独立编号，可刷新后继续查看。点击净值曲线可查看当天持仓、成交与现金。[研究实验操作与环境](docs/research_lab.md) · [工作台说明](docs/workbench.md)
+顶部依次为 **数据质量、因子库、模型研究、研究实验、历史回测**。在「研究实验」新建研究主题后，可以训练不同模型、复用预测，或为同一训练版本建立多份账户。「历史回测」按实验、训练版本、账户和相位查看账本。切换页面、刷新或重开工作台后，可以继续查看上次固定的日期与持仓。[研究实验操作与环境](docs/research_lab.md) · [工作台说明](docs/workbench.md)
 
 原提案、诊断和个人研究记录保留在本机。已有研究的 CLI 见[研究工作流说明](docs/research_workflow.md)。更新代码时如已有旧进程，可用桌面 Stop 快捷方式关闭，再重新启动。

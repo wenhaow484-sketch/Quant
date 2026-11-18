@@ -1,27 +1,76 @@
 """Historical, cost-inclusive accounts. Index choice only affects the comparator."""
 
+from functools import partial
+
 import streamlit as st
 
 from ui.report_layout import component, grid_table, heading, pct, section, statistics
+from ui.record_names import rename_button
 from ui.report_sources import Archive, BENCHMARKS, SOURCE_ERRORS, account, benchmark, source_issue
 from quant_core.lab_store import LabStore
-from ui.lab_results import LabArchive,publications,resolve
+from ui.lab_results import LabArchive
+from ui.study_catalog import Catalog, FROZEN, study_meta, study_picker
+from ui.view_state import disclosure, saved, select, user_change, widget_key
 
-SOURCES = {'price_volume_v1': '静态量价', 'quarterly_v1': '静态与季度更新'}
+
+@st.fragment
+def ledger_curve(store,scope,data):
+    key=widget_key(scope,'curve')
+    def pin():
+        value=st.session_state[key].selection
+        if isinstance(value,dict) and value.get('account')==data['account']:
+            dates={r['date'] for r in data['rows']}
+            if all(value.get(k) in dates for k in ('date','start','end')) and value['start']<=value['end']:
+                user_change(store,scope,selection=value)
+    component('equity_curve')(key=key,on_selection_change=pin,
+        data=data|dict(viewKey=key,selection=saved(store,scope).get('selection')))
 
 
 def backtest_page(settings):
     heading('历史回测', '在成本后净值曲线上选一天，查看该账户的收盘持仓和成交。')
+    store = LabStore(settings)
+    catalog = Catalog(store)
+    target = catalog.target(st.session_state.pop('_open_result', None))
     with st.container(key='account_controls'):
-        cols = st.columns([1.35, 1.2, 0.8, 1.1])
-    store=LabStore(settings)
-    sources=SOURCES|publications(store)
-    source = cols[0].selectbox('实验', list(sources), format_func=sources.get, key='account_archive')
-    item=resolve(store,source) if source.startswith('local/') else None
-    archive = LabArchive(settings,item) if item else Archive(settings, source)
-    cell = cols[1].selectbox('模型账户', list(archive.cells), key='account_model')
-    phase = cols[2].selectbox('相位', list(archive.plan.phases), key='account_phase')
-    choice = cols[3].selectbox('价格指数基准', list(BENCHMARKS), key='account_benchmark')
+        groups = st.container()
+        a,b,c,d = st.columns([1.2,1.3,1.4,.55])
+        study = study_picker(catalog, 'backtest', target, host=a, group_host=groups)
+        if not study:
+            return
+        scope = 'backtest/' + study
+        archive = Archive(settings, study) if study in FROZEN else None
+        models = ({k:k + ' · XGBoost · 20 日' for k in archive.cells}
+                  if archive else catalog.model_entries(study))
+        if not models:
+            study_meta(catalog, study)
+            st.info('此实验还没有已发布的回测账户。')
+            return
+        mid = select(store, scope, 'model', '训练版本', models, labeler=models.get, force=target.get('model'),
+                     host=b, mutable_labels=True)
+        scope += '/' + mid
+        item = None
+        if archive:
+            cell = mid
+            key = f'frozen/{study}/{cell}'
+            contract = archive.plan.backtest
+            labels = {key:f'持仓 {contract.max_positions} 只 · {contract.initial_cash/10000:g} 万元 · 基础成本'}
+        else:
+            labels = catalog.account_labels(study, mid)
+        key = select(store, scope, 'account', '模型账户', labels, labeler=labels.get, force=target.get('link'),
+                     host=c, mutable_labels=True)
+        if not archive:
+            entry = catalog.accounts[key]
+            item = entry['item']
+            rename_button(c, '回测账户', key, entry['name'], partial(store.rename_account, entry['run'], entry['case_index']))
+            archive = LabArchive(settings,item)
+            cell = item['account']['model']
+        phase = select(store, scope + '/' + key, 'phase', '相位', archive.plan.phases, host=d)
+        meta, bench = st.columns([2,1],vertical_alignment='center')
+        with meta:
+            study_meta(catalog, study, mid)
+        choice = select(store, scope + '/' + key, 'benchmark', '价格指数基准', BENCHMARKS, host=bench)
+        if st.query_params.get('result') and st.query_params['result'] != key:
+            st.query_params.from_dict({'page':'历史回测','result':key})
     rows, stats, phases, issues = account(archive, cell, phase)
     index = None
     if BENCHMARKS[choice]:
@@ -35,8 +84,9 @@ def backtest_page(settings):
     if item:
         p=item['spec']
         costs='分段费率' if p['segments'] else '固定费率'
+        st.caption('所属运行 · '+catalog.runs[entry['run']]['name'])
         st.caption(f"期初资金 {p['initial_cash']:,.2f} 元 · 最多 {p['positions']} 只 · 持有 {p['hold']} 日 · 间隔 {p['interval']} 日")
-        with st.expander('查看本账户费用'):
+        with disclosure(store,scope+'/'+key,'costs_open','查看本账户费用'):
             for r in [dict(date='基础费率',**p['fees']),*p['segments']]:
                 st.write(f"{r['date']} · 佣金万分之 {r['commission']*10000:g}，最低 {r['minimum']:g} 元 · 卖出印花税万分之 {r['stamp']*10000:g} · 滑点 {r['slippage']*10000:g} 基点")
     section('净值与持仓', period + ' · '+costs+' · ' + str(len(rows)) + ' 个交易日')
@@ -49,17 +99,9 @@ def backtest_page(settings):
         ]
     )
     account_id = archive.cells[cell][2] + ':' + cell + ':base:' + str(phase)
-    component('equity_curve')(
-        key='account_curve',
-        data=dict(
-            account=account_id,
-            name=cell + ' · 成本后净值',
-            rows=rows,
-            index=index,
-            benchmark=choice,
-            issues=issues,
-        ),
-    )
+    chart_scope = scope + '/' + key + '/' + str(phase)
+    ledger_curve(store,chart_scope,dict(account=account_id,name=cell+' · 成本后净值',
+                                       rows=rows,index=index,benchmark=choice,issues=issues))
     st.caption('净值以期初资金为 1。价格指数以账户首日开盘为 1，按各交易日收盘估值，不含红利再投资。')
     section('账户评价', period)
     grid_table(
@@ -86,7 +128,7 @@ def backtest_page(settings):
             ('empty', '空仓天数'),
         ],
     )
-    with st.expander('查看全部 ' + str(len(phases)) + ' 个相位'):
+    with disclosure(store,scope+'/'+key,'phases_open','查看全部 ' + str(len(phases)) + ' 个相位'):
         grid_table(
             [
                 dict(

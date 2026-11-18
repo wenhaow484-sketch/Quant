@@ -1,6 +1,8 @@
 """Monthly quality matrix, daily drill and catalog from one registry."""
 
 import streamlit as st
+from quant_core.lab_store import LabStore
+from ui.view_state import saved, user_change
 
 from quant_core.workbench_factors import finance_label
 from ui.report_layout import component, count, esc, grid_table, heading, pct, section, statistics
@@ -32,7 +34,9 @@ def quality_page(settings):
     section('因子覆盖时间轴', f'{len(index.items)} 个因子 · {len(index.months)} 个月')
     if index.issues:
         st.warning('部分月份来源待核。将鼠标移到纹理格可查看原因。')
-    selected = st.session_state.get('quality_selection')
+    store = LabStore(settings)
+    scope = 'quality/' + version
+    selected = saved(store, scope).get('cell')
     data = index.timeline()
     data['selected'] = selected
 
@@ -43,7 +47,7 @@ def quality_page(settings):
             and value.get('factor') in {f.key for f in index.items}
             and value.get('month') in index.months
         ):
-            st.session_state.quality_selection = value
+            user_change(store, scope, cell={'factor':value['factor'],'month':value['month']})
 
     component('timeline')(data=data, key='coverage_matrix', on_cell_change=choose)
     if not selected:
@@ -91,7 +95,7 @@ def quality_page(settings):
     st.caption('只读汇总 ' + index.digest[:12] + ' · 统计单位为证券日。')
 
 
-def factor_cards(factors, rows, changes=None):
+def factor_cards(factors, rows, changes=None, opened=None):
     by_key = {r['key']: r for r in rows}
     groups = {}
     for f in factors:
@@ -110,7 +114,7 @@ def factor_cards(factors, rows, changes=None):
             change_detail = (f"<dt>本轮补缺</dt><dd>新增 {count(change['added'])}，退出 {count(change['exited'])} 个证券日</dd>")
         content = f"""<article class="factor-card" data-factor="{esc(f.key)}"><div class="factor-top"><h3>{esc(f.name)}</h3>
         <b title="量价合格池全期间覆盖率">{esc(coverage)}</b></div><p class="factor-formula">{esc(f.formula)}</p>
-        <div class="factor-meta">{esc(f.unit)} · {esc(f.version)}</div><details><summary>组成与使用条件</summary>
+        <div class="factor-meta">{esc(f.unit)} · {esc(f.version)}</div><details{' open' if (opened or {}).get(f.key) else ''}><summary>组成与使用条件</summary>
         <dl><dt>组成项</dt><dd>{esc(f.fields)}</dd><dt>可用时点</dt><dd>{esc(clock)}</dd>
         <dt>使用限制</dt><dd>{esc(f.boundary)}</dd><dt>有效数</dt><dd>{count(row['valid'])} / {count(row['total'])} 个证券日</dd>{change_detail}</dl></details></article>"""
         groups.setdefault(f.group, []).append(content)
@@ -120,9 +124,17 @@ def factor_cards(factors, rows, changes=None):
 def library_page(settings):
     version = current_finance_version()
     index = QualityIndex(settings, version=version)
+    store = LabStore(settings)
+    scope = 'library/' + version
+    opened = saved(store, scope)
     heading(
         '因子库', '查看计算公式、全期覆盖率，以及每项因子的使用条件。', f'{len(index.items)} 个活跃因子'
     )
-    for label, cards in factor_cards(index.items, index.rows(), index.changes).items():
+    for label, cards in factor_cards(index.items, index.rows(), index.changes, opened).items():
         section(label)
         st.html('<div class="factor-cards">' + ''.join(cards) + '</div>')
+    def toggle():
+        change = st.session_state.factor_disclosures.change
+        if isinstance(change,dict) and change.get('factor') in {f.key for f in index.items} and type(change.get('open')) is bool:
+            user_change(store, scope, **{change['factor']:change['open']})
+    component('factor_disclosures')(key='factor_disclosures', data=dict(opened=opened), on_change_change=toggle)

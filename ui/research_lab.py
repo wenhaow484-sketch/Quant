@@ -1,6 +1,7 @@
 """Create, monitor and reuse a local research experiment."""
 from copy import deepcopy
 from datetime import date
+from functools import partial
 from uuid import uuid4
 
 import pandas as pd
@@ -8,51 +9,112 @@ import streamlit as st
 
 from quant_core.lab_spec import ARCHIVES,ALGORITHMS,FINANCE,FEES,INTEGER,defaults,variants,rates
 from quant_core.lab_store import LabStore,digest,interrupted
+from quant_core.lab_prediction_range import opening_dates,validate_interval
 from quant_core.workbench_factors import finance_label,factors_for_version
 from quant_core.ml_finance_panel import FEATURE_NAMES
-from ui.lab_results import publications,compare,show_coverage,data_table,factor_coverage_preview
-from ui.report_layout import heading,section
+from ui.lab_results import compare,show_coverage,data_table,factor_coverage_preview,goto
+from ui.report_layout import esc,heading,section
+from ui.record_names import rename_button
+from ui.study_catalog import Catalog,CATEGORIES,FROZEN,dated_labels,local_date,study_meta,study_picker
+from ui.view_state import activate_page,disclosure,named_widget_key,remember,saved,select,text_field,user_change
 
 LABEL={'positions':'最多持仓数','initial_cash':'初始资金','hold':'持仓天数','interval':'调仓间隔',
        'release':'财务数据版本','horizon':'预测期限','algorithm':'算法','rounds':'训练轮数','depth':'树深',
        'learning_rate':'学习率','leaves':'叶子数','alpha':'正则强度','commission':'佣金（万分之）',
        'minimum':'最低佣金（元）','stamp':'卖出印花税（万分之）','slippage':'单边滑点（基点）'}
 STATE={'draft':'草稿','queued':'等待执行','running':'运行中','failed':'失败','complete':'已完成'}
-LABEL.update(name='实验名称',model_name='模型名称',mode='任务类型',source='预测档案',factors='因子',
+LABEL.update(name='运行名称',model_name='模型名称',mode='任务类型',source='预测档案',factors='因子',
     schedule='模型更新',train='训练开始',validation='验证开始',evaluation='历史评价开始',end='历史评价结束',
     start='回测开始',stop='回测结束',phase='调仓起点',fees='基础费率',segments='分段费率',sweep='对照参数',values='对照取值')
 
 
-def seed(spec,parent=None):
+def clear_editor():
     for k in list(st.session_state):
         if k.startswith('le_'):
             del st.session_state[k]
+def seed(store,study,spec,parent=None):
+    clear_editor()
     template=deepcopy(spec)
     if template['mode'] in ('prepare','coverage'):
         template['mode']='train'
-    st.session_state.lab_template=template
-    st.session_state.lab_parent=parent
-    st.session_state.lab_nonce=uuid4().hex
+    remember(store,'editor/'+study,template=template,parent=parent,nonce=uuid4().hex,fields={})
+    st.session_state['_editing_study']=study
+
+
+def restore_editor(store,study):
+    view=saved(store,'editor/'+study)
+    if 'template' not in view:
+        seed(store,study,defaults())
+    if st.session_state.get('_editing_study')!=study:
+        clear_editor()
+        st.session_state['_editing_study']=study
+    scope='editor-inputs/'+study+'/'+view['nonce']
+    st.session_state['_editor_context']=store,scope
+    for key,value in (view.get('fields',{})|saved(store,scope)).items():
+        if key.startswith('le_') and key not in st.session_state:
+            if key in ('le_train','le_validation','le_evaluation','le_end','le_start','le_stop') or key.startswith('le_segment_'):
+                value=date.fromisoformat(value)
+            st.session_state[key]=value
+    return view
+
+
+def stash_editor(store,study):
+    view=saved(store,'editor/'+study)
+    if not view.get('nonce'):
+        return
+    scope='editor-inputs/'+study+'/'+view['nonce']
+    fields={}
+    for key in st.session_state:
+        if key.startswith('le_') and key!='le_coverage_preview':
+            value=st.session_state[key]
+            fields[key]=value.isoformat() if isinstance(value,date) else value
+    remember(store,scope,**fields)
+
+
+def editor_input(key,options=None):
+    store,scope=st.session_state['_editor_context']
+    if options is not None and key in st.session_state and st.session_state[key] not in options:
+        del st.session_state[key]
+    def changed():
+        value=st.session_state[key]
+        user_change(store,scope,**{key:value.isoformat() if isinstance(value,date) else value})
+    return dict(key=key,on_change=changed)
 
 
 def input_date(label,key,value):
     return st.date_input(label,date.fromisoformat(value),min_value=date(2021,1,1),
-        max_value=date(2026,10,31),key='le_'+key).isoformat()
+        max_value=date(2026,10,31),**editor_input('le_'+key)).isoformat()
+
+
+def editor_record(label, field, names, default):
+    store,scope = st.session_state['_editor_context']
+    key = named_widget_key(scope, field, names.values())
+    current = st.session_state.get(field, default)
+    choices = list(names)
+    if current not in names:
+        current = default if default in names else choices[0]
+    def changed():
+        st.session_state[field] = st.session_state[key]
+        user_change(store, scope, **{field:st.session_state[key]})
+    value = st.selectbox(label,choices,index=choices.index(current),
+                         format_func=names.get,key=key,on_change=changed)
+    st.session_state[field] = value
+    return value
 
 
 def model_form(p,store):
-    p['model_name']=st.text_input('模型名称',p['model_name'],max_chars=100,key='le_model_name')
+    p['model_name']=st.text_input('模型名称',p['model_name'],max_chars=100,**editor_input('le_model_name'))
     a,b=st.columns(2)
-    p['release']=a.selectbox('财务数据版本',FINANCE,index=FINANCE.index(p['release']),format_func=finance_label,key='le_release')
-    p['algorithm']=b.selectbox('算法',ALGORITHMS,index=ALGORITHMS.index(p['algorithm']),key='le_algo')
+    p['release']=a.selectbox('财务数据版本',FINANCE,index=FINANCE.index(p['release']),format_func=finance_label,**editor_input('le_release'))
+    p['algorithm']=b.selectbox('算法',ALGORITHMS,index=ALGORITHMS.index(p['algorithm']),**editor_input('le_algo'))
     st.caption('量价版本 · 已冻结的 70 个月日线、历史股票池及五项量价因子')
     catalog={f.key:f for f in factors_for_version(p['release'])}
     old_windows=[f[4:] for f in p['factors'] if f not in catalog]
-    p['factors']=st.multiselect('输入因子',list(catalog),default=[f for f in p['factors'] if f in catalog],
-        format_func=lambda k:catalog[k].name,key='le_factors')
+    p['factors']=list(st.multiselect('输入因子',list(catalog),default=[f for f in p['factors'] if f in catalog],
+        format_func=lambda k:catalog[k].name,**editor_input('le_factors')))
     a,b=st.columns(2)
-    p['horizon']=a.number_input('预测未来多少个交易日',1,1389,p['horizon'],key='le_horizon')
-    windows=b.text_input('额外动量窗口（回看交易日）',','.join(old_windows),placeholder='例如 40 或 40,60',key='le_mom')
+    p['horizon']=a.number_input('预测未来多少个交易日',1,1389,p['horizon'],**editor_input('le_horizon'))
+    windows=b.text_input('额外动量窗口（回看交易日）',','.join(old_windows),placeholder='例如 40 或 40,60',**editor_input('le_mom'))
     for w in windows.replace('，',',').split(','):
         if w.strip():
             if not w.strip().isdigit():
@@ -68,7 +130,8 @@ def model_form(p,store):
     p['end']=input_date_in(b,'历史评价结束','end',p)
     if not any(f in FEATURE_NAMES for f in p['factors']):
         st.caption('当前模型只使用量价输入，财务补缺不改变这些因子。')
-    details=st.expander('因子定义与区间覆盖',key='le_coverage_preview',on_change='rerun')
+    editor_store,scope=st.session_state['_editor_context']
+    details=disclosure(editor_store,scope,'coverage_open','因子定义与区间覆盖')
     if details.open:
         with details:
             for f in p['factors']:
@@ -76,17 +139,17 @@ def model_form(p,store):
                 st.write(f'{it.name} · {it.formula} · {it.version}' if it else f'{f[4:]} 日动量 · 今日后复权收盘价 ÷ 窗口起点收盘价 − 1')
             factor_coverage_preview(store,p)
     p['schedule']=st.selectbox('模型更新',['static','quarterly'],index=int(p['schedule']=='quarterly'),
-        format_func=lambda k:'一次训练' if k=='static' else '按季度扩展重训',key='le_schedule')
-    with st.expander('算法参数'):
+        format_func=lambda k:'一次训练' if k=='static' else '按季度扩展重训',**editor_input('le_schedule'))
+    with disclosure(editor_store,scope,'algorithm_open','算法参数'):
         if p['algorithm']=='Ridge':
-            p['alpha']=st.number_input('正则强度',0.000001,1e8,float(p['alpha']),format='%.6f',key='le_alpha')
+            p['alpha']=st.number_input('正则强度',0.000001,1e8,float(p['alpha']),format='%.6f',**editor_input('le_alpha'))
         else:
             a,b=st.columns(2)
-            p['depth']=a.number_input('最大树深',1,16,p['depth'],key='le_depth')
-            p['rounds']=b.number_input('训练轮数',1,2000,p['rounds'],key='le_rounds')
-            p['learning_rate']=a.number_input('学习率',.0001,1.,float(p['learning_rate']),format='%.4f',key='le_rate')
+            p['depth']=a.number_input('最大树深',1,16,p['depth'],**editor_input('le_depth'))
+            p['rounds']=b.number_input('训练轮数',1,2000,p['rounds'],**editor_input('le_rounds'))
+            p['learning_rate']=a.number_input('学习率',.0001,1.,float(p['learning_rate']),format='%.4f',**editor_input('le_rate'))
             if p['algorithm']=='LightGBM':
-                p['leaves']=b.number_input('最大叶子数',2,1024,p['leaves'],key='le_leaves')
+                p['leaves']=b.number_input('最大叶子数',2,1024,p['leaves'],**editor_input('le_leaves'))
 
 
 def input_date_in(col,label,key,p):
@@ -109,26 +172,27 @@ def describe(key,value):
 
 
 def account_form(p):
+    store,scope=st.session_state['_editor_context']
     section('回测设置')
     a,b=st.columns(2)
-    p['initial_cash']=a.number_input('初始资金（元）',0.01,1e12,float(p['initial_cash']),step=10000.,key='le_cash')
-    p['positions']=b.number_input('最多持仓数',1,1000,p['positions'],key='le_positions')
-    p['hold']=a.number_input('持仓交易日数',1,1389,p['hold'],key='le_hold')
-    p['interval']=b.number_input('调仓间隔（交易日）',1,1389,p['interval'],key='le_interval')
+    p['initial_cash']=a.number_input('初始资金（元）',0.01,1e12,float(p['initial_cash']),step=10000.,**editor_input('le_cash'))
+    p['positions']=b.number_input('最多持仓数',1,1000,p['positions'],**editor_input('le_positions'))
+    p['hold']=a.number_input('持仓交易日数',1,1389,p['hold'],**editor_input('le_hold'))
+    p['interval']=b.number_input('调仓间隔（交易日）',1,1389,p['interval'],**editor_input('le_interval'))
     p['start']=input_date_in(a,'回测开始','start',p)
     p['stop']=input_date_in(b,'回测结束','stop',p)
     phase_options=list(range(-1,p['interval']))
     p['phase']=st.selectbox('调仓起点',phase_options,index=phase_options.index(p['phase']) if p['phase'] in phase_options else 0,
-        format_func=lambda v:'全部起点' if v==-1 else f'起点 {v}',key='le_phase')
+        format_func=lambda v:'全部起点' if v==-1 else f'起点 {v}',**editor_input('le_phase',phase_options))
     st.caption('到期卖出，按开盘前可用现金和空位买入。未能卖出的持仓继续占用名额。')
     section('交易费用')
     a,b=st.columns(2)
     for idx,k in enumerate(FEES):
         scale=1 if k=='minimum' else 10000
         p['fees'][k]=[a,b][idx%2].number_input(LABEL[k],0.,(1e6 if k=='minimum' else 9999.),
-            float(round(p['fees'][k]*scale,8)),step=.1,format='%.4f',key='le_'+k)/scale
-    with st.expander('分段费率与成交示例'):
-        count=st.number_input('费用变更次数',0,100,len(p['segments']),key='le_fee_count')
+            float(round(p['fees'][k]*scale,8)),step=.1,format='%.4f',**editor_input('le_'+k))/scale
+    with disclosure(store,scope,'fees_open','分段费率与成交示例'):
+        count=st.number_input('费用变更次数',0,100,len(p['segments']),**editor_input('le_fee_count'))
         segments=[]
         for i in range(count):
             old=p['segments'][i] if i<len(p['segments']) else p['fees']|{'date':p['start']}
@@ -139,10 +203,10 @@ def account_form(p):
                 for j,k in enumerate(FEES):
                     scale=1 if k=='minimum' else 10000
                     row[k]=[a,b][j%2].number_input(f'第 {i+1} 段'+LABEL[k],min_value=0.,value=float(round(old[k]*scale,8)),
-                        format='%.4f',key=f'le_seg{i}_{k}')/scale
+                        format='%.4f',**editor_input(f'le_seg{i}_{k}'))/scale
                 segments.append(row)
         p['segments']=segments
-        gross=st.number_input('示例成交额（元）',1.,1e12,10000.,key='le_example')
+        gross=st.number_input('示例成交额（元）',1.,1e12,10000.,**editor_input('le_example'))
         for label,fees in [('基础费率',p['fees']),*[(r['date'],{k:r[k] for k in FEES}) for r in segments]]:
             f=rates(fees)
             st.caption(f'{label} · 买入费用和滑点 {f.fee(gross,False)+gross*f.slippage:,.2f} 元 · 卖出 {f.fee(gross,True)+gross*f.slippage:,.2f} 元')
@@ -156,29 +220,32 @@ def sweep_form(p):
         if p['algorithm']=='LightGBM':
             options.append('leaves')
     var=st.selectbox('对照参数',options,index=options.index(p['sweep']) if p['sweep'] in options else 0,
-        format_func=lambda k:LABEL[k] if k else '单次实验',key='le_sweep')
+        format_func=lambda k:LABEL[k] if k else '单次运行',**editor_input('le_sweep',options))
     if not var:
         p.update(sweep='',values=[])
         return
     saved=p['values'] if p['sweep']==var else []
     if var in ('release','algorithm'):
         options=FINANCE if var=='release' else ALGORITHMS
-        values=st.multiselect('对照取值',options,default=saved or list(options)[:2],format_func=finance_label if var=='release' else str,key='le_values_'+var)
+        values=st.multiselect('对照取值',options,default=saved or list(options)[:2],format_func=finance_label if var=='release' else str,**editor_input('le_values_'+var))
     else:
         scale=10000 if var in ('commission','stamp','slippage') else 1
         start=','.join(str(v*scale) for v in saved) if saved else ('4,10,20' if var=='positions' else '')
-        raw=st.text_input('对照取值（逗号分隔）',start,key='le_values_'+var)
+        raw=st.text_input('对照取值（逗号分隔）',start,**editor_input('le_values_'+var))
         values=[(int(v.strip()) if var in INTEGER else float(v.strip())/scale) for v in raw.replace('，',',').split(',') if v.strip()]
     p.update(sweep=var,values=values)
 
 
-def submit(store,p,action):
+def submit(store,study,p,action):
     value=deepcopy(p)
     if action in ('prepare','coverage'):
         value.update(mode=action,sweep='',values=[])
     variants(value)
-    token=digest([st.session_state.lab_nonce,action,value])[:32]
-    key,new=store.register(value,token,draft=action=='draft',parent=st.session_state.get('lab_parent'))
+    if action=='run' and value['mode']=='replay':
+        validate_interval(*opening_dates(store,value['source']),value['start'],value['stop'])
+    editor=saved(store,'editor/'+study)
+    token=digest([study,editor['nonce'],action,value])[:32]
+    key,new=store.register(value,token,draft=action=='draft',parent=editor.get('parent'),study=study)
     if new and action!='draft':
         store.launch(key)
     st.session_state.lab_selected=key
@@ -186,25 +253,56 @@ def submit(store,p,action):
     st.rerun()
 
 
-def edit(store):
-    if 'lab_template' not in st.session_state:
-        seed(defaults())
-    template=st.session_state.lab_template
-    p=deepcopy(template)
-    if st.button('新建空白实验'):
-        seed(defaults())
-        st.rerun()
+def prediction_picker(catalog,study,p):
+    own=catalog.model_entries(study)
+    trained={k:m for k,m in catalog.models.items() if m['source'] and m['owner'] in catalog.studies}
+    others={m['owner'] for m in trained.values() if m['owner']!=study}
+    groups={}
+    if own:
+        groups['study']='本实验已使用'
+    if others:
+        groups['other']='引用其他实验'
+    groups['frozen']='冻结模型'
+    reference=catalog.accounts.get(p['source'])
+    initial=('study' if reference and reference['model'] in own else 'other' if reference else 'frozen')
+    group=st.radio('预测来源',list(groups),index=list(groups).index(initial) if initial in groups else 0,
+        format_func=groups.get,horizontal=True,**editor_input('le_source_group',groups))
+    if group=='other':
+        names=dated_labels((k,s['name'],s['created']) for k,s in catalog.studies.items() if k in others)
+        owner=trained.get(reference['model'],{}).get('owner') if reference else None
+        other=editor_record('来源实验','le_source_study',names,owner)
+        own={k:v for k,v in catalog.model_entries(other).items() if k in trained and trained[k]['owner']==other}
+    if group=='frozen':
+        labels={k:k+' · XGBoost · 20 日' for k in ARCHIVES}
+    else:
+        labels={catalog.models[k]['source']:v for k,v in own.items() if catalog.models[k]['source']}
+    if not labels:
+        raise ValueError('此来源暂时没有可复用的完整预测。')
+    source=p['source']
+    if reference and source not in labels:
+        source=catalog.models[reference['model']]['source']
+    p['source']=editor_record('预测档案','le_archive',labels,source)
+    _,available=opening_dates(catalog.store,p['source'])
+    if available:
+        st.caption(f'可回测的开盘交易日　{available[0]} — {available[-1]}')
+    return labels
+
+
+def edit(store,catalog,study):
+    view=restore_editor(store,study)
+    st.session_state['_editor_visible']=study
+    p=deepcopy(view['template'])
+    parent=view.get('parent')
     p['mode']=st.radio('任务类型',['replay','train'],index=int(p['mode']=='train'),
-        format_func=lambda k:'训练模型并回测' if k=='train' else '用已有预测跑回测',horizontal=True,key='le_mode')
+        format_func=lambda k:'训练模型并回测' if k=='train' else '用已有预测跑回测',horizontal=True,**editor_input('le_mode'))
     left,right=st.columns([2.1,1.],gap='large')
     with left:
         section('模型与数据')
-        p['name']=st.text_input('实验名称',p['name'],max_chars=100,key='le_name')
+        p['name']=st.text_input('运行名称',p['name'],max_chars=100,**editor_input('le_name'))
         if p['mode']=='train':
             model_form(p,store)
         else:
-            labels={s:s for s in ARCHIVES}|publications(store,models=True)
-            p['source']=st.selectbox('预测档案',list(labels),index=list(labels).index(p['source']) if p['source'] in labels else 0,format_func=labels.get,key='le_archive')
+            labels=prediction_picker(catalog,study,p)
         account_form(p)
         section('对照设计')
         sweep_form(p)
@@ -222,8 +320,8 @@ def edit(store):
             st.caption(describe('fees',p['fees']))
             if p['sweep']:
                 st.write(f"对照 {LABEL[p['sweep']]} · {len(p['values'])} 组")
-            if st.session_state.get('lab_parent'):
-                original=store.get(st.session_state.lab_parent)
+            if parent:
+                original=store.get(parent)
                 before=original['spec']|{'name':original['name'],'model_name':original['model_name']}
                 diffs=[f"{LABEL.get(k,k)}　{describe(k,before[k])} → {describe(k,p[k])}" for k in p if p[k]!=before[k]]
                 if diffs:
@@ -231,14 +329,15 @@ def edit(store):
                         for detail in diffs:
                             st.caption(detail)
             if st.button('训练并回测' if p['mode']=='train' else '运行回测',type='primary',width='stretch'):
-                submit(store,p,'run')
+                submit(store,study,p,'run')
             if st.button('保存草稿',width='stretch'):
-                submit(store,p,'draft')
+                submit(store,study,p,'draft')
             if p['mode']=='train':
                 if st.button('核对区间覆盖',width='stretch'):
-                    submit(store,p,'coverage')
+                    submit(store,study,p,'coverage')
                 if st.button('生成并核验窗口',width='stretch'):
-                    submit(store,p,'prepare')
+                    submit(store,study,p,'prepare')
+            st.caption('已暂存 · 返回此实验可继续编辑')
 
 
 @st.fragment(run_every='4s')
@@ -249,34 +348,30 @@ def progress_view(store,key):
     st.caption(row['progress'])
 
 
-def history(store):
-    rows=store.list()
+def history(store,catalog,study):
+    rows=[r for r in catalog.runs.values() if r['study_id']==study]
     if not rows:
-        st.info('首个实验保存或提交后会出现在这里。')
+        st.info('这个实验还没有运行记录。可在「配置运行」设置模型和回测参数。')
         return
     by={r['id']:r for r in rows}
-    chosen=st.session_state.pop('lab_selected',None)
-    from_url=st.query_params.get('experiment')
-    if chosen is None and 'lab_history_key' not in st.session_state and from_url in by:
-        chosen=from_url
-    if chosen in by:
-        st.session_state.lab_history_key=chosen
-    choices=list(by)
-    previous=st.session_state.get('lab_history_key',from_url)
-    key=st.selectbox('实验记录',choices,index=choices.index(previous) if previous in by else 0,
-        key='lab_history_key',format_func=lambda i:f"{by[i]['name']} · {i[:7]}")
-    if key!=from_url or st.query_params.get('page')!='研究实验':
-        st.query_params.update({'page':'研究实验','experiment':key})
+    labels=dated_labels((r['id'],r['name']+' · '+STATE[r['state']],r['created']) for r in rows)
+    key=select(store,'lab/'+study,'run','运行记录',by,labeler=labels.get,
+               force=st.session_state.pop('lab_selected',None),mutable_labels=True)
+    if st.query_params.get('experiment')!=key:
+        st.query_params.from_dict({'page':'研究实验','experiment':key})
     row=by[key]
     spec=row['spec']
-    section(row['name'],STATE[row['state']])
+    title_col, edit_col = st.columns([3,1], vertical_alignment='center')
+    with title_col:
+        section(row['name'],STATE[row['state']])
+    rename_button(edit_col, '运行', key, row['name'], partial(store.rename, key))
     if row['state'] in ('running','queued'):
         progress_view(store,key)
     else:
         st.caption(row['progress'])
     a,b=st.columns(2)
-    if a.button('复制实验'):
-        seed(spec|{'name':row['name'][:95]+' · 副本','model_name':store.model_name_for_copy(row)},key)
+    if a.button('复制运行配置'):
+        seed(store,study,spec|{'name':row['name'][:95]+' · 副本','model_name':store.model_name_for_copy(row)},key)
         st.session_state['lab_pending_tab']='edit'
         st.rerun()
     if b.button('刷新进度'):
@@ -287,22 +382,26 @@ def history(store):
     if (row['state']=='failed' or lost) and st.button('重新提交'):
         if lost:
             store.set_state(key,'failed','原进程中断')
-        new,_=store.register(spec,uuid4().hex,parent=key)
+        new,_=store.register(spec,uuid4().hex,parent=key,study=study)
         store.launch(new)
         st.session_state.lab_selected=new
         st.rerun()
     if row['state']=='draft' and st.button('运行此草稿',type='primary'):
-        new,created=store.register(spec,digest(['draft',key,spec])[:32],parent=key)
+        if spec['mode']=='replay':
+            validate_interval(*opening_dates(store,spec['source']),spec['start'],spec['stop'])
+        new,created=store.register(spec,digest(['draft',key,spec])[:32],parent=key,study=study)
         if created:
             store.launch(new)
         st.session_state.lab_selected=new
         st.rerun()
-    with st.expander('重命名'):
-        alias=st.text_input('实验显示名称',row['name'],max_chars=100,key='rename_'+key)
-        if st.button('更新实验名称'):
-            store.rename(key,alias)
-            st.session_state.lab_selected=key
-            st.rerun()
+    with st.expander('运行编号与归属'):
+        st.caption('运行编号 '+key+' · 创建 '+local_date(row['created'],True))
+        targets=dated_labels((k,s['name'],s['created']) for k,s in catalog.studies.items() if k!=study)
+        if targets:
+            target=st.selectbox('移入实验',list(targets),index=None,placeholder='选择目标实验',format_func=targets.get,key='move_'+key)
+            if st.button('移动此运行',disabled=not target):
+                store.move_run(key,target)
+                open_study(store,target,'history',run=key)
     if row['state']!='complete':
         return
     record=store.result(key)
@@ -321,40 +420,128 @@ def history(store):
                 data_table(pd.DataFrame(reasons))
     else:
         keys=[f'local/{key}/{i}' for i in range(len(result))]
-        if spec['mode']=='train':
-            with st.expander('模型命名'):
-                models={m['id']:m for r in result for m in [r['prediction']]}
-                mid=st.selectbox('模型版本',list(models),format_func=lambda m:store.model_name(m,models[m]['name'])+' · '+m[:7])
-                alias=st.text_input('模型显示名称',store.model_name(mid,models[mid]['name']),max_chars=100,key='model_alias_'+mid)
-                if st.button('更新模型名称'):
-                    store.rename_model(mid,alias)
-                    st.rerun()
         if len(result)==1:
-            peers={r['id']:r['name']+' · '+r['id'][:7] for r in rows if r['id']!=key and r['spec']['mode'] in ('replay','train') and r['state']=='complete'}
-            peer=st.selectbox('加入另一份已完成实验',[None,*peers],format_func=lambda q:peers.get(q,'仅看本次实验'))
+            peers=dated_labels((r['id'],r['name'],r['created']) for r in rows if r['id']!=key and r['spec']['mode'] in ('replay','train') and r['state']=='complete')
+            peer=select(store,'run/'+key,'peer','加入另一份运行',['',*peers],labeler=lambda q:peers.get(q,'仅看本次运行'),mutable_labels=True)
             if peer:
                 other=store.result(peer)['results']
-                j=st.selectbox('另一份实验的组合',range(len(other)),format_func=lambda i:f'第 {i+1} 组')
+                j=select(store,'run/'+key+'/'+peer,'case','对照运行的组合',range(len(other)),
+                         labeler=lambda i:catalog.group_label(f'local/{peer}/{i}', i),mutable_labels=True)
                 result=result+[other[j]]
                 keys.append(f'local/{peer}/{j}')
-        compare(store,result,keys)
+        compare(catalog,result,keys)
+
+
+def open_study(store,study,tab=None,run=None,*,opened_link=False):
+    if not opened_link:
+        activate_page(store)
+    remember(store,'lab',active=study)
+    if tab:
+        st.session_state.lab_pending_tab=tab
+    if run:
+        st.session_state.lab_selected=run
+    st.query_params.from_dict({'page':'研究实验',**({'experiment':run} if run else {})})
+    st.rerun()
+
+
+def directory(store,catalog):
+    a,b=st.columns([3,1])
+    with a:
+        section('实验目录')
+    with b.popover('新建实验',width='stretch'):
+        with st.form('new_study',clear_on_submit=True):
+            name=st.text_input('实验名称',max_chars=100,placeholder='例如：短周期动量研究')
+            if st.form_submit_button('创建并打开',type='primary'):
+                open_study(store,store.new_study(name),'overview')
+    category=select(store,'directory','category','实验目录',CATEGORIES,labeler=CATEGORIES.get,
+                    kind='radio',label_visibility='collapsed')
+    query=text_field(store,'directory/'+category,'query','查找实验',placeholder='输入实验名称',label_visibility='collapsed').strip().casefold()
+    studies=[s for s in catalog.studies.values() if s['category']==category and query in s['name'].casefold()]
+    dated=dated_labels((s['id'],s['name'],s['created']) for s in studies)
+    if not studies:
+        st.caption('没有匹配的实验。' if query else '这里还没有实验。')
+    for s in studies:
+        study=s['id']
+        n,m=catalog.counts(study)
+        with st.container(key='study_row_'+study):
+            title,meta=st.columns([1.5,1],vertical_alignment='center')
+            if title.button(s['name'],key='open_'+study,width='stretch'):
+                open_study(store,study)
+            created=dated[study].removeprefix(s['name']+' · ')
+            meta.html(f'<div class="study-meta"><time>创建 {esc(created)}</time><span>{n} 个版本 · {m} 个账户</span></div>')
+    if category=='example':
+        section('冻结研究档案')
+        for group,name in FROZEN.items():
+            if query in name.casefold() and st.button(name+' · 归档登记 '+local_date(catalog.frozen_date(group)),key='archive_'+group):
+                goto('模型研究',f'frozen/{group}/'+('M0' if group=='price_volume_v1' else 'M0_static'))
+
+
+def overview(store,catalog,study):
+    train,replay=st.columns(2)
+    if train.button('新增训练配置',width='stretch'):
+        seed(store,study,defaults()|{'mode':'train','name':'新训练'})
+        open_study(store,study,'edit')
+    if replay.button('新增回测配置',width='stretch'):
+        source=next((catalog.models[k]['source'] for k in catalog.by_study[study] if catalog.models[k]['source']), 'M0')
+        seed(store,study,defaults()|{'source':source})
+        open_study(store,study,'edit')
+    models=catalog.model_entries(study)
+    section('训练版本与账户')
+    if not models:
+        st.caption('训练完成或首次引用预测后，模型和账户会列在这里。')
+    for mid in models:
+        model=catalog.models[mid]
+        accounts=catalog.by_study[study][mid]
+        stamp=model['created'] or (catalog.frozen_date(model['owner']) if model['owner'] in FROZEN else None)
+        with st.container(key='model_row_'+digest(mid)[:12]):
+            a,b,c=st.columns([2,1,1],vertical_alignment='center')
+            pred=model['prediction']
+            a.html(f'<div class="model-row"><strong>{esc(model["name"])}</strong><small>{esc(pred.get("algorithm","XGBoost"))} · 预测 {int(pred["horizon"])} 日 · {esc(model["clock"])} {esc(local_date(stamp))}</small></div>')
+            if not pred.get('frozen_cell'):
+                rename_button(a, '训练版本', mid, model['name'], partial(store.rename_model, mid))
+            if b.button('模型评价',key='eval_'+mid,width='stretch'):
+                goto('模型研究',accounts[0])
+            if c.button(f'{len(accounts)} 个回测账户',key='accounts_'+mid,width='stretch'):
+                previous=saved(store,'backtest/'+study+'/'+mid).get('account')
+                goto('历史回测',previous if previous in accounts else accounts[0])
 
 
 def lab_page(settings):
-    heading('研究实验','选择模型和交易规则，运行并比较自己的历史实验。')
+    heading('研究实验','在一个实验里训练模型、调整回测参数，并比较每次运行的结果。')
     store=LabStore(settings)
-    if 'lab_pending_tab' in st.session_state:
-        st.session_state.lab_view=st.session_state.pop('lab_pending_tab')
-    elif 'lab_view' not in st.session_state and st.query_params.get('experiment'):
-        st.session_state.lab_view='history'
-    tab=st.radio('研究实验视图',['edit','history'],horizontal=True,key='lab_view',label_visibility='collapsed',
-        format_func=lambda s:'创建实验' if s=='edit' else '实验记录')
-    if tab=='edit' and 'experiment' in st.query_params:
-        del st.query_params['experiment']
-    try:
-        if tab=='edit':
-            edit(store)
+    catalog=Catalog(store)
+    target=st.session_state.pop('_open_result',None)
+    if target:
+        if target not in catalog.runs:
+            st.warning('链接中的运行未找到。')
         else:
-            history(store)
+            open_study(store,catalog.runs[target]['study_id'],'history',run=target,opened_link=True)
+    study=saved(store,'lab').get('active')
+    try:
+        if study not in catalog.studies:
+            directory(store,catalog)
+            return
+        name,edit_col,back=st.columns([3,1,1],vertical_alignment='center')
+        with name:
+            section(catalog.studies[study]['name'])
+        rename_button(edit_col, '实验', study, catalog.studies[study]['name'], partial(store.rename_study, study))
+        if back.button('返回实验目录',width='stretch'):
+            open_study(store,None)
+        study_meta(catalog,study)
+        labels={'overview':'实验概览','edit':'配置运行','history':'运行记录'}
+        tab=select(store,'lab/'+study,'tab','实验视图',labels,labeler=labels.get,kind='radio',
+                   force=st.session_state.pop('lab_pending_tab',None),label_visibility='collapsed')
+        if tab!='history' and 'experiment' in st.query_params:
+            st.query_params.from_dict({'page':'研究实验'})
+        if tab=='edit':
+            try:
+                with st.container(key='lab_editor'):
+                    edit(store,catalog,study)
+            finally:
+                stash_editor(store,study)
+        elif tab=='history':
+            history(store,catalog,study)
+        else:
+            overview(store,catalog,study)
     except (ValueError,FileNotFoundError) as exc:
         st.error(str(exc))

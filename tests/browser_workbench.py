@@ -3,14 +3,16 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
 from quant_core.config import load_settings
+from quant_core.workbench_factors import RECOVERY_VERSION, finance_label
 from ui.report_sources import Archive, QualityIndex, REASONS, account, current_finance_version
 
 
@@ -21,6 +23,15 @@ def finance_index(settings, require_finance_version=None):
         raise ValueError(f'Required finance {require_finance_version}; active publication is {version}')
     quality=QualityIndex(settings,version=version)
     assert not quality.issues, quality.issues
+    if require_finance_version == RECOVERY_VERSION:
+        summary=json.loads((ROOT/'docs/target_recovery_summary.json').read_text(encoding='utf-8'))
+        expected={r['factor']:r for r in summary['coverage'] if r['pool']=='price_volume'}
+        total,joint=quality.overview()
+        if summary['version'] != version or quality.changes != expected or joint != expected['all_eight']['after']:
+            raise ValueError('补缺结果与工作台版本或交集不一致')
+        for row in quality.rows():
+            if row['key'] in expected and (row['total'],row['valid']) != (total,expected[row['key']]['after']):
+                raise ValueError('因子卡片与发布结果不一致')
     if require_finance_version == 'v9':
         release=json.loads((ROOT/'config/ml_complete_release_v9.json').read_text(encoding='utf-8'))
         summary=json.loads((ROOT/'docs/ml_complete_v9_summary.json').read_text(encoding='utf-8'))
@@ -86,19 +97,8 @@ def run(port, screenshots, require_finance_version=None):
                 expect(page.get_by_role('heading', name=name, exact=True)).to_be_visible()
 
             def select(name, value):
-                box = page.get_by_role('combobox', name=name, exact=True)
-                option = page.get_by_role('option', name=value, exact=True)
-                from playwright.sync_api import TimeoutError as BrowserTimeout
-
-                for attempt in range(3):
-                    box.click()
-                    try:
-                        option.wait_for(timeout=3000)
-                        break
-                    except BrowserTimeout:
-                        if attempt == 2:
-                            raise
-                option.click()
+                from browser_research_lab import choose as choose_option
+                choose_option(page,name,value)
 
             def fit():
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
@@ -108,7 +108,7 @@ def run(port, screenshots, require_finance_version=None):
                     screenshots.mkdir(parents=True, exist_ok=True)
                     page.screenshot(path=str(screenshots / (name + ('-mobile' if mobile else '') + '.png')))
 
-            page.goto(origin)
+            page.goto(origin+'/?'+urlencode({'page':'数据质量'}))
             expect(page.get_by_role('radio')).to_have_count(5)
             cells = page.locator('button[data-factor]')
             expect(cells).to_have_count(13 * 70)
@@ -145,28 +145,43 @@ def run(port, screenshots, require_finance_version=None):
             go('因子库')
             cards = page.locator('.factor-card')
             expect(cards).to_have_count(13)
-            expect(cards.filter(has=page.locator('.factor-meta', has_text='\u00b7 ' + version.upper()))).to_have_count(8)
+            expect(cards.filter(has=page.locator('.factor-meta', has_text='\u00b7 ' + finance_label(version)))).to_have_count(8)
             first, second = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
             assert (abs(first['y'] - second['y']) < 2) != mobile
             capture('factors')
             card = page.locator('article[data-factor="cash_profit"]')
             expect(card).to_contain_text('同期累计经营现金流 ÷ 同期累计合并净利润绝对值')
-            card.locator('summary').click()
+            if not card.locator('details').evaluate('e=>e.open'):
+                card.locator('summary').click()
             expect(card.locator('dt').get_by_text('可用时点', exact=True)).to_be_visible()
+            if version == RECOVERY_VERSION:
+                bp = page.locator('article[data-factor="bp"]')
+                if not bp.locator('details').evaluate('e=>e.open'):
+                    bp.locator('summary').click()
+                expect(bp.get_by_text('本轮补缺', exact=True)).to_be_visible()
+                expect(bp.locator('details')).to_contain_text(f"新增 {quality.changes['bp']['added']:,}")
+                expect(bp.locator('details')).to_contain_text('永续债')
             fit()
             go('模型研究')
+            summary=page.locator('summary').filter(has_text='单因子评价与冻结多模型对照')
+            summary.wait_for()
+            if not summary.evaluate("e=>e.closest('details').open"):
+                summary.click()
+            expect(page.get_by_role('combobox',name='研究因子',exact=True)).to_be_visible()
             expect(page.locator('.report-table').get_by_text('有效配对', exact=True).first).to_be_visible()
             capture('models')
             select('研究因子', '账面市值比 BP')
             expect(page.get_by_text('V2 历史诊断', exact=True)).to_be_visible()
-            expect(page.get_by_text(f'账面市值比 BP · {version.upper()} 尚无已发布的单因子评价。')).to_be_visible()
+            expect(page.get_by_text(f'账面市值比 BP · {finance_label(version)} 尚无已发布的单因子评价。')).to_be_visible()
             select('实验档案', '静态与季度更新 · M0 / M1')
             expect(
                 page.get_by_role('cell', name='M1_expanding_quarterly', exact=True).first
             ).to_be_visible()
-            expect(page.get_by_text('此处是冻结量价档案。自行训练的算法在「我的模型」查看。')).to_be_visible()
+            expect(page.get_by_text('参照档案中的模型共用同一批证券日。')).to_be_visible()
             fit()
-            go('历史回测')
+            page.goto(origin+'/?'+urlencode({'page':'历史回测','result':'frozen/price_volume_v1/M0'}))
+            select('相位','0')
+            select('价格指数基准','沪深300')
             curve = page.locator('canvas.curve')
             expect(curve).to_be_visible()
             curve.scroll_into_view_if_needed()
@@ -226,15 +241,23 @@ def run(port, screenshots, require_finance_version=None):
                 expect(curve).to_have_attribute('data-left','0')
                 select('相位', '1')
                 expect(curve).to_have_attribute('data-account', archive.cells['M0'][2] + ':M0:base:1')
-                select('模型账户', 'M1')
+                select('训练版本', 'M1 · XGBoost · 20 日')
+                expect(curve).to_have_attribute('data-account',re.compile('^'+archive.cells['M1'][2]+':M1:base:'))
+                select('相位','1')
                 expect(curve).to_have_attribute('data-account', archive.cells['M1'][2] + ':M1:base:1')
                 exp = page.get_by_text('查看全部 21 个相位', exact=True)
-                exp.click()
+                if not exp.evaluate("e=>e.closest('details').open"):
+                    exp.click()
                 expect(page.get_by_role('cell', name='20', exact=True).last).to_be_visible()
             fit()
             page.locator('[data-testid="stMain"]').evaluate('e=>e.scrollTop=0')
             capture('account')
             page.reload()
+            expect(page.locator('canvas.curve')).to_be_visible()
+            go('因子库')
+            expect(card.locator('details')).to_have_attribute('open','')
+            go('数据质量')
+            expect(page.get_by_text('逐交易日覆盖',exact=True)).to_be_visible()
             expect(page.locator('button[data-factor]')).to_have_count(910)
             assert not errors, errors
             assert not external, external
@@ -250,7 +273,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', default=8501, type=int, choices=range(1, 65536), metavar='PORT')
     parser.add_argument('--screenshots', type=Path)
-    parser.add_argument('--require-finance-version', choices=('v9',),
-                        help='Refuse fallback and reconcile V9 with its accepted public summary before Chrome starts')
+    parser.add_argument('--require-finance-version', choices=('v9',RECOVERY_VERSION),
+                        help='Require the selected financial publication and reconcile its public coverage')
     args = parser.parse_args()
     run(args.port, args.screenshots, args.require_finance_version)

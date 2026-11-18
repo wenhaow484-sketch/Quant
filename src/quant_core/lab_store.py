@@ -11,7 +11,8 @@ import subprocess
 from uuid import uuid4
 
 from .config import PROJECT_ROOT, within_root
-from .lab_spec import title, variants
+from .lab_spec import ARCHIVES, title, variants
+from .lab_studies import Studies, ensure_studies, exists, roots
 from .lake import json_new
 from .market_month import file_reference
 from .published_experiments import PublicationReader, research_sources
@@ -34,7 +35,7 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
-class LabStore:
+class LabStore(Studies):
     def __init__(self,settings):
         self.settings=settings
         self.workspace=PROJECT_ROOT/'.quant-workbench'
@@ -52,14 +53,11 @@ class LabStore:
             return
         con=sqlite3.connect(self.db if write else self.db.as_uri()+'?mode=ro',uri=not write,timeout=15)
         con.row_factory=sqlite3.Row
+        con.execute('PRAGMA foreign_keys=ON')
         try:
             with con:
                 if write:
-                    con.execute('''CREATE TABLE IF NOT EXISTS lab_runs(
-                        id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, name TEXT, model_name TEXT,
-                        spec TEXT, pins TEXT, state TEXT, progress TEXT, published TEXT, parent TEXT, created TEXT, pid INTEGER)''')
-                    con.execute('''CREATE TABLE IF NOT EXISTS lab_names(
-                        model_id TEXT PRIMARY KEY,name TEXT NOT NULL)''')
+                    ensure_studies(con,self.db)
                 elif not con.execute("SELECT 1 FROM sqlite_master WHERE name='lab_runs'").fetchone():
                     yield None
                     return
@@ -67,9 +65,18 @@ class LabStore:
         finally:
             con.close()
 
-    def list(self):
+    def list(self, study=None):
         with self.connection() as c:
-            rows=[] if c is None else c.execute('SELECT * FROM lab_runs ORDER BY created DESC').fetchall()
+            if c is None:
+                return []
+            if exists(c,'lab_memberships'):
+                sql='SELECT r.*,m.study_id FROM lab_runs r JOIN lab_memberships m ON r.id=m.run_id'
+                rows=c.execute(sql+(' WHERE m.study_id=?' if study else '')+' ORDER BY r.created DESC',
+                               (study,) if study else ()).fetchall()
+            else:
+                rows=c.execute('SELECT * FROM lab_runs ORDER BY created DESC').fetchall()
+                family=roots(rows)
+                rows=[dict(r,study_id=family[r['id']]) for r in rows if not study or family[r['id']]==study]
         return [dict(r)|{'spec':json.loads(r['spec']),'published':json.loads(r['published']) if r['published'] else None} for r in rows]
 
     def get(self,key):
@@ -81,7 +88,7 @@ class LabStore:
             raise ValueError('未找到实验')
         return dict(r)|{k:json.loads(r[k]) if r[k] else None for k in ('spec','pins','published')}
 
-    def register(self,spec,token,*,draft=False,parent=None):
+    def register(self,spec,token,*,draft=False,parent=None,study=None):
         variants(spec)
         if not re.fullmatch('[0-9a-f]{32}',token):
             raise ValueError('请求编号无效')
@@ -90,12 +97,23 @@ class LabStore:
         key=uuid4().hex
         pins=source_pins()
         with self.connection(True) as c:
+            if study and not c.execute('SELECT 1 FROM lab_studies WHERE id=?',(study,)).fetchone():
+                raise ValueError('实验不存在')
             c.execute('INSERT OR IGNORE INTO lab_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                 (key,token,title(spec['name']),title(spec['model_name']),encoded(spec),encoded(pins),
                  'draft' if draft else 'queued','已保存草稿' if draft else '等待执行',None,parent,now(),None))
             row=c.execute('SELECT id,spec FROM lab_runs WHERE token=?',(token,)).fetchone()
             if row['spec']!=encoded(spec):
                 raise ValueError('提交编号对应不同的参数')
+            if row['id']==key:
+                if study is None and parent:
+                    study=c.execute('SELECT study_id FROM lab_memberships WHERE run_id=?',(parent,)).fetchone()[0]
+                if study is None:
+                    study=key
+                    c.execute("INSERT INTO lab_studies VALUES(?,?,?,'mine')",(study,title(spec['name']),now()))
+                c.execute('INSERT INTO lab_memberships VALUES(?,?)',(key,study))
+            elif study and c.execute('SELECT study_id FROM lab_memberships WHERE run_id=?',(row['id'],)).fetchone()[0]!=study:
+                raise ValueError('提交编号已用于其他实验')
         return row['id'],row['id']==key
 
     def set_state(self,key,state,progress,ref=None,pid=None):
@@ -104,19 +122,48 @@ class LabStore:
                 (state,str(progress)[:500],encoded(ref) if ref else None,pid,key))
 
     def rename(self,key,name,model=None):
-        row=self.get(key)
+        self.get(key)
+        name = title(name)
+        model = title(model) if model is not None else None
         with self.connection(True) as c:
-            c.execute('UPDATE lab_runs SET name=?,model_name=? WHERE id=?',
-                      (title(name),title(model) if model is not None else row['model_name'],key))
+            c.execute('UPDATE lab_runs SET name=?,model_name=coalesce(?,model_name) WHERE id=?',(name,model,key))
 
     def model_name(self,model_id,default):
+        if model_id.rsplit(':',1)[-1] in ARCHIVES:
+            return default
         with self.connection() as c:
-            row=c.execute('SELECT name FROM lab_names WHERE model_id=?',(model_id,)).fetchone() if c is not None else None
+            row=c.execute('SELECT name FROM lab_names WHERE model_id=?',(model_id,)).fetchone() if exists(c,'lab_names') else None
         return row[0] if row else default
 
     def rename_model(self,model_id,name):
+        if model_id.rsplit(':',1)[-1] in ARCHIVES:
+            raise ValueError('内置冻结模型保留原名')
         with self.connection(True) as c:
             c.execute('INSERT OR REPLACE INTO lab_names VALUES(?,?)',(model_id,title(name)))
+
+    def account_names(self):
+        """Read optional local labels in one query; opening an old workspace is read-only."""
+        with self.connection() as c:
+            if not exists(c, 'lab_account_names'):
+                return {}
+            return {f'local/{run}/{case}': name for run, case, name in
+                    c.execute('SELECT run_id, case_index, name FROM lab_account_names')}
+
+    def rename_account(self, run_id, case_index, name):
+        name = title(name)
+        record = self.result(run_id)
+        if (record['spec']['mode'] not in ('train', 'replay') or type(case_index) is not int
+                or not 0 <= case_index < len(record['results']) or 'account' not in record['results'][case_index]):
+            raise ValueError('未找到这次运行中的回测账户')
+        with self.connection(True) as c:
+            if not c.in_transaction:
+                c.execute('BEGIN IMMEDIATE')
+            # Only the first explicit account rename needs a table; no backfill of old publications.
+            c.execute('''CREATE TABLE IF NOT EXISTS lab_account_names(
+                run_id TEXT NOT NULL REFERENCES lab_runs(id), case_index INTEGER NOT NULL CHECK(case_index>=0),
+                name TEXT NOT NULL, PRIMARY KEY(run_id,case_index))''')
+            c.execute('''INSERT INTO lab_account_names(run_id,case_index,name) VALUES(?,?,?)
+                         ON CONFLICT(run_id,case_index) DO UPDATE SET name=excluded.name''', (run_id,case_index,name))
 
     def result(self,key):
         row=self.get(key)

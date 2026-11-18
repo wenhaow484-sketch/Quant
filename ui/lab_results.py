@@ -1,6 +1,6 @@
 """Version-aware result links, comparison tables and model evaluation."""
 from types import SimpleNamespace
-import re
+from functools import partial
 
 import duckdb
 import pandas as pd
@@ -11,47 +11,19 @@ from quant_core.lab_store import LabStore,source_pins
 from quant_core.published_experiments import PublicationReader
 from quant_core.workbench_factors import finance_label
 from ui.report_layout import pct,section
+from ui.record_names import rename_button
 from ui.report_sources import QualityIndex,parquet
+from ui.study_catalog import Catalog, FROZEN, frozen_group, local_date, study_meta, study_picker
+from ui.view_state import disclosure, remember, saved, select, text_field
 
 
 def goto(page,selection):
-    if 'experiment' in st.query_params:
-        del st.query_params['experiment']
-    st.query_params.update({'page':page,'result':selection})
+    st.query_params.from_dict({'page':page,'result':selection})
     st.session_state['lab_route']=(page,selection)
     st.rerun()
 
 
-def publications(store,*,models=False):
-    choices={}
-    seen=set()
-    for row in store.list():
-        if row['state']!='complete' or row['spec']['mode'] not in ('train','replay'):
-            continue
-        results=store.result(row['id'])['results']
-        for i,r in enumerate(results):
-            m=r['prediction']
-            if models and (row['spec']['mode']!='train' or not m.get('evaluation') or m['id'] in seen):
-                continue
-            seen.add(m['id'])
-            name=store.model_name(m['id'],m['name'])
-            spec=row['spec']
-            v=r['spec'][spec['sweep']] if spec['sweep'] and spec['sweep'] in r['spec'] else r['spec']['fees'].get(spec['sweep'])
-            suffix=f' · {v}' if v is not None else ''
-            key=f"local/{row['id']}/{i}"
-            choices[key]=f"{name if models else row['name']}{suffix} · {row['id'][:7]}"
-    return choices
 
-
-def resolve(store,selection):
-    match=re.fullmatch(r'local/([a-f0-9]{32})/(\d{1,3})',selection)
-    if match is None:
-        raise ValueError('实验链接中的编号无效')
-    runs=store.result(match[1])['results']
-    index=int(match[2])
-    if index>=len(runs) or 'account' not in runs[index]:
-        raise ValueError('该实验没有所选模型账户')
-    return runs[index]
 
 
 class LabArchive:
@@ -77,45 +49,95 @@ def data_table(df):
 
 
 def model_view(settings):
-    store=LabStore(settings)
-    options=publications(store,models=True)
-    if not options:
+    from ui.report_sources import Archive
+
+    store = LabStore(settings)
+    catalog = Catalog(store)
+    target = catalog.target(st.session_state.pop('_open_result', None))
+    section('实验模型')
+    with st.container(key='model_filters'):
+        groups = st.container()
+        first, second = st.columns(2)
+    study = study_picker(catalog, 'models', target, host=first, group_host=groups)
+    if not study:
         return
-    section('我的模型','按实际预测期限查看已发布的训练结果')
-    requested=st.session_state.get('lab_model_view')
-    if requested and requested not in options:
-        wanted=resolve(store,requested)['prediction']['id']
-        for candidate in options:
-            if resolve(store,candidate)['prediction']['id']==wanted:
-                st.session_state.lab_model_view=candidate
-                break
-    k=st.selectbox('训练版本',list(options),format_func=options.get,key='lab_model_view')
-    item=resolve(store,k)
-    m=item['prediction']
-    name=store.model_name(m['id'],m['name'])
-    st.caption(f"{name} · {m['algorithm']} · 预测 {m['horizon']} 个交易日 · {finance_label(m['release'])}")
+    scope = 'models/' + study
+    archive = Archive(settings, study) if study in FROZEN else None
+    choices = ({cell: cell + ' · XGBoost · 20 日' for cell in archive.cells}
+               if archive else catalog.model_entries(study))
+    if not choices:
+        study_meta(catalog, study)
+        st.info('此实验还没有可查看的训练版本。')
+        return
+    mid = select(store, scope, 'model', '训练版本', choices, labeler=choices.get, force=target.get('model'),
+                 host=second, mutable_labels=True)
+    study_meta(catalog, study, mid)
+    if archive:
+        cell = mid
+        account_link = f'frozen/{study}/{mid}'
+    else:
+        model = catalog.models[mid]
+        m = model['prediction']
+        links = catalog.by_study[study][mid]
+        previous = saved(store,scope+'/'+mid).get('account') or saved(store,'backtest/' + study + '/' + mid).get('account')
+        account_link = target.get('link') or (previous if previous in links else links[0])
+        if target.get('link'):
+            remember(store,scope+'/'+mid,account=account_link)
+        if m.get('frozen_cell'):
+            cell = m['frozen_cell']
+            archive = Archive(settings, frozen_group(cell))
+        else:
+            rename_button(second, '训练版本', mid, model['name'], partial(store.rename_model, mid))
+            if model['owner'] != study and model['owner'] in catalog.studies:
+                st.caption('模型来源 · ' + catalog.studies[model['owner']]['name'])
+    if st.query_params.get('result') and st.query_params.get('result') != account_link:
+        st.query_params.from_dict({'page':'模型研究','result':account_link})
+    if archive:
+        stages = ['diagnostic', 'validation'] if frozen_group(cell) == 'price_volume_v1' else ['diagnostic']
+        stage = select(store, scope + '/' + mid, 'stage', '冻结模型评价阶段', stages,
+                       labeler=lambda s: '验证段' if s == 'validation' else '历史评价段')
+        df = archive.model_results(stage)
+        if not df.empty:
+            data_table(df.loc[df.model.eq(cell), ['model','rank_ic','pairs','valid','q1','q2','q3','q4','q5']].rename(
+                columns=dict(model='模型',rank_ic='平均 RankIC',pairs='有效配对',valid='有效日',**{f'q{i}':f'第{i}组报价收益' for i in range(1,6)})))
+        st.caption('冻结模型 · 预测 20 个交易日 · 归档登记 ' + local_date(archive.registered_at))
+        if st.button('查看此模型的回测', key='lab_model_account'):
+            goto('历史回测', account_link)
+        return
+    st.caption(f"{model['name']} · {m['algorithm']} · 预测 {m['horizon']} 个交易日 · {finance_label(m['release'])} · {model['clock']} {local_date(model['created'], True)}")
+    scope += '/' + mid
     reader=PublicationReader(settings)
     metrics=parquet(reader.file(m['evaluation']))
     summary=metrics.groupby('stage',sort=False).agg(RankIC=('rank_ic','mean'),有效日=('rank_ic','count'),有效配对=('pairs','sum'),
         **{f'第{i}组报价收益':(f'q{i}','mean') for i in range(1,6)}).reset_index()
     summary['stage']=summary.stage.map({'validation':'验证段','diagnostic':'历史评价段'})
     data_table(summary.rename(columns={'stage':'阶段'}))
-    with st.expander('训练批次与覆盖'):
+    with disclosure(store,scope,'coverage_open','训练批次与覆盖'):
+        st.caption('训练版本编号 '+mid)
         data_table(pd.DataFrame([{k:v[k] for k in ('version','cutoff','valid_from','rows')} for v in m['versions']]).rename(
             columns=dict(version='批次',cutoff='训练截止',valid_from='首次预测开盘日',rows='训练样本')))
         show_coverage(m['coverage'])
-    with st.expander('逐日预测分数'):
-        month=st.selectbox('预测月份',list(m['parts']),key='lab_model_month')
-        paths=[str(reader.file(ref)) for ref in m['parts'][month]]
-        with duckdb.connect() as con:
-            days=[t[0].date() for t in con.execute('SELECT DISTINCT trade_date FROM read_parquet(?) ORDER BY 1',[paths]).fetchall()]
-            day=st.selectbox('信号日',days,key='lab_model_day')
-            code=st.text_input('按股票代码查询',placeholder='例如 600519.SH，留空显示前 50 名',key='lab_score_code')
-            frame=con.execute('''SELECT stock_code 股票,rank 排名,score 预测分数 FROM read_parquet(?)
-                WHERE trade_date=? AND (?='' OR stock_code=?) ORDER BY rank LIMIT 50''',[paths,day,code.strip(),code.strip()]).df()
-            data_table(frame)
+    scores=disclosure(store,scope,'scores_open','逐日预测分数')
+    if scores.open:
+        with scores:
+            daily_scores(store,scope,reader,m)
     if st.button('查看此模型的回测',key='lab_model_account'):
-        goto('历史回测',k)
+        goto('历史回测',account_link)
+
+
+def daily_scores(store,scope,reader,model):
+    month=select(store,scope,'month','预测月份',model['parts'])
+    paths=[str(reader.file(ref)) for ref in model['parts'][month]]
+    with duckdb.connect() as con:
+        days=[str(t[0])[:10] for t in con.execute('SELECT DISTINCT trade_date FROM read_parquet(?) ORDER BY 1',[paths]).fetchall()]
+        if not days:
+            st.info('此月未发布预测分数。')
+            return
+        day=select(store,scope+'/'+month,'day','信号日',days)
+        code=text_field(store,scope,'stock','按股票代码查询',placeholder='例如 600519.SH，留空显示前 50 名')
+        frame=con.execute('''SELECT stock_code 股票,rank 排名,score 预测分数 FROM read_parquet(?)
+            WHERE trade_date=? AND (?='' OR stock_code=?) ORDER BY rank LIMIT 50''',[paths,day,code.strip(),code.strip()]).df()
+        data_table(frame)
 
 
 def show_coverage(rows):
@@ -182,13 +204,13 @@ def factor_coverage_preview(store,p):
     show_coverage(result)
 
 
-def compare_date(reader,left,right):
+def compare_date(reader,left,right,store,scope):
     a,b=left['account'],right['account']
     phases=sorted(set(a['phases']) & set(b['phases']))
     if not phases:
         st.info('两组没有共同调仓起点。')
         return
-    ph=st.selectbox('比较起点',phases,key='lab_compare_phase')
+    ph=select(store,scope,'phase','比较起点',phases)
     files=[str(reader.file(x['outputs']['holdings'])) for x in (a,b)]
     start=max(a['start'],b['start'])
     end=min(a['end'],b['end'])
@@ -196,7 +218,7 @@ def compare_date(reader,left,right):
         st.info('两组没有共同账户日期。')
         return
     days=parquet(reader.file(a['outputs']['nav']),'date',where='WHERE phase=? AND date BETWEEN ? AND ?',params=[ph,start,end])
-    d=st.selectbox('对照交易日',days.date.dt.date.tolist(),key='lab_compare_day')
+    d=select(store,scope+'/'+str(ph),'day','对照交易日',sorted(days.date.dt.strftime('%Y-%m-%d')))
     with duckdb.connect() as con:
         bags=[set(con.execute('SELECT stock_code FROM read_parquet(?) WHERE phase=? AND date=?',[file,ph,d]).fetchnumpy()['stock_code']) for file in files]
         st.write('仅左组持仓　'+('、'.join(sorted(bags[0]-bags[1])) or '无'))
@@ -205,7 +227,7 @@ def compare_date(reader,left,right):
         if models[0]['id']==models[1]['id']:
             st.caption('两组使用同一份股票排名。')
             return
-        paths=[[str(reader.file(ref)) for ref in m['parts'].get(d.strftime('%Y-%m'),[])] for m in models]
+        paths=[[str(reader.file(ref)) for ref in m['parts'].get(d[:7],[])] for m in models]
         if all(paths) and all(m.get('evaluation') for m in models):
             result=con.execute('''SELECT a.stock_code 股票,a.rank 左组排名,b.rank 右组排名
                 FROM read_parquet(?) a JOIN read_parquet(?) b USING(security_id,trade_date)
@@ -215,30 +237,34 @@ def compare_date(reader,left,right):
             data_table(result)
 
 
-def compare(store,rows,keys):
+def compare(catalog,rows,keys):
+    store=catalog.store
+    scope='compare/'+'/'.join(keys)
     reader=PublicationReader(store.settings)
     records=[]
     phase_values={}
-    for row in rows:
+    groups = [catalog.group_label(key, i) for i,key in enumerate(keys)]
+    for group,row in zip(groups,rows):
         acc=row['account']
         ph=parquet(reader.file(acc['outputs']['phase_metrics']))
-        phase_values[f'第 {len(records)+1} 组']=ph.set_index('phase').total_return*100
+        phase_values[group]=ph.set_index('phase').total_return*100
         p=row['spec']
-        records.append({'模型':store.model_name(row['prediction']['id'],row['prediction']['name']),
+        records.append({'回测账户':group,'模型':catalog.models[row['prediction']['id']]['name'],
             '财务版本':finance_label(p['release']) if p['mode']=='train' else '沿用预测',
             '持仓上限':p['positions'],'初始资金':p['initial_cash'],'起点数':len(ph),
             '累计收益中位数':pct(ph.total_return.median()),'最低 / 最高':pct(ph.total_return.min())+' / '+pct(ph.total_return.max()),
             '回撤中位数':pct(ph.max_drawdown.median()),'换手中位数':f'{ph.turnover.median():.2f} 倍'})
     data_table(pd.DataFrame(records))
-    choice=st.selectbox('打开结果',range(len(rows)),format_func=lambda i:f"{i+1} · {records[i]['模型']}",key='lab_result_choice')
+    choice=select(store,scope,'case','打开结果',range(len(rows)),
+                  labeler=lambda i:f"{records[i]['模型']} · 持仓 {records[i]['持仓上限']} 只 · {groups[i]}", mutable_labels=True)
     left,right=st.columns(2)
     if left.button('查看逐日账本',key='lab_to_account'):
         goto('历史回测',keys[choice])
     if rows[choice]['prediction'].get('evaluation') and right.button('查看模型评价',key='lab_to_model'):
         goto('模型研究',keys[choice])
     if len(rows)>1:
-        right_idx=st.selectbox('与第一组比较',range(1,len(rows)),format_func=lambda i:f'第 {i+1} 组',key='lab_peer')
-        with st.expander('配置差异、排名与持仓',expanded=True):
+        right_idx=select(store,scope,'against','与第一组比较',range(1,len(rows)),labeler=groups.__getitem__,mutable_labels=True)
+        with disclosure(store,scope,'diff_open','配置差异、排名与持仓',True):
             diffs=[{'参数':k,'第一组':str(v),'对照组':str(rows[right_idx]['spec'][k])} for k,v in rows[0]['spec'].items() if rows[right_idx]['spec'][k]!=v]
             if diffs:
                 data_table(pd.DataFrame(diffs))
@@ -251,9 +277,9 @@ def compare(store,rows,keys):
                 st.caption('所选因子在两个版本的覆盖')
                 data_table(paired.rename(columns=dict(stage='阶段',factor='因子',candidates_a='第一组候选',
                     valid_a='第一组有效',candidates_b='对照组候选',valid_b='对照组有效')))
-            compare_date(reader,rows[0],rows[right_idx])
+            compare_date(reader,rows[0],rows[right_idx],store,scope+'/'+str(right_idx))
     if any(len(values)>1 for values in phase_values.values()):
-        with st.expander('各调仓起点的累计收益'):
+        with disclosure(store,scope,'phases_open','各调仓起点的累计收益'):
             by_phase=pd.DataFrame(phase_values).sort_index().rename_axis('调仓起点').reset_index()
             st.line_chart(by_phase,x='调仓起点',y=list(phase_values),y_label='累计收益（%）')
             data_table(by_phase)

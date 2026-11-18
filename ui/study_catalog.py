@@ -1,0 +1,181 @@
+"""Resolve each selector against the recorded study, model and account identities."""
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta, timezone
+
+from quant_core.lab_spec import ARCHIVES
+from quant_core.published_experiments import PublicationReader, research_sources
+from ui.report_sources import SOURCE_ERRORS, source_issue
+
+FROZEN = {'price_volume_v1': '静态量价', 'quarterly_v1': '静态与季度更新'}
+CATEGORIES = {'mine': '我的实验', 'example': '示例与历史档案'}
+
+
+def local_date(value, clock=False):
+    if not value:
+        return '日期未记录'
+    stamp = datetime.fromisoformat(value)
+    if stamp.tzinfo is None:
+        return '日期未记录'
+    return stamp.astimezone(timezone(timedelta(hours=8))).strftime('%Y-%m-%d %H:%M' if clock else '%Y-%m-%d')
+
+
+def dated_labels(entries):
+    """Disambiguate repeated names without exposing storage IDs in a picker."""
+    items = list(entries)
+    by_day = Counter((title, local_date(stamp)) for _, title, stamp in items)
+    seen = Counter()
+    labels = {}
+    for key, title, stamp in items:
+        label = title + ' · ' + local_date(stamp, by_day[title, local_date(stamp)] > 1)
+        seen[label] += 1
+        labels[key] = label + (f'（{seen[label]}）' if seen[label] > 1 else '')
+    return labels
+
+
+def frozen_group(cell):
+    return 'quarterly_v1' if '_' in cell else 'price_volume_v1'
+
+
+class Catalog:
+    def __init__(self, store):
+        self.store = store
+        self.studies = {s['id']: s for s in store.studies()}
+        self.runs = {r['id']: r for r in store.list()}
+        self.accounts = {}
+        self.models = {}
+        self.by_study = defaultdict(lambda: defaultdict(list))
+        self.issues = defaultdict(list)
+        self._archives = {}
+        names = store.account_names()
+        for row in self.runs.values():
+            if row['state'] != 'complete' or row['spec']['mode'] not in ('train', 'replay'):
+                continue
+            study = row['study_id']
+            try:
+                record = store.result(row['id'])
+            except SOURCE_ERRORS as exc:
+                self.issues[study].append(row['name'] + ' · ' + source_issue(exc))
+                continue
+            for i, item in enumerate(record['results']):
+                pred = item['prediction']
+                mid = pred['id']
+                link = f"local/{row['id']}/{i}"
+                self.accounts[link] = dict(study=study, model=mid, item=item, created=record['created'],
+                                           run=row['id'], case_index=i, name=names.get(link, ''))
+                self.by_study[study][mid].append(link)
+                if mid in self.models and (row['spec']['mode'] != 'train' or self.models[mid]['owner'] == study):
+                    continue
+                frozen = pred.get('frozen_cell')
+                own = row['spec']['mode'] == 'train'
+                self.models[mid] = dict(name=store.model_name(mid, pred['name']), prediction=pred,
+                    owner=study if own else (frozen_group(frozen) if frozen else None),
+                    source=link if own else frozen, created=pred.get('trained_at') or (record['created'] if own else None),
+                    clock='训练' if pred.get('trained_at') else ('归档登记' if frozen else '发布'))
+
+    def frozen_date(self, group):
+        if group not in self._archives:
+            reader = PublicationReader(self.store.settings)
+            report = reader.json(research_sources()[group]['comparison'])
+            self._archives[group] = reader.json(report['registration']).get('registered_at')
+        return self._archives[group]
+
+    def model_entries(self, study):
+        entries = []
+        for mid in self.by_study[study]:
+            model = self.models[mid]
+            pred = model['prediction']
+            text = f"{model['name']} · {pred.get('algorithm', 'XGBoost')} · {pred['horizon']} 日"
+            stamp = model['created']
+            if pred.get('frozen_cell'):
+                stamp = self.frozen_date(model['owner'])
+            entries.append((mid, text, stamp))
+        return dated_labels(entries)
+
+    def account_labels(self, study, mid):
+        keys = self.by_study[study][mid]
+        specs = [self.accounts[k]['item']['spec'] for k in keys]
+        differing = {field for field in ('start','stop','hold','interval','fees','segments','phase')
+                     if any(s[field] != specs[0][field] for s in specs[1:])}
+        entries = []
+        for k, spec in zip(keys, specs):
+            cash = spec['initial_cash']
+            capital = f'{cash/10000:g} 万元' if cash >= 10000 and cash % 10000 == 0 else f'{cash:,.2f} 元'
+            parts = [f"持仓 {spec['positions']} 只", capital]
+            if differing & {'start','stop'}:
+                parts.append(f"{spec['start']} 至 {spec['stop']}")
+            if 'hold' in differing:
+                parts.append(f"持有 {spec['hold']} 日")
+            if 'interval' in differing:
+                parts.append(f"每 {spec['interval']} 日调仓")
+            if 'fees' in differing:
+                f = spec['fees']
+                parts.append(f"佣金万{f['commission']*10000:g} / 最低{f['minimum']:g}元 / 税万{f['stamp']*10000:g} / 滑点{f['slippage']*10000:g}bp")
+            if 'segments' in differing:
+                parts.append(f"{len(spec['segments'])} 段变更" if spec['segments'] else '固定费率')
+            if 'phase' in differing:
+                parts.append('全部起点' if spec['phase'] < 0 else f"起点 {spec['phase']}")
+            name = self.accounts[k]['name']
+            entries.append((k, ' · '.join(([name] if name else []) + parts), self.accounts[k]['created']))
+        return dated_labels(entries)
+
+    def group_label(self, link, index):
+        prefix = f'第 {index+1} 组'
+        name = self.accounts[link]['name']
+        return prefix + ' · ' + name if name else prefix
+
+    def target(self, link):
+        if not link:
+            return {}
+        if link in self.accounts:
+            return self.accounts[link] | {'link': link}
+        parts = link.split('/')
+        if (len(parts) == 3 and parts[0] == 'frozen' and parts[2] in ARCHIVES
+                and parts[1] == frozen_group(parts[2])):
+            return dict(study=parts[1], model=parts[2], link=link)
+        raise ValueError('此结果链接未找到可核验的账户，请检查运行记录。')
+
+    def counts(self, study):
+        models = self.by_study[study]
+        return len(models), sum(map(len, models.values()))
+
+
+def study_picker(catalog, scope, target=None, *, include_frozen=True, host=None, group_host=None):
+    import streamlit as st
+    from ui.view_state import select
+    host = st if host is None else host
+    group_host = st if group_host is None else group_host
+    studies = catalog.studies
+    forced = target.get('study') if target else None
+    category = 'example' if forced in FROZEN else studies.get(forced, {}).get('category')
+    group = select(catalog.store, scope, 'group', '实验目录', CATEGORIES,
+                   default='mine' if any(s['category'] == 'mine' for s in studies.values()) or not include_frozen else 'example',
+                   force=category, kind='radio', labeler=CATEGORIES.get, label_visibility='collapsed', host=group_host)
+    entries = [(k, s['name'], s['created']) for k,s in studies.items() if s['category'] == group]
+    if include_frozen and group == 'example':
+        entries = [(k, name, catalog.frozen_date(k)) for k,name in FROZEN.items()] + entries
+    labels = dated_labels(entries)
+    if not labels:
+        host.info('这里还没有实验。可以在「研究实验」新建。')
+        return None
+    return select(catalog.store, scope + '/' + group, 'study', '实验', labels, labeler=labels.get, force=forced,
+                  host=host, mutable_labels=True)
+
+
+def study_meta(catalog, study, model=None):
+    import streamlit as st
+    from ui.report_layout import esc
+    frozen = study in FROZEN
+    stamp = catalog.frozen_date(study) if frozen else catalog.studies[study]['created']
+    if frozen:
+        detail = '冻结研究档案'
+    else:
+        n, m = catalog.counts(study)
+        detail = f'{n} 个训练版本　·　{m} 个回测账户'
+    tags = f'<time>{esc("归档登记" if frozen else "实验创建")} {esc(local_date(stamp))}</time>'
+    if model and not frozen:
+        entry = catalog.models[model]
+        date = entry['created'] or (catalog.frozen_date(entry['owner']) if entry['owner'] in FROZEN else None)
+        tags += f'<time>模型{esc(entry["clock"])} {esc(local_date(date))}</time>'
+    st.html(f'<div class="study-meta">{tags}<span>{esc(detail)}</span></div>')
+    for issue in catalog.issues.get(study, []):
+        st.warning('运行档案待核 · ' + issue)

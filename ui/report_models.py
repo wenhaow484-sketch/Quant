@@ -2,6 +2,8 @@
 
 import math
 import streamlit as st
+from quant_core.lab_store import LabStore
+from ui.view_state import disclosure, select
 
 from quant_core.workbench_factors import active_factors
 from ui.report_layout import count, grid_table, heading, pct, section, statistics
@@ -48,11 +50,10 @@ def single(settings, f):
                 ('days', '有效日 / 信号日'),
             ],
         )
-        selected = st.selectbox(
+        selected = select(LabStore(settings),'factor/'+f.key,'group',
             '查看分组的历史阶段',
             list(groups.stage.unique()),
-            format_func=lambda k: STAGE.get(k, k),
-            key='v2_group_stage',
+            labeler=lambda k: STAGE.get(k, k),
         )
         tiers(groups.loc[groups.stage.eq(selected)].set_index('quantile').quote_return)
         return
@@ -62,10 +63,10 @@ def single(settings, f):
         return
     idx = 0
     if len(results) > 1:
-        idx = st.selectbox(
+        idx = select(LabStore(settings),'factor/'+f.key,'diagnostic',
             '评价档案',
             range(len(results)),
-            format_func=lambda j: results[j]['start']
+            labeler=lambda j: results[j]['start']
             + ' — '
             + results[j]['end']
             + ' · '
@@ -94,24 +95,25 @@ def single(settings, f):
 
 
 def model_page(settings):
-    heading('模型研究', '查看已发布的单因子评价和同阶段多因子实验。')
+    heading('模型研究', '按实验查看训练版本、预测期限和逐日股票分数。')
     from ui.lab_results import model_view
     model_view(settings)
-    with st.container(key='single_factor_section'):
-        single_section(settings)
-    with st.container(key='multi_factor_section'):
-        multi_section(settings)
+    references=disclosure(LabStore(settings),'diagnostics','open','单因子评价与冻结多模型对照')
+    if references.open:
+        with references:
+            with st.container(key='single_factor_section'):
+                single_section(settings)
+            with st.container(key='multi_factor_section'):
+                multi_section(settings)
 
 
 def single_section(settings):
     section('单因子研究', '20 个市场日远期报价')
     items = {f.key: f for f in release_factors(current_finance_version())}
-    key = st.selectbox(
+    key = select(LabStore(settings),'diagnostics','factor',
         '研究因子',
         list(items),
-        index=list(items).index('mom_20'),
-        format_func=lambda k: items[k].name,
-        key='single_factor',
+        default='mom_20', labeler=lambda k: items[k].name,
     )
     try:
         single(settings, items[key])
@@ -122,9 +124,10 @@ def single_section(settings):
 def multi_section(settings):
     section('多因子研究', 'XGBoost 非线性模型')
     left, right = st.columns([2, 1])
-    source = left.selectbox('实验档案', list(STUDIES), format_func=STUDIES.get, key='model_archive')
+    store=LabStore(settings)
+    source = select(store,'diagnostics','archive','实验档案',STUDIES,labeler=STUDIES.get,host=left)
     stages = ['diagnostic', 'validation'] if source == 'price_volume_v1' else ['diagnostic']
-    stage = right.selectbox('评价阶段', stages, format_func=STAGE.get, key='model_stage')
+    stage = select(store,'diagnostics/'+source,'stage','评价阶段',stages,labeler=STAGE.get,host=right)
     try:
         archive = Archive(settings, source)
         df = archive.model_results(stage)
@@ -161,4 +164,4 @@ def multi_section(settings):
             grid_table(rows, [('model', '20 日平均报价收益'), *QUANTILES])
     except SOURCE_ERRORS as exc:
         st.warning('多因子档案待核 · ' + source_issue(exc))
-    st.caption('此处是冻结量价档案。自行训练的算法在「我的模型」查看。')
+    st.caption('参照档案中的模型共用同一批证券日。')

@@ -1,6 +1,7 @@
 """Opt-in Chrome test. Creates clearly named research drafts and real local backtest accounts."""
 import argparse
 from pathlib import Path
+import re
 import sys
 from time import monotonic
 from urllib.parse import urlsplit,parse_qs,urlencode
@@ -14,6 +15,7 @@ from quant_core.config import load_settings
 from quant_core.lab_store import LabStore
 from ui.lab_results import LabArchive
 from ui.report_sources import account
+from ui.study_catalog import Catalog,dated_labels
 
 
 def choose(page,label,value):
@@ -24,6 +26,8 @@ def choose(page,label,value):
                 return
             if box.get_attribute('aria-expanded')!='true':
                 box.click(timeout=3000)
+            if not page.get_by_role('option',name=value,exact=True).is_visible():
+                box.fill(value)
             page.get_by_role('option',name=value,exact=True).click(timeout=2000)
             expect(box).to_have_value(value,timeout=4000)
             return
@@ -68,15 +72,17 @@ def finished(page,seconds=900):
 def train_in_browser(page,port,template,name):
     query=urlencode({'page':'研究实验','experiment':template})
     page.goto(f'http://127.0.0.1:{port}/?'+query)
-    page.get_by_role('button',name='复制实验').click()
-    for label,value in [('实验名称',name+' · 训练'),('模型名称','动量与 BP · '+name)]:
+    page.get_by_role('button',name='复制运行配置').click()
+    for label,value in [('运行名称',name+' · 训练'),('模型名称','动量与 BP · '+name)]:
         field=page.get_by_role('textbox',name=label,exact=True)
         field.fill(value)
         field.press('Enter')
     choose(page,'算法','Ridge')
-    choose(page,'对照参数','单次实验')
-    page.get_by_text('因子定义与区间覆盖',exact=True).click()
-    expect(page.locator('.st-key-le_coverage_preview [data-testid=stDataFrame]')).to_be_visible(timeout=35000)
+    choose(page,'对照参数','单次运行')
+    coverage=page.locator('[data-testid=stExpander]').filter(has=page.get_by_text('因子定义与区间覆盖',exact=True))
+    if not coverage.locator('[data-testid=stDataFrame]').is_visible():
+        page.get_by_text('因子定义与区间覆盖',exact=True).click()
+    expect(coverage.locator('[data-testid=stDataFrame]')).to_be_visible(timeout=35000)
     page.get_by_role('button',name='训练并回测',exact=True).click()
     expect(page.get_by_role('heading',name=name+' · 训练',exact=True)).to_be_visible()
     page.reload()
@@ -85,13 +91,11 @@ def train_in_browser(page,port,template,name):
     store=LabStore(load_settings())
     result=store.result(key)['results'][0]
     assert result['prediction']['algorithm']=='Ridge' and result['prediction']['horizon']==5
-    page.get_by_text('模型命名',exact=True).click()
-    alias=page.get_by_role('textbox',name='模型显示名称')
-    alias.fill('网页重命名 · '+name)
-    alias.press('Enter')
-    page.get_by_role('button',name='更新模型名称').click()
-    expect(page.get_by_role('textbox',name='模型显示名称')).to_have_value('网页重命名 · '+name)
     page.get_by_role('button',name='查看模型评价').click()
+    page.get_by_role('button',name='修改训练版本名称').click()
+    dialog=page.get_by_role('dialog')
+    dialog.get_by_role('textbox',name='训练版本名称').fill('网页重命名 · '+name)
+    dialog.get_by_role('button',name='保存名称').click()
     expect(page.get_by_text('网页重命名 · '+name+' · Ridge',exact=False).last).to_be_visible()
     page.get_by_text('逐日预测分数',exact=True).click()
     expect(page.get_by_role('combobox',name='信号日',exact=True)).to_be_visible()
@@ -100,110 +104,140 @@ def train_in_browser(page,port,template,name):
     return key
 
 
-def reuse_after_closing(browser,port,template):
-    store=LabStore(load_settings())
-    item=store.result(template)['results'][0]
-    model=item['prediction']
-    title='网页预测复用 · '+uuid4().hex[:6]
-    ctx=browser.new_context(viewport={'width':1440,'height':1000})
-    page=ctx.new_page()
-    query=urlencode({'page':'研究实验','experiment':template})
-    page.goto(f'http://127.0.0.1:{port}/?'+query)
-    page.get_by_role('button',name='复制实验').click()
-    page.get_by_text('用已有预测跑回测',exact=True).click()
-    choose(page,'预测档案',store.model_name(model['id'],model['name'])+' · '+template[:7])
-    for field,value in ((page.get_by_role('textbox',name='实验名称',exact=True),title),
-                        (page.get_by_role('spinbutton',name='初始资金（元）',exact=True),'250000')):
-        field.fill(value)
-        field.press('Enter')
-    page.get_by_role('button',name='运行回测',exact=True).click()
-    expect(page.get_by_role('heading',name=title,exact=True)).to_be_visible()
-    link=page.url
-    key=parse_qs(urlsplit(link).query)['experiment'][0]
-    ctx.close()
-    reopened=browser.new_context(viewport={'width':390,'height':844})
-    page=reopened.new_page()
-    page.goto(link)
-    expect(page.get_by_role('heading',name=title,exact=True)).to_be_visible()
-    finished(page)
-    out=store.result(key)['results'][0]
-    assert out['prediction']['id']==model['id'] and out['account']['contract']['initial_cash']==250000
-    page.get_by_role('button',name='查看逐日账本').click()
-    inspect_ledger(page)
-    reopened.close()
-    return key
-
-
-def run(port,directory,train_template=None):
+def run(port,directory,train_template=None,source_run=None):
     directory.mkdir(parents=True,exist_ok=True)
     name='网页验收 · '+uuid4().hex[:6]
+    store=LabStore(load_settings())
+    before={r['id'] for r in store.list()}
+    origin=f'http://127.0.0.1:{port}'
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel='chrome',headless=True)
-        for mobile in (False,True):
-            ctx=browser.new_context(viewport={'width':390 if mobile else 1440,'height':844 if mobile else 1000},
-                                    device_scale_factor=1,reduced_motion='reduce')
-            ctx.route('**/*',lambda r:r.continue_() if urlsplit(r.request.url).hostname=='127.0.0.1' else r.abort())
-            page=ctx.new_page()
-            page.set_default_timeout(25000)
-            page.goto(f'http://127.0.0.1:{port}')
-            page.get_by_role('radiogroup').get_by_text('研究实验',exact=True).click()
-            expect(page.get_by_role('heading',name='研究实验',exact=True)).to_be_visible()
-            expect(page.get_by_role('button',name='运行回测',exact=True)).to_be_visible()
-            expect(page.get_by_role('spinbutton',name='初始资金（元）',exact=True)).to_have_value('1000000.00')
-            page.screenshot(path=str(directory/('mobile.png' if mobile else 'desktop.png')),full_page=True)
-            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 2')
-            if mobile:
-                page.get_by_text('实验记录',exact=True).first.click()
-                box=page.get_by_role('combobox',name='实验记录',exact=True)
-                box.click()
-                page.get_by_role('option').filter(has_text=name+' · 已核对').click()
-                expect(page.get_by_role('button',name='查看逐日账本',exact=True)).to_be_visible()
-                page.get_by_role('button',name='查看逐日账本').click()
-                expect(page.get_by_text('期初资金',exact=False).first).to_be_visible()
-                inspect_ledger(page)
-                ctx.close()
-                continue
-            field=page.get_by_role('textbox',name='实验名称',exact=True)
-            field.fill(name)
-            field.press('Enter')
-            choose(page,'对照参数','最多持仓数')
-            expect(page.get_by_role('textbox',name='对照取值（逗号分隔）')).to_have_value('4,10,20')
-            page.get_by_role('button',name='保存草稿').click()
-            expect(page.get_by_role('heading',name=name,exact=True)).to_be_visible()
-            page.get_by_role('button',name='复制实验').click()
-            expect(field).to_have_value(name+' · 副本')
-            field.fill(name+' · 回测')
-            field.press('Enter')
-            page.get_by_role('button',name='运行回测',exact=True).click()
-            expect(page.get_by_role('heading',name=name+' · 回测',exact=True)).to_be_visible()
-            page.reload()
-            expect(page.get_by_role('heading',name=name+' · 回测',exact=True)).to_be_visible()
-            finished(page)
-            page.get_by_text('重命名',exact=True).click()
-            rename=page.get_by_role('textbox',name='实验显示名称')
-            rename.fill(name+' · 已核对')
-            rename.press('Enter')
-            page.get_by_role('button',name='更新实验名称').click()
-            expect(page.get_by_role('heading',name=name+' · 已核对',exact=True)).to_be_visible()
-            page.screenshot(path=str(directory/'comparison.png'),full_page=True)
-            page.get_by_role('button',name='查看逐日账本').click()
-            expect(page.get_by_text('期初资金',exact=False).first).to_be_visible()
-            page.reload()
-            expect(page.get_by_text('期初资金',exact=False).first).to_be_visible()
-            expect(page.get_by_role('heading',name='历史回测',exact=True)).to_be_visible()
-            inspect_ledger(page)
-            if train_template:
-                model_run=train_in_browser(page,port,train_template,name)
-                reuse_after_closing(browser,port,model_run)
-            ctx.close()
+        ctx=browser.new_context(viewport={'width':1440,'height':980},reduced_motion='reduce')
+        page=ctx.new_page()
+        page.set_default_timeout(30000)
+        page.goto(origin+'/?'+urlencode({'page':'研究实验'}))
+        expect(page.get_by_role('heading',name='研究实验',exact=True)).to_be_visible()
+        back=page.get_by_role('button',name='返回实验目录')
+        back.or_(page.get_by_role('button',name='新建实验')).first.wait_for()
+        if back.is_visible():
+            back.click()
+        page.get_by_role('button',name='新建实验').click()
+        page.get_by_role('textbox',name='实验名称',exact=True).fill(name)
+        page.get_by_role('button',name='创建并打开').click()
+        expect(page.get_by_role('heading',name=name,exact=True)).to_be_visible()
+        study=next(s['id'] for s in store.studies() if s['name']==name)
+        original_model=None
+        page.get_by_role('button',name='新增回测配置').click()
+        if source_run:
+            catalog=Catalog(store)
+            old=catalog.accounts[f'local/{source_run}/0']
+            original_model=old['model']
+            owner=old['study']
+            page.get_by_text('引用其他实验',exact=True).click()
+            names=dated_labels((k,s['name'],s['created']) for k,s in catalog.studies.items() if any(
+                m['owner']==k and m['source'] for m in catalog.models.values()))
+            choose(page,'来源实验',names[owner])
+            choose(page,'预测档案',catalog.model_entries(owner)[original_model])
+        field=page.get_by_role('textbox',name='运行名称',exact=True)
+        field.fill(name+' · 参数')
+        field.press('Enter')
+        choose(page,'对照参数','最多持仓数')
+        values=page.get_by_role('textbox',name='对照取值（逗号分隔）')
+        values.fill('4,8,12')
+        values.press('Enter')
+        cash=page.get_by_role('spinbutton',name='初始资金（元）',exact=True)
+        cash.fill('250000')
+        cash.press('Enter')
+        for part,value in [('year','2025'),('month','02'),('day','28')]:
+            segment=page.get_by_role('spinbutton',name=part+', 回测结束',exact=True)
+            segment.click()
+            segment.press_sequentially(value)
+        day_button=page.get_by_role('grid').get_by_role('button',name=re.compile('2025年2月28日|February 28, 2025'))
+        if day_button.is_visible():
+            day_button.click()
+        else:
+            page.keyboard.press('Enter')
+        expect(page.get_by_text('2025-01-02 至 2025-02-28',exact=False)).to_be_visible()
+        page.get_by_text('分段费率与成交示例',exact=True).click()
+        changes=page.get_by_role('spinbutton',name='费用变更次数')
+        changes.fill('1')
+        changes.press('Enter')
+        minimum=page.get_by_role('spinbutton',name='第 1 段最低佣金（元）')
+        minimum.fill('3')
+        minimum.press('Enter')
+        expect(page.get_by_text('2025-01-02 · 买入费用和滑点 13.00 元',exact=False)).to_be_visible()
+        page.screenshot(path=str(directory/'desktop.png'))
+        # No explicit submission, even after closing the entire browser context.
+        ctx.close()
+        ctx=browser.new_context(viewport={'width':390,'height':844})
+        page=ctx.new_page()
+        page.goto(origin)
+        expect(page.get_by_role('textbox',name='运行名称',exact=True)).to_have_value(name+' · 参数')
+        expect(page.get_by_role('spinbutton',name='初始资金（元）')).to_have_value('250000.00')
+        expect(page.get_by_role('textbox',name='对照取值（逗号分隔）')).to_have_value('4,8,12')
+        if not page.get_by_role('spinbutton',name='费用变更次数').is_visible():
+            page.get_by_text('分段费率与成交示例',exact=True).click()
+        expect(page.get_by_role('spinbutton',name='第 1 段最低佣金（元）')).to_have_value('3.0000')
+        assert not store.list(study) and {r['id'] for r in store.list()}==before
+        page.screenshot(path=str(directory/'mobile.png'))
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+        page.get_by_role('button',name='保存草稿',exact=True).click()
+        expect(page.get_by_role('heading',name=name+' · 参数',exact=True)).to_be_visible()
+        draft=store.list(study)[0]['id']
+        assert store.get(draft)['state']=='draft'
+        page.get_by_role('button',name='复制运行配置').click()
+        field=page.get_by_role('textbox',name='运行名称',exact=True)
+        expect(field).to_have_value(name+' · 参数 · 副本')
+        field.fill(name+' · 对照')
+        field.press('Enter')
+        page.get_by_role('button',name='运行回测',exact=True).click()
+        expect(page.get_by_role('heading',name=name+' · 对照',exact=True)).to_be_visible()
+        key=parse_qs(urlsplit(page.url).query)['experiment'][0]
+        ctx.close()
+        ctx=browser.new_context(viewport={'width':1440,'height':980})
+        page=ctx.new_page()
+        page.goto(origin+'/?'+urlencode({'page':'研究实验','experiment':key}))
+        finished(page)
+        row=store.get(key)
+        result=store.result(key)['results']
+        assert row['parent']==draft and len(store.list(study))==2
+        assert [r['spec']['positions'] for r in result]==[4,8,12]
+        assert {r['spec']['stop'] for r in result}=={'2025-02-28'}
+        assert all(r['spec']['segments'][0]['minimum']==3 and r['account']['contract']['initial_cash']==250000 for r in result)
+        if original_model:
+            assert {r['prediction']['id'] for r in result}=={original_model}
+            assert Catalog(store).models[original_model]['owner']==owner
+        page.screenshot(path=str(directory/'comparison.png'))
+        page.get_by_role('button',name='查看逐日账本').click()
+        inspect_ledger(page)
+        if original_model:
+            page.goto(origin+'/?'+urlencode({'page':'模型研究','result':f'local/{key}/1'}))
+            expect(page.get_by_text('模型来源 · '+catalog.studies[owner]['name'],exact=True)).to_be_visible()
+            page.get_by_role('button',name='查看此模型的回测').click()
+            expect(page.get_by_role('combobox',name='模型账户',exact=True)).to_have_value(Catalog(store).account_labels(study,original_model)[f'local/{key}/1'])
+            # Move just the draft and follow its original link again.
+            link=origin+'/?'+urlencode({'page':'研究实验','experiment':draft})
+            page.goto(link)
+            page.get_by_text('运行编号与归属',exact=True).click()
+            targets=dated_labels((s['id'],s['name'],s['created']) for s in store.studies() if s['id']!=study)
+            choose(page,'移入实验',targets[owner])
+            page.get_by_role('button',name='移动此运行').click()
+            expect(page.get_by_role('heading',name=catalog.studies[owner]['name'],exact=True)).to_be_visible()
+            page.goto(link)
+            expect(page.get_by_role('heading',name=catalog.studies[owner]['name'],exact=True)).to_be_visible()
+            assert [r['id'] for r in store.list(study)]==[key]
+        if train_template:
+            train_in_browser(page,port,train_template,name)
+        ctx.close()
         browser.close()
-    print('desktop + mobile: '+name,flush=True)
+    print('Verified study creation, autosave, draft, copy, prediction reuse, real accounts and historical links.',flush=True)
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port',type=int,required=True)
     parser.add_argument('--screenshots',type=Path,required=True)
-    parser.add_argument('--train-template',help='已完成的 5 日训练配置编号，额外验证网页重训和模型深链接')
+    parser.add_argument('--source-run',help='有完整预测并覆盖 2025 年 1、2 月的训练运行，用于跨实验引用')
+    parser.add_argument('--train-template',help='已完成的短区间 5 日训练配置，额外验收网页重训')
     args=parser.parse_args()
-    run(args.port,args.screenshots,args.train_template)
+    run(args.port,args.screenshots,args.train_template,args.source_run)

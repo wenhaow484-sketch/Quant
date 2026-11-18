@@ -1,8 +1,20 @@
-export default function render({data,parentElement}) {
+export default function render({data,parentElement,setStateValue}) {
   const root=parentElement.querySelector('.mount'), records=data.rows;
-  const prior=root.querySelector('canvas'), same=prior?.dataset.account===data.account;
-  const saved=same?prior.dataset.date:null;
-  const range=same?[Number(prior.dataset.left),Number(prior.dataset.right)]:[0,records.length-1];
+  const prior=root.querySelector('canvas'), same=prior?.dataset.view===data.viewKey && prior?.dataset.account===data.account;
+  const content=JSON.stringify([data.benchmark,Boolean(data.index),data.issues,records.length,data.name]);
+  if (same && prior.dataset.content===content) {
+    // A pin or zoom acknowledgement must not interrupt the next keyboard action or drag.
+    prior.publish=setStateValue;
+    const observer=new ResizeObserver(prior.drawCurve);
+    observer.observe(prior);
+    return ()=>observer.disconnect();
+  }
+  const selection=data.selection?.account===data.account?data.selection:{};
+  const saved=same?prior.dataset.date:selection.date;
+  const indexOf=date=>records.findIndex(r=>r.date===date);
+  const first=indexOf(selection.start),last=indexOf(selection.end);
+  const range=same?[Number(prior.dataset.left),Number(prior.dataset.right)]:
+    first>=0&&last>=first?[first,last]:[0,records.length-1];
   root.replaceChildren();
   const el=(tag,cls,text)=>{const t=document.createElement(tag);if(cls)t.className=cls;if(text!==undefined)t.textContent=text;return t;};
   const wrap=el('div','surface'), legend=el('div','legend'), canvas=el('canvas','curve'),tip=el('div','tip'),book=el('div','book');
@@ -12,10 +24,12 @@ export default function render({data,parentElement}) {
     const s=el('span','chart-key');s.append(el('i',cls),document.createTextNode(label));legend.append(s);
   }
   canvas.tabIndex=0;canvas.setAttribute('role','application');canvas.setAttribute('aria-label','净值曲线，左右方向键移日期，回车固定，拖动缩放，双击还原');
-  canvas.dataset.account=data.account;tip.setAttribute('role','tooltip');
+  canvas.dataset.account=data.account;canvas.dataset.view=data.viewKey;canvas.dataset.content=content;
+  canvas.publish=setStateValue;tip.setAttribute('role','tooltip');
   wrap.append(legend,canvas,el('div','caption','悬停查看持仓，点击固定日期。拖动缩放，双击恢复完整区间。'),tip,book);root.append(wrap);
   let pinned=saved?records.findIndex(r=>r.date===saved):0;if(pinned<0)pinned=0;
   let [lo,hi]=range, hover=null,down=null;
+  const persist=()=>canvas.publish('selection',{account:data.account,date:records[pinned].date,start:records[lo].date,end:records[hi].date});
   const left=50,right=15,top=18,bottom=32;
   const x=(i,w)=>left+(i-lo)/Math.max(1,hi-lo)*(w-left-right);
   const closest=offset=>Math.max(lo,Math.min(hi,Math.round(lo+(offset-left)/(canvas.clientWidth-left-right)*(hi-lo))));
@@ -74,18 +88,19 @@ export default function render({data,parentElement}) {
   }
   canvas.onpointermove=e=>{const rect=canvas.getBoundingClientRect();hover=closest(e.clientX-rect.left);show(hover,e.clientX,e.clientY);draw();};
   canvas.onpointerleave=()=>{hover=null;tip.classList.remove('show');draw();};
-  canvas.onpointerdown=e=>{down=closest(e.clientX-canvas.getBoundingClientRect().left);};
+  canvas.onpointerdown=e=>{down=closest(e.clientX-canvas.getBoundingClientRect().left);canvas.setPointerCapture(e.pointerId);};
   canvas.onpointercancel=()=>{down=null;};
   canvas.onpointerup=e=>{if(down===null)return;const i=closest(e.clientX-canvas.getBoundingClientRect().left);
     if(Math.abs(i-down)>3){lo=Math.min(i,down);hi=Math.max(i,down);}else{pinned=i;detail(i);}
-    down=null;hover=null;tip.classList.remove('show');draw();};
-  canvas.ondblclick=()=>{lo=0;hi=records.length-1;draw();};
+    down=null;hover=null;tip.classList.remove('show');draw();persist();};
+  canvas.ondblclick=()=>{lo=0;hi=records.length-1;draw();persist();};
   canvas.onkeydown=e=>{
-    if(e.key==='Enter' || e.key===' '){e.preventDefault();pinned=hover??pinned;detail(pinned);draw();}
+    if(e.key==='Enter' || e.key===' '){e.preventDefault();pinned=hover??pinned;detail(pinned);draw();persist();}
     if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();
       hover=e.key==='Home'?lo:e.key==='End'?hi:Math.min(hi,Math.max(lo,(hover??pinned)+(e.key==='ArrowLeft'?-1:1)));
       const rect=canvas.getBoundingClientRect();show(hover,rect.left+x(hover,rect.width),rect.top+20);draw();}
   };
+  canvas.drawCurve=draw;
   detail(pinned);draw();const observer=new ResizeObserver(draw);observer.observe(canvas);
   return ()=>observer.disconnect();
 }
