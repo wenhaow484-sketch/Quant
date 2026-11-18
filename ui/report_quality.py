@@ -2,10 +2,13 @@
 
 import streamlit as st
 from quant_core.lab_store import LabStore
+from quant_core.published_experiments import PublicationReader
 from ui.view_state import saved, user_change
 
 from quant_core.workbench_factors import finance_label
 from ui.report_layout import component, count, esc, grid_table, heading, pct, section, statistics
+from ui.early_history import show_early_history
+from ui.early_financial_inputs import show_early_financial_inputs
 from ui.report_sources import QualityIndex, REASONS, SOURCE_ERRORS, current_finance_version, source_issue
 
 
@@ -50,6 +53,12 @@ def quality_page(settings):
             user_change(store, scope, cell={'factor':value['factor'],'month':value['month']})
 
     component('timeline')(data=data, key='coverage_matrix', on_cell_change=choose)
+    reader = PublicationReader(settings)
+    for panel, label in [(show_early_history, '早期行情'), (show_early_financial_inputs, '早期财务')]:
+        try:
+            panel(reader, 'quality')
+        except SOURCE_ERRORS as exc:
+            st.warning(label + '来源待核 · ' + source_issue(exc))
     if not selected:
         return
     key, month = selected['factor'], selected['month']
