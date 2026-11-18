@@ -7,6 +7,7 @@ from quant_core.lab_benchmark import planned_buy_mask
 
 from ui.report_sources import parquet
 from ui.presentation import value_label
+from ui.security_attribution import show_securities
 
 
 def show_attribution(reader,account,phase,key):
@@ -114,6 +115,11 @@ def show_study_comparison(reader,study,key,end):
             market=exposure['candidate_cap'][day]
             st.caption(f"当日冻结候选 {market['candidates']:,} 只，已知市值 {market['known_caps']:,} 只，"
                        f"中位数 {market['median_cap_cny']/1e8:.2f} 亿元。行业和市值用于事后归因；历史可得日待核。")
+    if window=='historical':
+        try:
+            show_securities(reader, release['historical'], key)
+        except (OSError,ValueError) as error:
+            st.warning(f'逐股归因发布文件无法核验（{type(error).__name__}），请检查本地发布版本。')
     with st.expander('三动量前瞻留档进度'):
         plan=reader.json(release['deployment'])
         folder=reader.file(release['deployment']).parent/'status'
