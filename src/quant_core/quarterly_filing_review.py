@@ -15,6 +15,7 @@ from .financial_filing_subjects import read
 from .lake import json_new, parquet_new, sha256
 from .locking import exclusive_file_lock
 from .market_month import file_reference
+from .replay_inputs import FrozenReader
 
 PROTOCOL = PROJECT_ROOT / 'config/financial_review_v1.json'
 
@@ -55,6 +56,19 @@ def sample_quarter(info, days, period, cutoff, design):
 
 
 def freeze(settings, period):
+    publication = PROTOCOL.parent / 'financial_review_release_v1.json'
+    if publication.exists():
+        release = read(publication)
+        if release.get('sample_period') == period:
+            registered = FrozenReader(settings)
+            report = registered.json(release['quarterly_review'])
+            frame_ref = report['dependencies']['frame']
+            record = registered.json(frame_ref)
+            if (report['period'] != period or record['dependencies']['period'] != period
+                    or record['dependencies']['sampling_protocol'] != sha256(PROTOCOL)):
+                raise ValueError('已发布抽样框与登记方案不一致')
+            registered.file(record['outputs']['sample'])
+            return registered.file(frame_ref)
     _, _, reader, _, parts, _, _ = inputs(settings)
     design = read(PROTOCOL)
     pin = read(PROTOCOL.parent / design['exploration'])
