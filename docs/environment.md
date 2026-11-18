@@ -60,6 +60,8 @@ python scripts/run_tests.py
 
 静态错误扫描覆盖活动 Python 目录。格式和类型检查从新个股查询边界起步。CI 使用完整 Git 历史校验冻结实现，只运行隔离合成测试。Playwright Python 包用于合成的浏览器验收入口回归。真实浏览器联测另需 Chrome 与本机发布库。[工作流定义](../.github/workflows/offline-tests.yml)
 
+Windows 受限会话在 Streamlit AppTest 建立 asyncio 本机 socketpair 时可能停在 `socket.accept`。本次在允许本机回环通信的普通 Windows 会话复测菜单切换和 13 个合成工作台用例，全部通过；数据仍指向隔离临时目录。
+
 ## 配置和数据边界
 
 配置读取顺序为显式 `--config`、`QUANT_CONFIG`、被忽略的 `config/local.toml`、`config/settings.example.toml`。模板使用通用数据根目录，本机实际数据根目录由本地配置或 `QUANT_DATA_ROOT` 指定。`warehouse_v1` 是新的独立子目录；程序不扫描旧 Parquet 目录，也不把旧库当作新 catalog。
