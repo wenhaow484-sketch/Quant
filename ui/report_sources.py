@@ -39,6 +39,9 @@ def local_json(name):
 
 def current_finance_version():
     """Only the verified data and matching quality references together publish a new UI version."""
+    if (PROJECT_ROOT/'config/target_recovery_release_v1.json').is_file():
+        if local_json('config/target_recovery_release_v1.json').get('published') is True:
+            return RECOVERY_VERSION
     release_file=PROJECT_ROOT/'config/ml_complete_release_v9.json'
     if release_file.is_file():
         release=local_json('config/ml_complete_release_v9.json')

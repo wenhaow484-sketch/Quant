@@ -1,5 +1,7 @@
 # A 股 AI 辅助量化研究系统
 
+工作台默认展示 V9 定向补缺版。八项财务与估值指标共同覆盖 5,982,275／6,566,854 个量价合格证券日（91.10%）。数据质量页可按月、日查看缺因，因子卡列出本轮新增与退出。原始 V9 可继续用 `load_month(month, version="v9")` 读取。[补缺结果与新版读取方法](docs/target_recovery_v1.md) · [原始 V9](docs/ml_complete_v9.md)
+
 财务与估值 V9 已发布。八项在 6,566,854 个量价合格证券日中共同覆盖 88.37%，工作台默认展示 V9。用 `load_month(month, version="v9")` 读取；旧版继续按原版本号读取。[逐项覆盖与剩余原因](docs/ml_complete_v9.md)
 
 财务 V8 已按 70 个月重算。用 `load_month(month, version="v8")` 读取。八项在量价合格池共同覆盖 82.78%，工作台的时间轴可查看当月逐日结果。[实际补回、证据和剩余原因](docs/ml_disclosure_v8.md)
