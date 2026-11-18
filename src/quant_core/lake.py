@@ -58,7 +58,7 @@ def sha256(path):
     return h.hexdigest()
 
 
-def json_new(path, value):
+def json_new(path, value, *, before_publish=None):
     path = Path(path)
     if path.exists():
         raise FileExistsError("拒绝覆盖 JSON")
@@ -69,6 +69,8 @@ def json_new(path, value):
             f.flush()
             os.fsync(f.fileno())
         # 与Parquet相同：同目录完整写入后排他发布，中断不留下可见的半份清单。
+        if before_publish is not None:
+            before_publish()
         if os.name == "nt":
             os.rename(partial,path)
         else:

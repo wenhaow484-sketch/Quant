@@ -114,3 +114,24 @@ def show_study_comparison(reader,study,key,end):
             market=exposure['candidate_cap'][day]
             st.caption(f"当日冻结候选 {market['candidates']:,} 只，已知市值 {market['known_caps']:,} 只，"
                        f"中位数 {market['median_cap_cny']/1e8:.2f} 亿元。行业和市值用于事后归因；历史可得日待核。")
+    with st.expander('三动量前瞻留档进度'):
+        plan=reader.json(release['deployment'])
+        folder=reader.file(release['deployment']).parent/'status'
+        latest=max(folder.glob('*.json'),default=None)
+        if latest is None:
+            st.info('已登记 20 个决策日，等待首次状态发布。')
+            return
+        status=reader.json(json.loads(latest.read_text(encoding='utf8')))
+        if status['deployment']!=release['deployment']:
+            raise ValueError('前瞻状态与模型登记不符')
+        counts=status['counts']
+        st.write(f"已登记 {status['expected']} 日 · 准时 {counts['on_time']} · 迟到 {counts['late']} · "
+                 f"缺失 {counts['missing']} · 接收窗口内 {counts['due']} · 待开始 {counts['pending']}")
+        labels=dict(on_time='准时',late='迟到',missing='缺失',due='接收窗口内',pending='待开始')
+        days=pd.DataFrame(status['sessions']).drop(columns='event')
+        days['status']=days.status.map(labels)
+        st.dataframe(days.rename(columns=dict(signal='信号日',decision='决策日',status='状态',attempts='已结束的接收尝试',
+                evaluated='已评价',received_at='实际收到',generated_at='实际评分',candidates='评分数',last_issue='最近缺因')),
+                hide_index=True,width='stretch')
+        stamp=pd.Timestamp(status['as_of']).tz_convert('Asia/Shanghai')
+        st.caption(f"状态发布于 {stamp:%Y-%m-%d %H:%M} · 模型 {plan['model_version']} · 成熟后追加报价评价")

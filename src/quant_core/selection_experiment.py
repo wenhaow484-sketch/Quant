@@ -112,7 +112,7 @@ def verify_release(settings):
                     if con.execute(sql,[base,other]).fetchone() is not None:
                         raise ValueError('不同方法预测的完整证券日键不一致')
             counts[window]=dict(prediction_keys=rows,months=len(months),paired_days=len(navs['XGBoost'].date.unique()))
-        for name in ('exposure','quote_diagnostics','bp_coverage'):
+        for name in ('exposure','quote_diagnostics','bp_coverage','deployment'):
             reader.json(pins[name])
         for ref in pins['early_months']:
             review=reader.json(ref)

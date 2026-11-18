@@ -25,6 +25,10 @@ def actual_now():
     return datetime.now(timezone.utc)
 
 
+class MissedDecision(ValueError):
+    """Actual scoring or commitment finished after the registered decision."""
+
+
 def aware(value):
     t = pd.Timestamp(value)
     if pd.isna(t) or t.tzinfo is None:
@@ -48,7 +52,7 @@ def classify_record(mode, generated_at, snapshot, model_record):
         raise ValueError('尚未过计划决策时间，不属于迟生成记录')
     if mode == 'prospective':
         if now >= decision:
-            raise ValueError('已经过计划决策时间，不能标记prospective')
+            raise MissedDecision('已经过计划决策时间，不能标记prospective')
         if (snapshot['mode'] != 'incremental' or retrieved is None
                 or snapshot['validation_status'] != 'verified_incremental_snapshot'
                 or snapshot['quality_gaps'] or aware(model_record['fit_cutoff']) >= now):
@@ -97,6 +101,8 @@ def verify_archive(settings, *, reader=None):
             raise ValueError('留档记录未成功提交')
         if aware(record['generated_at_utc']) > aware(event['committed_at_utc']):
             raise ValueError('留档生成时间晚于提交时间')
+        if record.get('record_mode')=='prospective' and aware(event['committed_at_utc'])>=aware(record['planned_decision_at']):
+            raise ValueError('前瞻记录提交晚于决策')
         for item in [*record['outputs'].values(), *record['sources']]:
             reader.file(item,data_root=item.get('root')=='data_root')
         if record['kind'] not in ('prediction_record_v1','prediction_evaluation_v1'):
@@ -113,6 +119,14 @@ def _append(settings, kind, details, frame, sources, *, generated_at):
     root = archive_root(settings)
     with exclusive_archive(root):
         entries = verify_archive(settings)
+        if kind=='prediction_record_v1' and details.get('deployment') and details['record_mode']=='prospective':
+            for entry in entries:
+                prior=entry['record']
+                if (prior.get('deployment')==details['deployment'] and prior.get('record_mode')=='prospective'
+                        and prior['planned_decision_at']==details['planned_decision_at']):
+                    if prior['input_snapshot']!=details['input_snapshot']:
+                        raise ValueError('该决策日已提交另一份前瞻输入')
+                    return entry['reference']
         directory = root/'batches'/uuid.uuid4().hex
         directory.mkdir(parents=True,exist_ok=False)
         path = directory/'rows.parquet'
@@ -128,12 +142,21 @@ def _append(settings, kind, details, frame, sources, *, generated_at):
         for ref in sources:
             checked.file(ref,data_root=ref.get('root')=='data_root')
         checked.file(record['outputs']['rows'])
+        committed=actual_now()
+        if details.get('record_mode')=='prospective' and aware(committed)>=aware(details['planned_decision_at']):
+            raise MissedDecision('已经过计划决策时间，不能提交prospective')
         event = dict(schema_version=1,sequence=len(entries)+1,
             previous=entries[-1]['reference'] if entries else None,record=record_ref,
-            committed_at_utc=actual_now().isoformat())
+            committed_at_utc=committed.isoformat())
         target = root/'events'/f'{len(entries)+1:08d}.json'
         target.parent.mkdir(exist_ok=True)
-        json_new(target,event)
+        def check_deadline():
+            if aware(actual_now())>=aware(details['planned_decision_at']):
+                raise MissedDecision('已经过计划决策时间，不能发布prospective')
+        if details.get('record_mode')=='prospective':
+            json_new(target,event,before_publish=check_deadline)
+        else:
+            json_new(target,event)
         return file_reference(settings,target)
 
 
@@ -199,8 +222,22 @@ def create_replay_snapshot(settings, experiment_ref, cell, signal_date):
     return file_reference(settings,directory/'snapshot.json')
 
 
-def capture_prediction(settings, request):
+def score_snapshot(reader,source,model_record,frame,plan):
     import xgboost as xgb
+    if xgb.__version__!=source['versions']['xgboost']:
+        raise ValueError('预测运行依赖与模型来源不同')
+    model=xgb.Booster()
+    model.load_model(reader.file(model_record['model']))
+    model.set_param({'nthread':plan.training['parameters']['nthread']})
+    matrix,_=named_matrix(frame,ModelSpec(model_record['feature_model'],tuple(model_record['feature_names'])))
+    ranked=rank_candidates(frame.assign(xgb=model.inplace_predict(matrix)),'xgb',plan.backtest)
+    scores=ranked[['stock_code','trade_date','security_id','xgb','rank','tie_key']].rename(columns={'xgb':'score'})
+    if not np.isfinite(scores.score).all() or len(scores)!=len(frame):
+        raise ValueError('完整预测分数不合法')
+    return scores
+
+
+def capture_prediction(settings, request):
     import hashlib
     exact_keys(request,('schema_version','snapshot','mode'),'预测留档请求')
     if type(request['schema_version']) is not int or request['schema_version']!=1:
@@ -222,7 +259,12 @@ def capture_prediction(settings, request):
     plan=ExperimentPlan.from_record(source['configuration'])
     policy=snapshot['cell'].removeprefix(model_record['feature_model']+'_')
     decision=aware(snapshot['planned_decision_at'])
-    if not any(w['policy']==policy and aware(w['valid_from'])<=decision<aware(w['valid_to']) for w in model_record['prediction_windows']):
+    if snapshot.get('mode')=='incremental' or request['mode']=='prospective':
+        if snapshot.get('mode')!='incremental' or not snapshot.get('deployment'):
+            raise ValueError('真实前瞻要求独立登记及接收凭证')
+        from .forward_campaign import verify_snapshot
+        verify_snapshot(settings,reader,snapshot,model_record)
+    elif not any(w['policy']==policy and aware(w['valid_from'])<=decision<aware(w['valid_to']) for w in model_record['prediction_windows']):
         raise ValueError('模型不在该计划入场时点的有效窗口')
     calendar=pd.DatetimeIndex(pd.to_datetime(snapshot['calendar_dates']))
     day=pd.Timestamp(snapshot['signal_date'])
@@ -241,20 +283,12 @@ def capture_prediction(settings, request):
             or hashlib.sha256(key_bytes(frame)).hexdigest()!=snapshot['candidate_keys_sha256']
             or not frame.earliest_decision_at.eq(decision).all() or not frame.feature_available_at.lt(decision).all()):
         raise ValueError('完整候选键/时序与快照不符')
-    if xgb.__version__!=source['versions']['xgboost']:
-        raise ValueError('预测运行依赖与模型来源不同')
-    model=xgb.Booster();model.load_model(reader.file(model_record['model']))
-    model.set_param({'nthread':plan.training['parameters']['nthread']})
-    matrix,_=named_matrix(frame,ModelSpec(model_record['feature_model'],tuple(model_record['feature_names'])))
-    frame['score']=model.inplace_predict(matrix)
+    scores=score_snapshot(reader,source,model_record,frame,plan)
+    reader.confirm_unchanged()
     generated=actual_now()
     mode=classify_record(request['mode'],generated,snapshot,model_record)
-    ranked=rank_candidates(frame.assign(xgb=frame.score),'xgb',plan.backtest)
-    scores=ranked[['stock_code','trade_date','security_id','score','rank','tie_key']].copy()
-    if not np.isfinite(scores.score).all() or len(scores)!=len(frame):
-        raise ValueError('完整预测分数不合法')
-    reader.confirm_unchanged()
     return _append(settings,'prediction_record_v1',dict(record_mode=mode,input_snapshot=request['snapshot'],
+        deployment=snapshot.get('deployment'),
         data_cutoff_at=snapshot['data_cutoff_at'],data_retrieved_at=snapshot['data_retrieved_at'],
         data_age_seconds=(aware(generated)-aware(snapshot['data_cutoff_at'])).total_seconds(),
         data_fetch_delay_seconds=(aware(snapshot['data_retrieved_at'])-aware(snapshot['data_cutoff_at'])).total_seconds() if snapshot['data_retrieved_at'] else None,
@@ -270,7 +304,7 @@ def capture_prediction(settings, request):
         list(reader.inputs.values()),generated_at=generated)
 
 
-def append_evaluation(settings, prediction_event, labels_ref):
+def append_evaluation(settings, prediction_event, labels_ref, *, evidence=()):
     checked_reference(prediction_event);checked_reference(labels_ref)
     reader=FrozenReader(settings)
     entries=verify_archive(settings,reader=reader)
@@ -300,4 +334,4 @@ def append_evaluation(settings, prediction_event, labels_ref):
     reader.confirm_unchanged()
     return _append(settings,'prediction_evaluation_v1',dict(prediction_event=prediction_event,labels=labels_ref,
         evaluation_status='mature_subset' if len(known) else 'pending_no_mature_labels',metrics=json_values(metrics)),joined,
-        [prediction_event,labels_ref,prediction['outputs']['rows']],generated_at=generated)
+        [prediction_event,labels_ref,prediction['outputs']['rows'],*evidence],generated_at=generated)

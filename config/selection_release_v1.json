@@ -8,5 +8,7 @@
   "early_months": [
     {"path":"reports/selection_pilot_review_9412ce1f4f101db97f37b68db720edb2a063a34b0351c9d44a0a67121a75acf3.json","sha256":"163302aff489f8893a69e9bae27772937104a962fecee8fe17688c22bddcf8ad"},
     {"path":"reports/selection_pilot_review_c15f5a78a77f956d95642ee668255b30f20f356e380014b80958f0db6560698b.json","sha256":"bc897de269022357f970a704b30526f07ab89a20907fa5a50f220c6cad14c7a4"}
-  ]
+  ],
+  "deployment": {"path":"reports/forward_momentum_v1/deployment.json","sha256":"750005032bbf8c37d5c9c2c1be567bad65c9bc2f434926d0a752c7905c689c1b"},
+  "preflight": {"path":"reports/forward_momentum_v1/preflight/2026-11-17/28db52027a4a49b7aff82881def4e1cc/result.json","sha256":"ee4fcaeab52f161e2a4b6df278d2fb03bf728599c622778ebbd48f8c69d37952"}
 }

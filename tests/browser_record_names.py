@@ -138,7 +138,7 @@ def check_page(origin, store):
           f'{len(before)} runs and {len(refs)} publication hashes unchanged.',flush=True)
 
 
-def main():
+def main(check=check_page):
     store = LabStore(load_settings())
     with TemporaryDirectory(prefix='quant-name-check-') as tmp:
         sandbox = Path(tmp)
@@ -184,9 +184,14 @@ main()
                     if monotonic()>limit or server.poll() is not None:
                         raise RuntimeError(f'隔离工作台未就绪：{last}\n'+log.read_text(encoding='utf8',errors='replace')[-1500:])
                     sleep(.2)
-                check_page(origin,store)
+                check(origin,store)
             finally:
-                server.terminate()
+                if os.name=='nt' and server.poll() is None:
+                    # Windows 虚拟环境启动器有时保留实际的 Streamlit 子进程及日志句柄。
+                    subprocess.run(['taskkill','/PID',str(server.pid),'/T','/F'],check=False,
+                                   capture_output=True,timeout=12,creationflags=subprocess.CREATE_NO_WINDOW)
+                elif server.poll() is None:
+                    server.terminate()
                 server.wait(timeout=15)
 
 
