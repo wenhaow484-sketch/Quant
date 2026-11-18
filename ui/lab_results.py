@@ -143,13 +143,20 @@ def model_view(settings):
     if scores.open:
         with scores:
             from quant_core.security_day import local_sources
+            from ui.report_sources import SOURCE_ERRORS, source_issue
             source = catalog.accounts.get(model['source'])
-            if source is None:
-                st.warning('原训练登记缺档，无法核验本模型的逐日输入。')
+            sources, windows = None, None
+            if source is not None:
+                try:
+                    record = store.result(source['run'])
+                    sources = local_sources(reader, record)
+                    windows = record.get('window_index')
+                except SOURCE_ERRORS as exc:
+                    st.warning('个股输入来源待核 · ' + source_issue(exc))
             else:
-                record = store.result(source['run'])
-                daily_scores(store, scope, reader, m, catalog.accounts[account_link]['item']['account'],
-                             local_sources(reader, record), windows=record.get('window_index'))
+                st.warning('原训练登记缺档，个股输入来源待核。')
+            daily_scores(store, scope, reader, m, catalog.accounts[account_link]['item']['account'],
+                         sources, windows=windows)
     if st.button('查看此模型的回测',key='lab_model_account'):
         goto('历史回测',account_link)
 
@@ -181,10 +188,10 @@ def daily_scores(store,scope,reader,model,account,sources,*,windows=None,frozen_
     else:
         table = score_table(files, day, code)
     data_table(table.rename(columns=dict(stock_code='股票',rank='排名',score='预测分数')))
-    if code:
+    if code and sources is not None:
         from ui.security_day import render_security_day
         render_security_day(reader, model, account, day, code, *sources, windows=windows, replayed_rank=replayed_rank)
-    else:
+    elif not code and sources is not None:
         st.caption('输入完整证券代码可展开证券日透视，核对原始因子、财报披露及所选账户的订单。')
 
 

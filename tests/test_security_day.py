@@ -2,8 +2,10 @@
 
 import tempfile
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import duckdb
 import pandas as pd
@@ -45,3 +47,24 @@ class SecurityDayTest(unittest.TestCase):
             apply_fills(values, changes, "factor")
         with self.assertRaises(ValueError):
             apply_fills(values, pd.concat([changes, changes]), "factor")
+
+    @unittest.skipUnless(find_spec("streamlit"), "Streamlit workbench environment required")
+    def test_scores_stay_readable_without_a_training_input_manifest(self):
+        from ui import lab_results
+
+        reader = SimpleNamespace(file=lambda ref: "frozen.parquet")
+        model = {"parts": {"2024-01": [{"sha256": "a" * 64}]}}
+        scores = pd.DataFrame([{"stock_code": "000001.SZ", "rank": 7, "score": 0.051}])
+        with (
+            patch.object(lab_results, "select", side_effect=["2024-01", "2024-01-02"]),
+            patch.object(lab_results, "text_field", return_value="000001.SZ"),
+            patch("ui.security_day.score_days", return_value=["2024-01-02"]),
+            patch("ui.security_day.score_table", return_value=scores),
+            patch("ui.security_day.render_security_day") as inspect,
+            patch.object(lab_results, "data_table") as show,
+        ):
+            lab_results.daily_scores(None, "orphan", reader, model, {}, None)
+        pd.testing.assert_frame_equal(
+            show.call_args.args[0], scores.set_axis(["股票", "排名", "预测分数"], axis=1)
+        )
+        inspect.assert_not_called()
