@@ -34,4 +34,9 @@ def main():
 
 
 if __name__=='__main__':
-    main()
+    try:
+        main()
+    except Exception as error:
+        # 工作进程的安全堆栈已写入任务日志，避免默认 traceback 回显配置或异常参数。
+        print('研究任务失败：'+type(error).__name__+'；详情见本地任务状态和日志。',flush=True)
+        raise SystemExit(1)

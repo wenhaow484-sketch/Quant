@@ -10,6 +10,7 @@ from .experiment_runner import assert_m0_portfolio
 from .experiment_samples import KEYS
 from .lab_data import save_frame
 from .lab_spec import contract, fee_calendar
+from .lab_benchmark import evaluate_benchmark
 from .replay_inputs import load_execution_bars
 from .top4_attribution import reconcile
 from .top4_portfolio import simulate, portfolio_metrics
@@ -22,6 +23,17 @@ ORDER_COLUMNS={'date':'datetime64[ns]','signal_date':'datetime64[ns]','due_date'
 HOLD_COLUMNS={'date':'datetime64[ns]','security_id':'str','stock_code':'str','entry_date':'datetime64[ns]',
     'due_date':'datetime64[ns]','mark_date':'datetime64[ns]','value':'float64','stale':'bool','overdue':'bool',
     'entry_units':'float64','entry_post':'float64','entry_basis':'float64'}
+
+
+def normalize_ledger(frame, columns):
+    """Keep absent fills as NaN while stabilizing numeric columns across phases."""
+    for column, dtype in columns.items():
+        if frame.empty:
+            frame[column]=pd.Series(dtype=dtype)
+        elif dtype=='float64':
+            # 未成交订单的 None 不是零成交金额；仅固定类型，不改变交易状态或金额。
+            frame[column]=pd.to_numeric(frame[column],errors='raise').astype('float64')
+    return frame
 
 
 def selected_days(data,model,signal_days,cfg,progress):
@@ -78,9 +90,7 @@ def account_run(data,p,model,out,progress):
         c=replace(cfg,phase=phase)
         frames=simulate(days,prior,bars,signals,name,phase,c.scenario,retired,contract=c,execution_on=rate)
         for frame,columns in zip(frames[1:],(ORDER_COLUMNS,HOLD_COLUMNS)):
-            if frame.empty:
-                for col,typ in columns.items():
-                    frame[col]=pd.Series(dtype=typ)
+            normalize_ledger(frame,columns)
         for dest,frame in zip(tables,frames):
             dest.append(frame)
         nav,orders,_=frames
@@ -109,5 +119,8 @@ def account_run(data,p,model,out,progress):
     results={}
     for key,frame in zip(('nav','orders','holdings','phase_metrics','picks'),[*frames,pd.DataFrame(metrics),picks]):
         results[key]=save_frame(data.settings,out,key,frame)
+    progress('计算逐相位基准超额')
+    benchmark=evaluate_benchmark(data,p,frames[0],out)
     return dict(outputs=results,model=name,phases=phases,contract=cfg.record(),segments=p['segments'],
+                stamp_policy=p.get('stamp_policy','custom'),benchmark=benchmark,
                 checks=checks,scope=scope,start=days[0].date().isoformat(),end=days[-1].date().isoformat())

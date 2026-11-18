@@ -1,6 +1,6 @@
 # 新数据库的运行环境
 
-新实现使用现有 Conda 环境 `pandadata`（Python 3.12），本轮不安装、升级依赖，也不修改 Anaconda base。先在项目根目录确认解释器，再运行命令：
+基础数据实现使用现有 Conda 环境 `pandadata`（Python 3.12），不修改 Anaconda base。研究、工作台和可选验证依赖使用各自隔离环境。先在项目根目录确认解释器，再运行命令：
 
 ```powershell
 conda activate pandadata
@@ -78,6 +78,8 @@ python scripts/warehouse.py query --sql "SELECT count(*) AS n FROM research.dail
 ## 冻结量价实验复现环境
 
 网页端研究任务使用独立的 `.tmp/research-lab-venv`。Python 3.12 下核验的三种算法及依赖版本见 [research-lab 依赖文件](../requirements-research-lab.txt)，安装与解释器配置见[网页研究环境](research_lab.md#研究解释器)。它与下述冻结实验环境分别运行。
+
+2026-11-18 的研究方法验收在该研究虚拟环境补装 PyMuPDF 2.1，用于已有的合成财报 PDF 来源回归；它不是模型训练的必要依赖。页面测试使用独立工作台环境，机器学习/PDF 测试使用研究环境，未修改 Conda `pandadata` 或 Anaconda base。全套与分环境复测结果见[验收记录](research_methods_v1.md#验证与限制)。
 
 固定季度研究和预测留档复用同一研究环境及上述隔离方式，没有安装、升级或改动PandaData、base、前端环境。新增命令及实际资源记录见[季度报告](quarterly_experiments.md)。Windows受限运行若系统临时目录拒绝访问，可把当前测试进程的`TEMP`/`TMP`设到仓库忽略的隔离临时目录；不要因此关闭测试或质量门。
 

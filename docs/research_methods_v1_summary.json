@@ -1,0 +1,309 @@
+{
+  "baseline": {
+    "id": "ec50d8148fb14accbe01b0ec7bc2284a",
+    "accounts": [
+      {
+        "positions": 50,
+        "stamp_policy": "dated_cn_v1",
+        "phases": 21,
+        "median_return": -0.04573529361495432,
+        "median_relative_return": 0.04119683155640885,
+        "checks": {
+          "successful_orders_checked": 3816,
+          "maximum_price_and_cost_error": 0.0,
+          "cash_errors": {
+            "cash": 5.820766091346741e-10,
+            "nav": 2.3283064365386963e-10,
+            "costs": 6.821210263296962e-13,
+            "positions": 0.0,
+            "known_phase0_sale_signal_rows": 0,
+            "lifetime": 5.748006515204906e-10
+          }
+        },
+        "prediction_id": "e762dcb385d64c1fa37508da13a8b63a"
+      }
+    ]
+  },
+  "features": {
+    "id": "3f145de327234ff8ac7a9fa050917ba3",
+    "accounts": [
+      {
+        "positions": 50,
+        "stamp_policy": "dated_cn_v1",
+        "phases": 21,
+        "median_return": -0.04735854228161229,
+        "median_relative_return": 0.03942570729995909,
+        "checks": {
+          "successful_orders_checked": 3856,
+          "maximum_price_and_cost_error": 0.0,
+          "cash_errors": {
+            "cash": 8.149072527885437e-10,
+            "nav": 2.3283064365386963e-10,
+            "costs": 6.821210263296962e-13,
+            "positions": 0.0,
+            "known_phase0_sale_signal_rows": 0,
+            "lifetime": 8.949427865445614e-10
+          }
+        },
+        "prediction_id": "60dd3994696042c19a5e7b945d73671d"
+      }
+    ]
+  },
+  "target": {
+    "id": "c23d9979ac6e474a91123668db19477e",
+    "accounts": [
+      {
+        "positions": 50,
+        "stamp_policy": "dated_cn_v1",
+        "phases": 21,
+        "median_return": -0.05253941270678375,
+        "median_relative_return": 0.03377286712332994,
+        "checks": {
+          "successful_orders_checked": 3888,
+          "maximum_price_and_cost_error": 0.0,
+          "cash_errors": {
+            "cash": 9.313225746154785e-10,
+            "nav": 2.3283064365386963e-10,
+            "costs": 6.821210263296962e-13,
+            "positions": 0.0,
+            "known_phase0_sale_signal_rows": 0,
+            "lifetime": 9.240466170012951e-10
+          }
+        },
+        "prediction_id": "0fe930d5d29c40169e156488e828f237"
+      }
+    ]
+  },
+  "positions": {
+    "id": "c3e2108cfccc466cb3f3d6d7e43e2be8",
+    "accounts": [
+      {
+        "positions": 4,
+        "stamp_policy": "dated_cn_v1",
+        "phases": 21,
+        "median_return": -0.04772722233966298,
+        "median_relative_return": 0.03902344102548394,
+        "checks": {
+          "successful_orders_checked": 310,
+          "maximum_price_and_cost_error": 0.0,
+          "cash_errors": {
+            "cash": 2.3283064365386963e-10,
+            "nav": 1.1641532182693481e-10,
+            "costs": 2.2737367544323206e-13,
+            "positions": 0.0,
+            "known_phase0_sale_signal_rows": 0,
+            "lifetime": 1.6370904631912708e-10
+          }
+        },
+        "prediction_id": "0fe930d5d29c40169e156488e828f237"
+      },
+      {
+        "positions": 30,
+        "stamp_policy": "dated_cn_v1",
+        "phases": 21,
+        "median_return": -0.05117462814213036,
+        "median_relative_return": 0.03526198157445237,
+        "checks": {
+          "successful_orders_checked": 2338,
+          "maximum_price_and_cost_error": 0.0,
+          "cash_errors": {
+            "cash": 4.656612873077393e-10,
+            "nav": 1.1641532182693481e-10,
+            "costs": 6.821210263296962e-13,
+            "positions": 0.0,
+            "known_phase0_sale_signal_rows": 0,
+            "lifetime": 4.874891601502895e-10
+          }
+        },
+        "prediction_id": "0fe930d5d29c40169e156488e828f237"
+      },
+      {
+        "positions": 50,
+        "stamp_policy": "dated_cn_v1",
+        "phases": 21,
+        "median_return": -0.05253941270678375,
+        "median_relative_return": 0.03377286712332994,
+        "checks": {
+          "successful_orders_checked": 3888,
+          "maximum_price_and_cost_error": 0.0,
+          "cash_errors": {
+            "cash": 9.313225746154785e-10,
+            "nav": 2.3283064365386963e-10,
+            "costs": 6.821210263296962e-13,
+            "positions": 0.0,
+            "known_phase0_sale_signal_rows": 0,
+            "lifetime": 9.240466170012951e-10
+          }
+        },
+        "prediction_id": "0fe930d5d29c40169e156488e828f237"
+      },
+      {
+        "positions": 100,
+        "stamp_policy": "dated_cn_v1",
+        "phases": 21,
+        "median_return": -0.049963883014634614,
+        "median_relative_return": 0.03658302382000134,
+        "checks": {
+          "successful_orders_checked": 7748,
+          "maximum_price_and_cost_error": 0.0,
+          "cash_errors": {
+            "cash": 1.1641532182693481e-09,
+            "nav": 1.1641532182693481e-10,
+            "costs": 9.094947017729282e-13,
+            "positions": 0.0,
+            "known_phase0_sale_signal_rows": 0,
+            "lifetime": 1.1714291758835316e-09
+          }
+        },
+        "prediction_id": "0fe930d5d29c40169e156488e828f237"
+      }
+    ]
+  },
+  "stamp": {
+    "id": "758cdd60c2be4244b80109847491388a",
+    "accounts": [
+      {
+        "positions": 50,
+        "stamp_policy": "custom",
+        "phases": 21,
+        "median_return": -0.05253941270678375,
+        "median_relative_return": 0.03377286712332994,
+        "checks": {
+          "successful_orders_checked": 3888,
+          "maximum_price_and_cost_error": 0.0,
+          "cash_errors": {
+            "cash": 9.313225746154785e-10,
+            "nav": 2.3283064365386963e-10,
+            "costs": 6.821210263296962e-13,
+            "positions": 0.0,
+            "known_phase0_sale_signal_rows": 0,
+            "lifetime": 9.240466170012951e-10
+          }
+        },
+        "prediction_id": "0fe930d5d29c40169e156488e828f237"
+      },
+      {
+        "positions": 50,
+        "stamp_policy": "dated_cn_v1",
+        "phases": 21,
+        "median_return": -0.05253941270678375,
+        "median_relative_return": 0.03377286712332994,
+        "checks": {
+          "successful_orders_checked": 3888,
+          "maximum_price_and_cost_error": 0.0,
+          "cash_errors": {
+            "cash": 9.313225746154785e-10,
+            "nav": 2.3283064365386963e-10,
+            "costs": 6.821210263296962e-13,
+            "positions": 0.0,
+            "known_phase0_sale_signal_rows": 0,
+            "lifetime": 9.240466170012951e-10
+          }
+        },
+        "prediction_id": "0fe930d5d29c40169e156488e828f237"
+      }
+    ]
+  },
+  "diagnostics": {
+    "id": "b0866def145f489b8772f062371b717d",
+    "rows": {
+      "daily": 2420,
+      "groups": 12100,
+      "yearly": 40,
+      "correlations": 4840,
+      "quote_paths": 12100
+    },
+    "calendar_days": 121,
+    "horizons": [
+      1,
+      5,
+      10,
+      20
+    ],
+    "groups": 5,
+    "factors": [
+      "mom_5",
+      "mom_10",
+      "mom_20",
+      "bp",
+      "ep"
+    ]
+  },
+  "tax_boundary": {
+    "id": "ea19538540144a6991e5a8def02a156d",
+    "accounts": [
+      {
+        "positions": 50,
+        "stamp_policy": "custom",
+        "phases": 21,
+        "median_return": -0.02770831097830817,
+        "median_relative_return": 0.07779531682232155,
+        "checks": {
+          "successful_orders_checked": 5982,
+          "maximum_price_and_cost_error": 0.0,
+          "cash_errors": {
+            "cash": 1.0477378964424133e-09,
+            "nav": 2.3283064365386963e-10,
+            "costs": 9.094947017729282e-13,
+            "positions": 0.0,
+            "known_phase0_sale_signal_rows": 0,
+            "lifetime": 1.1750671546906233e-09
+          }
+        },
+        "prediction_id": "0fe930d5d29c40169e156488e828f237",
+        "fee_max_error": 0.0,
+        "sales_before_cutoff": 997,
+        "sales_after_cutoff": 1993
+      },
+      {
+        "positions": 50,
+        "stamp_policy": "dated_cn_v1",
+        "phases": 21,
+        "median_return": -0.028164934459518842,
+        "median_relative_return": 0.07728914500664463,
+        "checks": {
+          "successful_orders_checked": 5982,
+          "maximum_price_and_cost_error": 0.0,
+          "cash_errors": {
+            "cash": 9.313225746154785e-10,
+            "nav": 2.3283064365386963e-10,
+            "costs": 9.094947017729282e-13,
+            "positions": 0.0,
+            "known_phase0_sale_signal_rows": 0,
+            "lifetime": 1.014996087178588e-09
+          }
+        },
+        "prediction_id": "0fe930d5d29c40169e156488e828f237",
+        "fee_max_error": 0.0,
+        "sales_before_cutoff": 997,
+        "sales_after_cutoff": 1993
+      }
+    ]
+  },
+  "replay_identical": true,
+  "scope": "research_methods_and_backtests_v1",
+  "study_id": "da82f9ce847e43938aff055602da424f",
+  "research_ready": false,
+  "validation": {
+    "full_discovery": 864,
+    "initial_failures": 2,
+    "initial_error_records": 10,
+    "initial_skipped": 9,
+    "rerun_suites": {
+      "ui": 13,
+      "ml": 35,
+      "pdf": 6,
+      "optional_dependencies": 19
+    },
+    "remaining_known_failures": 0,
+    "remaining_opt_in_skips": 7,
+    "final_core_suite": 36,
+    "ui": {
+      "run_count": 37,
+      "new_runs_from_browsing": 0,
+      "published_references_unchanged": true,
+      "cancelled_queued_fixture": "bce77fbc6ec54079a556400544fe1cfc",
+      "verified_manifests": 28
+    }
+  }
+}

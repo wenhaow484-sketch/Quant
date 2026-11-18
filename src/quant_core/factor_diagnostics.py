@@ -48,7 +48,7 @@ def make_request(source_id, factors, start, end, stage='diagnostic', groups=5, m
                 implementation=implementation_record(FILES)['files_sha256'])
 
 
-def evaluate_factor_day(frame, factor, groups=5, min_samples=20, *, trade_date=None):
+def evaluate_factor_day(frame, factor, groups=5, min_samples=20, *, trade_date=None, label_column='label_open_post_20'):
     """分组只看当日原始因子；平均秩同值同层，标签仅用于事后评价。"""
     values = frame[factor]
     valid = np.isfinite(values.to_numpy(dtype=float))
@@ -68,10 +68,10 @@ def evaluate_factor_day(frame, factor, groups=5, min_samples=20, *, trade_date=N
     rank_ic = np.nan
     if len(pairs) < min_samples:
         flags.append('insufficient_observed_pairs')
-    elif pairs[factor].nunique() < 2 or pairs.label_open_post_20.nunique() < 2:
+    elif pairs[factor].nunique() < 2 or pairs[label_column].nunique() < 2:
         flags.append('constant_factor_or_label_in_pairs')
     else:
-        ranks = pairs[[factor,'label_open_post_20']].rank(method='average')
+        ranks = pairs[[factor,label_column]].rank(method='average')
         rank_ic = ranks.iloc[:,0].corr(ranks.iloc[:,1])
     buckets = pd.Series(np.nan, index=selected.index)
     if n >= min_samples and distinct >= 2:
@@ -87,7 +87,7 @@ def evaluate_factor_day(frame, factor, groups=5, min_samples=20, *, trade_date=N
     strata = []
     for group in range(1,groups+1):
         part = selected.loc[buckets.eq(group)]
-        known = part.loc[part.observed, 'label_open_post_20']
+        known = part.loc[part.observed, label_column]
         strata.append(dict(trade_date=day, factor_id=factor, quantile=group, selected=len(part),
                            observed=len(known), quote_return=known.mean(),
                            status='empty' if part.empty else 'no_observed_labels' if known.empty else 'ok'))

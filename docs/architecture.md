@@ -238,6 +238,8 @@ schema 2在同一配置/CLI上增加`experiment_schedule`与`scheduled_runner`�
 
 ## 财务分级研究
 
+研究实验的方法层由 `cross_section` 处理单日特征与成熟标签，`lab_diagnostics` 复用因子分组统计，`lab_benchmark` 绑定指数发布计算账户超额。`lab_tasks` 管理日志与协作取消，`lab_implementation` 保存包源码快照；`ui/lab_methods` 控制参数并展示发布，不在加载时计算模型或采集。[详细边界](research_methods_v1.md)
+
 V7 从冻结的 V6 证券日生成跨因子缺口清单。来源层按公司、组成期和科目保存可独立查询的金额区间，月面板只在信号时已生效的区间内连接，并保留所用来源键。特征、共用金额、可选回退和本地审计明细分别输出。指标使用方显式选择发布版本。[发布结构与使用方式](ml_coverage_v7.md)
 
 `financial_exploration` 从既有财务分区、v3 核准的字段和历史证券身份冻结概率抽样框。`financial_exploration_audit` 保存双向交易所目录和原件收据，异常页由独立文本引擎复核。Core 按字段和事件日保留供应商及官方来源，Mart 用同一证券日左连接常规时钟、延迟时钟和严格 v3。质量报告绑定上述本地文件的 SHA-256，通过独立抽样门后才允许模型适配器读取监督数据。通道、分区和复算入口见[财务探索发布](financial_exploration.md)。

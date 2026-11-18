@@ -7,7 +7,8 @@ from uuid import uuid4
 import pandas as pd
 import streamlit as st
 
-from quant_core.lab_spec import ARCHIVES,ALGORITHMS,FINANCE,FEES,INTEGER,defaults,variants,rates
+from quant_core.lab_spec import ARCHIVES,ALGORITHMS,FINANCE,FEES,INTEGER,defaults,variants,rates,resolved
+from quant_core.cross_section import FEATURE_METHODS, TARGET_METHODS
 from quant_core.lab_store import LabStore,digest,interrupted
 from quant_core.lab_prediction_range import opening_dates,validate_interval
 from quant_core.workbench_factors import finance_label,factors_for_version
@@ -17,12 +18,18 @@ from ui.report_layout import esc,heading,section
 from ui.record_names import rename_button
 from ui.study_catalog import Catalog,CATEGORIES,FROZEN,dated_labels,local_date,study_meta,study_picker
 from ui.view_state import activate_page,disclosure,named_widget_key,remember,saved,select,text_field,user_change
+from ui.lab_methods import (method_controls, task_details, diagnostic_view, FEATURE_LABELS, TARGET_LABELS,
+                            STAMP_LABELS, BENCHMARK_LABELS)
 
 LABEL={'positions':'最多持仓数','initial_cash':'初始资金','hold':'持仓天数','interval':'调仓间隔',
        'release':'财务数据版本','horizon':'预测期限','algorithm':'算法','rounds':'训练轮数','depth':'树深',
        'learning_rate':'学习率','leaves':'叶子数','alpha':'正则强度','commission':'佣金（万分之）',
        'minimum':'最低佣金（元）','stamp':'卖出印花税（万分之）','slippage':'单边滑点（基点）'}
-STATE={'draft':'草稿','queued':'等待执行','running':'运行中','failed':'失败','complete':'已完成'}
+STATE={'draft':'草稿','queued':'等待执行','running':'运行中','failed':'失败','complete':'已完成',
+       'cancelling':'正在取消','cancelled':'已取消'}
+LABEL.update(feature_transform='截面处理',target_transform='训练标签',missing_flags='缺失标志',
+             stamp_policy='印花税规则',benchmark='基准',mad_scale='MAD 倍数',
+             diagnostic_horizons='诊断期限',diagnostic_groups='因子分组数')
 LABEL.update(name='运行名称',model_name='模型名称',mode='任务类型',source='预测档案',factors='因子',
     schedule='模型更新',train='训练开始',validation='验证开始',evaluation='历史评价开始',end='历史评价结束',
     start='回测开始',stop='回测结束',phase='调仓起点',fees='基础费率',segments='分段费率',sweep='对照参数',values='对照取值')
@@ -34,8 +41,8 @@ def clear_editor():
             del st.session_state[k]
 def seed(store,study,spec,parent=None):
     clear_editor()
-    template=deepcopy(spec)
-    if template['mode'] in ('prepare','coverage'):
+    template=resolved(spec)
+    if template['mode'] in ('prepare','coverage','diagnose'):
         template['mode']='train'
     remember(store,'editor/'+study,template=template,parent=parent,nonce=uuid4().hex,fields={})
     st.session_state['_editing_study']=study
@@ -123,6 +130,7 @@ def model_form(p,store):
             if f not in p['factors']:
                 p['factors'].append(f)
     st.caption('5、10、20 日收益标签已发布。其他期限和新增动量可先生成核验，训练时也可自动复用。')
+    method_controls(p,editor_input)
     a,b=st.columns(2)
     p['train']=input_date_in(a,'训练开始','train',p)
     p['validation']=input_date_in(b,'验证开始','validation',p)
@@ -158,6 +166,10 @@ def input_date_in(col,label,key,p):
 
 
 def describe(key,value):
+    labels={'feature_transform':FEATURE_LABELS,'target_transform':TARGET_LABELS,
+            'stamp_policy':STAMP_LABELS,'benchmark':BENCHMARK_LABELS}
+    if key in labels:
+        return labels[key][value]
     if key=='release':
         return finance_label(value)
     if key=='phase' and value==-1:
@@ -177,6 +189,7 @@ def account_form(p):
     a,b=st.columns(2)
     p['initial_cash']=a.number_input('初始资金（元）',0.01,1e12,float(p['initial_cash']),step=10000.,**editor_input('le_cash'))
     p['positions']=b.number_input('最多持仓数',1,1000,p['positions'],**editor_input('le_positions'))
+    st.caption('新配置默认最多 50 只，可用单变量对照比较 30 / 50 / 100；旧账户仍保留登记的持仓数。')
     p['hold']=a.number_input('持仓交易日数',1,1389,p['hold'],**editor_input('le_hold'))
     p['interval']=b.number_input('调仓间隔（交易日）',1,1389,p['interval'],**editor_input('le_interval'))
     p['start']=input_date_in(a,'回测开始','start',p)
@@ -186,11 +199,18 @@ def account_form(p):
         format_func=lambda v:'全部起点' if v==-1 else f'起点 {v}',**editor_input('le_phase',phase_options))
     st.caption('到期卖出，按开盘前可用现金和空位买入。未能卖出的持仓继续占用名额。')
     section('交易费用')
+    p['stamp_policy']=st.selectbox('印花税规则',list(STAMP_LABELS),index=list(STAMP_LABELS).index(p['stamp_policy']),
+        format_func=STAMP_LABELS.get,**editor_input('le_stamp_policy'))
+    p['benchmark']=st.selectbox('回测评价基准',list(BENCHMARK_LABELS),index=list(BENCHMARK_LABELS).index(p['benchmark']),
+        format_func=BENCHMARK_LABELS.get,**editor_input('le_benchmark'))
+    if p['stamp_policy']=='dated_cn_v1':
+        st.caption('实际卖出日在 2023-08-28 前按 0.1%，此后按 0.05%；自动日期规则优先于下方固定或分段印花税输入。')
     a,b=st.columns(2)
     for idx,k in enumerate(FEES):
         scale=1 if k=='minimum' else 10000
         p['fees'][k]=[a,b][idx%2].number_input(LABEL[k],0.,(1e6 if k=='minimum' else 9999.),
-            float(round(p['fees'][k]*scale,8)),step=.1,format='%.4f',**editor_input('le_'+k))/scale
+            float(round(p['fees'][k]*scale,8)),step=.1,format='%.4f',
+            disabled=k=='stamp' and p['stamp_policy']=='dated_cn_v1',**editor_input('le_'+k))/scale
     with disclosure(store,scope,'fees_open','分段费率与成交示例'):
         count=st.number_input('费用变更次数',0,100,len(p['segments']),**editor_input('le_fee_count'))
         segments=[]
@@ -203,19 +223,24 @@ def account_form(p):
                 for j,k in enumerate(FEES):
                     scale=1 if k=='minimum' else 10000
                     row[k]=[a,b][j%2].number_input(f'第 {i+1} 段'+LABEL[k],min_value=0.,value=float(round(old[k]*scale,8)),
-                        format='%.4f',**editor_input(f'le_seg{i}_{k}'))/scale
+                        format='%.4f',disabled=k=='stamp' and p['stamp_policy']=='dated_cn_v1',**editor_input(f'le_seg{i}_{k}'))/scale
                 segments.append(row)
         p['segments']=segments
         gross=st.number_input('示例成交额（元）',1.,1e12,10000.,**editor_input('le_example'))
-        for label,fees in [('基础费率',p['fees']),*[(r['date'],{k:r[k] for k in FEES}) for r in segments]]:
+        examples=[('基础费率',p['fees']),*[(r['date'],{k:r[k] for k in FEES}) for r in segments]]
+        if p['stamp_policy']=='dated_cn_v1':
+            examples=[('2023-08-28 前（基础佣金/滑点）',p['fees']|{'stamp':.001}),
+                      ('2023-08-28 起（基础佣金/滑点）',p['fees']|{'stamp':.0005})]
+        for label,fees in examples:
             f=rates(fees)
             st.caption(f'{label} · 买入费用和滑点 {f.fee(gross,False)+gross*f.slippage:,.2f} 元 · 卖出 {f.fee(gross,True)+gross*f.slippage:,.2f} 元')
 
 
 def sweep_form(p):
-    options=['','positions','initial_cash','hold','interval',*FEES]
+    options=['','positions','initial_cash','hold','interval','stamp_policy',
+             *[key for key in FEES if key!='stamp' or p['stamp_policy']=='custom']]
     if p['mode']=='train':
-        options+=['release','horizon','algorithm']
+        options+=['release','horizon','algorithm','feature_transform','target_transform','missing_flags']
         options+=['alpha'] if p['algorithm']=='Ridge' else ['depth','rounds','learning_rate']
         if p['algorithm']=='LightGBM':
             options.append('leaves')
@@ -225,12 +250,13 @@ def sweep_form(p):
         p.update(sweep='',values=[])
         return
     saved=p['values'] if p['sweep']==var else []
-    if var in ('release','algorithm'):
-        options=FINANCE if var=='release' else ALGORITHMS
+    if var in ('release','algorithm','feature_transform','target_transform','missing_flags','stamp_policy'):
+        options={'release':FINANCE,'algorithm':ALGORITHMS,'feature_transform':FEATURE_METHODS,
+                 'target_transform':TARGET_METHODS,'missing_flags':(False,True),'stamp_policy':tuple(STAMP_LABELS)}[var]
         values=st.multiselect('对照取值',options,default=saved or list(options)[:2],format_func=finance_label if var=='release' else str,**editor_input('le_values_'+var))
     else:
         scale=10000 if var in ('commission','stamp','slippage') else 1
-        start=','.join(str(v*scale) for v in saved) if saved else ('4,10,20' if var=='positions' else '')
+        start=','.join(str(v*scale) for v in saved) if saved else ('30,50,100' if var=='positions' else '')
         raw=st.text_input('对照取值（逗号分隔）',start,**editor_input('le_values_'+var))
         values=[(int(v.strip()) if var in INTEGER else float(v.strip())/scale) for v in raw.replace('，',',').split(',') if v.strip()]
     p.update(sweep=var,values=values)
@@ -238,7 +264,7 @@ def sweep_form(p):
 
 def submit(store,study,p,action):
     value=deepcopy(p)
-    if action in ('prepare','coverage'):
+    if action in ('prepare','coverage','diagnose'):
         value.update(mode=action,sweep='',values=[])
     variants(value)
     if action=='run' and value['mode']=='replay':
@@ -291,7 +317,7 @@ def prediction_picker(catalog,study,p):
 def edit(store,catalog,study):
     view=restore_editor(store,study)
     st.session_state['_editor_visible']=study
-    p=deepcopy(view['template'])
+    p=resolved(view['template'])
     parent=view.get('parent')
     p['mode']=st.radio('任务类型',['replay','train'],index=int(p['mode']=='train'),
         format_func=lambda k:'训练模型并回测' if k=='train' else '用已有预测跑回测',horizontal=True,**editor_input('le_mode'))
@@ -337,15 +363,18 @@ def edit(store,catalog,study):
                     submit(store,study,p,'coverage')
                 if st.button('生成并核验窗口',width='stretch'):
                     submit(store,study,p,'prepare')
+                if st.button('运行因子诊断',width='stretch'):
+                    submit(store,study,p,'diagnose')
             st.caption('已暂存 · 返回此实验可继续编辑')
 
 
 @st.fragment(run_every='4s')
 def progress_view(store,key):
     row=store.get(key)
-    if row['state'] not in ('running','queued'):
+    if row['state'] not in ('running','queued','cancelling'):
         st.rerun()
     st.caption(row['progress'])
+    task_details(store,row)
 
 
 def history(store,catalog,study):
@@ -365,10 +394,11 @@ def history(store,catalog,study):
     with title_col:
         section(row['name'],STATE[row['state']])
     rename_button(edit_col, '运行', key, row['name'], partial(store.rename, key))
-    if row['state'] in ('running','queued'):
+    if row['state'] in ('running','queued','cancelling'):
         progress_view(store,key)
     else:
         st.caption(row['progress'])
+        task_details(store,row)
     a,b=st.columns(2)
     if a.button('复制运行配置'):
         seed(store,study,spec|{'name':row['name'][:95]+' · 副本','model_name':store.model_name_for_copy(row)},key)
@@ -379,7 +409,7 @@ def history(store,catalog,study):
     lost=interrupted(row)
     if lost:
         st.warning('原工作进程已退出，可以重试。')
-    if (row['state']=='failed' or lost) and st.button('重新提交'):
+    if (row['state'] in ('failed','cancelled') or lost) and st.button('重新提交'):
         if lost:
             store.set_state(key,'failed','原进程中断')
         new,_=store.register(spec,uuid4().hex,parent=key,study=study)
@@ -405,8 +435,12 @@ def history(store,catalog,study):
     if row['state']!='complete':
         return
     record=store.result(key)
+    if 'elapsed_seconds' in record:
+        st.caption(f"本次运行耗时 {record['elapsed_seconds']:.1f} 秒")
     result=record['results']
-    if spec['mode']=='coverage':
+    if spec['mode']=='diagnose':
+        diagnostic_view(store.settings,result[0],key)
+    elif spec['mode']=='coverage':
         tables=[]
         for r in result:
             tables.extend(dict(**s,版本=finance_label(r['release'])) for s in r['coverage'])

@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
 from quant_core.lab_spec import ARCHIVES
+from quant_core.lab_spec import resolved
 from quant_core.published_experiments import PublicationReader, research_sources
 from ui.report_sources import SOURCE_ERRORS, source_issue
 
@@ -93,8 +94,8 @@ class Catalog:
 
     def account_labels(self, study, mid):
         keys = self.by_study[study][mid]
-        specs = [self.accounts[k]['item']['spec'] for k in keys]
-        differing = {field for field in ('start','stop','hold','interval','fees','segments','phase')
+        specs = [resolved(self.accounts[k]['item']['spec']) for k in keys]
+        differing = {field for field in ('start','stop','hold','interval','fees','segments','phase','stamp_policy','benchmark')
                      if any(s[field] != specs[0][field] for s in specs[1:])}
         entries = []
         for k, spec in zip(keys, specs):
@@ -112,6 +113,10 @@ class Catalog:
                 parts.append(f"佣金万{f['commission']*10000:g} / 最低{f['minimum']:g}元 / 税万{f['stamp']*10000:g} / 滑点{f['slippage']*10000:g}bp")
             if 'segments' in differing:
                 parts.append(f"{len(spec['segments'])} 段变更" if spec['segments'] else '固定费率')
+            if 'stamp_policy' in differing:
+                parts.append('日期印花税' if spec['stamp_policy']=='dated_cn_v1' else '自定义印花税')
+            if 'benchmark' in differing:
+                parts.append('基准 '+spec['benchmark'])
             if 'phase' in differing:
                 parts.append('全部起点' if spec['phase'] < 0 else f"起点 {spec['phase']}")
             name = self.accounts[k]['name']

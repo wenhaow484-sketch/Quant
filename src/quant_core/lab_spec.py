@@ -7,6 +7,7 @@ import math
 import re
 
 from .backtest_contract import Execution, comparison_contracts
+from .cross_section import FEATURE_METHODS, TARGET_METHODS
 from .workbench_factors import active_factors
 
 FINANCE = ('v9','target_recovery_v1')
@@ -18,8 +19,18 @@ BOUNDS = {'initial_cash': (0.01,1e12), 'positions': (1,1000), 'hold': (1,1389),
           'interval': (1,1389), 'horizon': (1,1389), 'depth': (1,16), 'rounds': (1,2000),
           'leaves': (2,1024), 'learning_rate': (0.0001,1.), 'alpha': (0.000001,1e8)}
 INTEGER = {'positions','hold','interval','horizon','depth','rounds','leaves'}
-SWEEPS = ('positions','initial_cash','hold','interval','release','horizon','algorithm','depth','rounds','learning_rate','leaves','alpha',*FEES)
+SWEEPS = ('positions','initial_cash','hold','interval','release','horizon','algorithm','depth','rounds','learning_rate','leaves','alpha',
+          'feature_transform','target_transform','missing_flags','stamp_policy',*FEES)
 BASE_FEE = dict(commission=.0003,minimum=5.,stamp=.0005,slippage=.001)
+STAMP_POLICIES = ('dated_cn_v1', 'custom')
+BENCHMARKS = ('000852.SH', '000905.SH', '000300.SH', 'none')
+# 缺少这些键的旧配置继续使用原计算口径，不借默认值升级历史实验。
+LEGACY_OPTIONS = dict(feature_transform='raw',target_transform='raw',mad_scale=5.0,missing_flags=False,
+    stamp_policy='custom',benchmark='none',diagnostic_horizons=[1,5,10,20],diagnostic_groups=5)
+
+
+def resolved(spec):
+    return deepcopy(LEGACY_OPTIONS) | deepcopy(spec)
 
 
 def defaults():
@@ -27,8 +38,10 @@ def defaults():
         factors=['mom_5','mom_10','mom_20'],algorithm='XGBoost',schedule='static',horizon=20,
         depth=3,rounds=120,leaves=8,learning_rate=.05,alpha=1.,train='2021-01-04',
         validation='2024-01-01',evaluation='2025-01-01',end='2026-10-30',
-        start='2025-01-02',stop='2026-10-30',initial_cash=1000000.,positions=4,
-        hold=20,interval=21,phase=-1,fees=BASE_FEE.copy(),segments=[],sweep='',values=[])
+        start='2025-01-02',stop='2026-10-30',initial_cash=1000000.,positions=50,
+        hold=20,interval=21,phase=-1,fees=BASE_FEE.copy(),segments=[],sweep='',values=[],
+        **(deepcopy(LEGACY_OPTIONS) | dict(feature_transform='mad_rank',target_transform='rank',
+                                        stamp_policy='dated_cn_v1',benchmark='000852.SH')))
 
 
 def title(value):
@@ -54,8 +67,10 @@ def rates(row):
 
 
 def verify(p):
-    if set(p)!=set(defaults()) or p['mode'] not in ('replay','train','prepare','coverage'):
+    required=set(defaults())-set(LEGACY_OPTIONS)
+    if not required<=set(p)<=set(defaults()) or p['mode'] not in ('replay','train','prepare','coverage','diagnose'):
         raise ValueError('实验配置不完整或模式无效')
+    p=resolved(p)
     title(p['name'])
     title(p['model_name'])
     if p['source'] not in ARCHIVES and not re.fullmatch(r'local/[0-9a-f]{32}/[0-9]+',p['source']):
@@ -80,6 +95,20 @@ def verify(p):
     if p['mode']=='train' and not p['evaluation']<=p['start']<=p['stop']<=p['end']:
         raise ValueError('回测须位于历史评价区间内')
     rates(p['fees'])
+    if p['feature_transform'] not in FEATURE_METHODS or p['target_transform'] not in TARGET_METHODS:
+        raise ValueError('截面或标签处理方法无效')
+    if not number(p['mad_scale'],1.,10.) or type(p['missing_flags']) is not bool:
+        raise ValueError('MAD 倍数或缺失标志设置无效')
+    if p['stamp_policy'] not in STAMP_POLICIES or p['benchmark'] not in BENCHMARKS:
+        raise ValueError('印花税规则或基准无效')
+    if p['stamp_policy']=='dated_cn_v1' and (p['start']<'2008-09-19' or p['stop']>'2026-10-30'):
+        raise ValueError('日期印花税 v1 仅覆盖已核实的 2008-09-19 至 2026-10-30 历史区间')
+    horizons=p['diagnostic_horizons']
+    if (not isinstance(horizons,list) or not 1<=len(horizons)<=5 or
+            any(not number(h,1,1389,True) for h in horizons) or len(set(horizons))!=len(horizons)):
+        raise ValueError('诊断期限须为 1 至 5 个不同的正整数')
+    if type(p['diagnostic_groups']) is not int or p['diagnostic_groups'] not in (5,10):
+        raise ValueError('诊断分组须为 5 或 10 组')
     if type(p['segments']) is not list or len(p['segments'])>100:
         raise ValueError('分段费用无效')
     dates=[]
@@ -93,15 +122,19 @@ def verify(p):
 
 def variants(spec):
     verify(spec)
+    spec=resolved(spec)
     k,values=spec['sweep'],spec['values']
     if not k and values==[]:
         return [deepcopy(spec)]
     if k not in SWEEPS or not isinstance(values,list) or not 2<=len(values)<=12 or len(set(values))!=len(values):
         raise ValueError('单变量对照需要 2 至 12 个不同的值')
-    if k in ('release','horizon','algorithm','depth','rounds','learning_rate','leaves','alpha') and spec['mode']!='train':
+    if k in ('release','horizon','algorithm','depth','rounds','learning_rate','leaves','alpha',
+             'feature_transform','target_transform','missing_flags') and spec['mode']!='train':
         raise ValueError('修改模型设置需要训练模式')
     if k in FEES and spec['segments']:
         raise ValueError('比较单项费率请使用整段固定费用')
+    if k=='stamp' and spec['stamp_policy']!='custom':
+        raise ValueError('比较固定印花税请先选择自定义费率')
     if (k=='leaves' and spec['algorithm']!='LightGBM' or k=='alpha' and spec['algorithm']!='Ridge'
             or k in ('depth','rounds','learning_rate') and spec['algorithm']=='Ridge'):
         raise ValueError('选定算法不使用该参数')
@@ -125,4 +158,14 @@ def fee_calendar(p,calendar):
     if not set(dates)<=set(calendar.strftime('%Y-%m-%d')):
         raise ValueError('费率生效日须为实际交易日')
     timeline=[rates(p['fees']),*[rates({k:s[k] for k in FEES}) for s in p['segments']]]
-    return lambda at: timeline[bisect_right(dates, at.date().isoformat())]
+    policy=p.get('stamp_policy','custom')
+    def effective(at):
+        day=at.date().isoformat()
+        rate=timeline[bisect_right(dates,day)]
+        if policy=='custom':
+            return rate
+        if not '2008-09-19'<=day<='2026-10-30':
+            raise ValueError('成交日超出已核实的日期印花税 v1 区间')
+        # 按实际卖出成交日，含延迟卖出；不使用信号日或计划到期日。
+        return replace(rate,stamp=.001 if day<'2023-08-28' else .0005)
+    return effective

@@ -8,6 +8,7 @@ import streamlit as st
 
 from quant_core.backtest_contract import BacktestContract
 from quant_core.lab_store import LabStore,source_pins
+from quant_core.lab_spec import resolved
 from quant_core.published_experiments import PublicationReader
 from quant_core.workbench_factors import finance_label
 from ui.report_layout import pct,section
@@ -15,6 +16,7 @@ from ui.record_names import rename_button
 from ui.report_sources import QualityIndex,parquet
 from ui.study_catalog import Catalog, FROZEN, frozen_group, local_date, study_meta, study_picker
 from ui.view_state import disclosure, remember, saved, select, text_field
+from ui.lab_methods import FEATURE_LABELS, TARGET_LABELS, benchmark_view
 
 
 def goto(page,selection):
@@ -105,6 +107,9 @@ def model_view(settings):
             goto('历史回测', account_link)
         return
     st.caption(f"{model['name']} · {m['algorithm']} · 预测 {m['horizon']} 个交易日 · {finance_label(m['release'])} · {model['clock']} {local_date(model['created'], True)}")
+    processing=m.get('preprocessing',{})
+    st.caption('因子处理：'+FEATURE_LABELS[processing.get('feature_transform','raw')]+' · 训练标签：'+
+               TARGET_LABELS[processing.get('target_transform','raw')])
     scope += '/' + mid
     reader=PublicationReader(settings)
     metrics=parquet(reader.file(m['evaluation']))
@@ -252,8 +257,13 @@ def compare(catalog,rows,keys):
         records.append({'回测账户':group,'模型':catalog.models[row['prediction']['id']]['name'],
             '财务版本':finance_label(p['release']) if p['mode']=='train' else '沿用预测',
             '持仓上限':p['positions'],'初始资金':p['initial_cash'],'起点数':len(ph),
+            '回测开始':acc['start'],'回测结束':acc['end'],
             '累计收益中位数':pct(ph.total_return.median()),'最低 / 最高':pct(ph.total_return.min())+' / '+pct(ph.total_return.max()),
             '回撤中位数':pct(ph.max_drawdown.median()),'换手中位数':f'{ph.turnover.median():.2f} 倍'})
+        if acc.get('benchmark'):
+            excess=parquet(reader.file(acc['benchmark']['metrics']),where="WHERE period='all'")
+            records[-1].update(基准=acc['benchmark']['code'],相对净值收益中位数=pct(excess.relative_return.median()),
+                               跟踪误差中位数=pct(excess.tracking_error.median()),信息比率中位数=excess.information_ratio.median())
     data_table(pd.DataFrame(records))
     choice=select(store,scope,'case','打开结果',range(len(rows)),
                   labeler=lambda i:f"{records[i]['模型']} · 持仓 {records[i]['持仓上限']} 只 · {groups[i]}", mutable_labels=True)
@@ -262,10 +272,12 @@ def compare(catalog,rows,keys):
         goto('历史回测',keys[choice])
     if rows[choice]['prediction'].get('evaluation') and right.button('查看模型评价',key='lab_to_model'):
         goto('模型研究',keys[choice])
+    benchmark_view(reader,rows[choice]['account'],keys[choice],store)
     if len(rows)>1:
         right_idx=select(store,scope,'against','与第一组比较',range(1,len(rows)),labeler=groups.__getitem__,mutable_labels=True)
         with disclosure(store,scope,'diff_open','配置差异、排名与持仓',True):
-            diffs=[{'参数':k,'第一组':str(v),'对照组':str(rows[right_idx]['spec'][k])} for k,v in rows[0]['spec'].items() if rows[right_idx]['spec'][k]!=v]
+            left_spec,right_spec=resolved(rows[0]['spec']),resolved(rows[right_idx]['spec'])
+            diffs=[{'参数':k,'第一组':str(v),'对照组':str(right_spec[k])} for k,v in left_spec.items() if right_spec[k]!=v]
             if diffs:
                 data_table(pd.DataFrame(diffs))
             if rows[0]['prediction'].get('coverage') and rows[right_idx]['prediction'].get('coverage'):
@@ -278,6 +290,16 @@ def compare(catalog,rows,keys):
                 data_table(paired.rename(columns=dict(stage='阶段',factor='因子',candidates_a='第一组候选',
                     valid_a='第一组有效',candidates_b='对照组候选',valid_b='对照组有效')))
             compare_date(reader,rows[0],rows[right_idx],store,scope+'/'+str(right_idx))
+        dates={(row['account']['start'],row['account']['end']) for row in rows}
+        common_phases=sorted(set.intersection(*(set(row['account']['phases']) for row in rows)))
+        if len(dates)==1 and common_phases:
+            phase=select(store,scope,'curve_phase','净值比较起点',common_phases)
+            curves={}
+            for group,row in zip(groups,rows):
+                nav=parquet(reader.file(row['account']['outputs']['nav']),where='WHERE phase=?',params=[phase],order='ORDER BY date')
+                curves[group]=nav.set_index('date').equity/row['spec']['initial_cash']
+            st.line_chart(pd.DataFrame(curves))
+            st.caption('同日期、同调仓起点，净值均以各账户期初资金为 1。')
     if any(len(values)>1 for values in phase_values.values()):
         with disclosure(store,scope,'phases_open','各调仓起点的累计收益'):
             by_phase=pd.DataFrame(phase_values).sort_index().rename_axis('调仓起点').reset_index()

@@ -36,7 +36,7 @@ class LabTests(unittest.TestCase):
             security_id='a',stock_code='000001.SZ',target=np.arange(len(days)-1,dtype=float),mom_5=1.))
         frame.loc[frame.index[-2:],'target']=np.nan
         p=defaults()|dict(mode='train',train='2024-01-02',validation='2024-03-15',evaluation='2024-05-01',
-                         end='2024-07-05',schedule='quarterly',factors=['mom_5'],horizon=5)
+                         end='2024-07-05',schedule='quarterly',factors=['mom_5'],horizon=5,target_transform='raw')
         fits=[]
         def spy_fit(config,x,y,path):
             fits.append(y.tolist())
@@ -61,6 +61,7 @@ class LabTests(unittest.TestCase):
     def test_dated_fees_use_fill_day_and_preserve_preopen_slots(self):
         days=pd.bdate_range('2025-01-02',periods=7)
         p=defaults()|dict(initial_cash=12000.,positions=1,hold=2,interval=1,
+            stamp_policy='custom',
             fees=dict(commission=0.,minimum=0.,stamp=0.,slippage=0.),
             segments=[dict(date=str(days[2].date()),commission=.0003,minimum=5.,stamp=.002,slippage=.001)])
         cfg=contract(p,5)

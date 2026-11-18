@@ -55,6 +55,8 @@ class V9WorkbenchTests(unittest.TestCase):
         (config / 'ml_complete_release_v9.json').write_text('{}', encoding='utf-8')
         self.addCleanup(patch.stopall)
         patch('ui.report_sources.PROJECT_ROOT', self.root).start()
+        # Persisted page selections belong to this fixture, never the real user workspace.
+        patch('quant_core.lab_store.PROJECT_ROOT', self.root).start()
         self.local = patch('ui.report_sources.local_json', return_value=self.release).start()
 
     def write(self, name, value):
@@ -185,8 +187,9 @@ class V9WorkbenchTests(unittest.TestCase):
 
         app_path = Path(__file__).resolve().parents[1] / 'ui' / 'app.py'
         with patch('quant_core.config.load_settings', return_value=self.settings):
+            from quant_core.lab_store import LabStore
+            LabStore(self.settings).save_view('quality/v9', {'cell': dict(factor='ep', month='2022-01')})
             app = AppTest.from_file(str(app_path))
-            app.session_state['quality_selection'] = dict(factor='ep', month='2022-01')
             app.run(timeout=20)
             self.assertFalse(app.exception)
             self.assertIn('synthetic_missing 1', app.markdown[0].value)

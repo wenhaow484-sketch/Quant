@@ -96,6 +96,7 @@ class StudyTests(unittest.TestCase):
             items = [dict(spec=spec | {'positions':n}, prediction=model, account={'model':model['id']})
                      for n in positions]
             (store.output/run).mkdir(parents=True)
+            store.set_state(run, 'running', '合成发布测试')
             ref = store.publish(run, dict(id=run, sources={}, spec=spec, created=store.get(run)['created'], results=items))
             return run, ref
         run, ref = published(a, 'train', [4,8,12])

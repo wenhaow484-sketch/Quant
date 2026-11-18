@@ -133,10 +133,13 @@ class BalanceSourceTests(unittest.TestCase):
             files=[]
             for sid in ('X','Y'):
                 file=Path(tmp)/(sid+'.parquet')
-                con.execute("COPY (SELECT ? AS security_id,'S' AS stock_code, DATE '2020-01-01' AS trade_date,"+
+                # COPY 的目标参数可能先于 SELECT 参数绑定；单独绑定查询，再明确写入临时路径。
+                con.sql("SELECT ? AS security_id,'S' AS stock_code, DATE '2020-01-01' AS trade_date,"+
                     "TIMESTAMP '2020-01-01 15:01:00' AS feature_available_at,TIMESTAMP '2020-01-02' AS earliest_decision_at,"+
-                    "false AS price_volume_valid,'train' AS stage,NULL::DOUBLE AS supplier_profit) TO ? (FORMAT PARQUET)",
-                    [sid,str(file)])
+                    "false AS price_volume_valid,'train' AS stage,NULL::DOUBLE AS supplier_profit",
+                    params=[sid]).write_parquet(str(file))
+                self.assertTrue(file.is_file())
+                self.assertEqual(con.read_parquet(str(file)).project('security_id').fetchall()[0][0], sid)
                 files.append(str(file))
             a={'months':{str(p):files[0] for p in pd.period_range('2021-01',periods=70,freq='M')}}
             b={'months':a['months']|{'2021-01':files[1]}}

@@ -28,7 +28,8 @@ def digest(obj):
 
 def source_pins():
     return dict(price=research_sources(),finance={key:json.loads((PROJECT_ROOT/'config'/name).read_text(encoding='utf8'))
-        for key,name in [('v9','ml_complete_release_v9.json'),('target_recovery_v1','target_recovery_release_v1.json')]})
+        for key,name in [('v9','ml_complete_release_v9.json'),('target_recovery_v1','target_recovery_release_v1.json')]},
+        benchmark=json.loads((PROJECT_ROOT/'docs/research_reference_summary.json').read_text(encoding='utf8'))['dataset'])
 
 
 def now():
@@ -195,9 +196,14 @@ class LabStore(Studies):
             if not python.is_file():
                 raise ValueError('请先按环境说明配置研究解释器 QUANT_LAB_PYTHON')
             # No command text or user names are interpreted by a shell.
-            proc=subprocess.Popen([str(python),'-B',str(PROJECT_ROOT/'scripts/research_lab.py'),'worker',key],
-                cwd=PROJECT_ROOT,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
-                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),start_new_session=os.name!='nt')
+            from .lab_tasks import log_path
+            log=log_path(self,key)
+            log.parent.mkdir(parents=True,exist_ok=True)
+            with log.open('ab') as handle:
+                proc=subprocess.Popen([str(python),'-B','-u',str(PROJECT_ROOT/'scripts/research_lab.py'),'worker',key],
+                    cwd=PROJECT_ROOT,stdin=subprocess.DEVNULL,stdout=handle,stderr=subprocess.STDOUT,
+                    creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),start_new_session=os.name!='nt',
+                    env=os.environ|{'PYTHONIOENCODING':'utf-8'})
             with self.connection(True) as c:
                 c.execute("UPDATE lab_runs SET pid=? WHERE id=? AND state='queued'",(proc.pid,key))
         except (OSError,ValueError) as exc:
@@ -205,11 +211,16 @@ class LabStore(Studies):
             raise
 
     def publish(self,key,record):
+        from .lab_tasks import JobCancelled
         directory=within_root(self.output,key)
         path=directory/'experiment.json'
         json_new(path,record)
         ref=file_reference(self.settings,path)
-        self.set_state(key,'complete','已发布',ref)
+        with self.connection(True) as con:
+            changed=con.execute("UPDATE lab_runs SET state='complete',progress='已发布',published=? WHERE id=? AND state='running'",
+                                (encoded(ref),key)).rowcount
+        if not changed:
+            raise JobCancelled('发布前已取消，保留未发布文件')
         return ref
 
 
@@ -237,7 +248,7 @@ def active_process(pid):
 
 
 def interrupted(row):
-    if row['state'] not in ('queued','running'):
+    if row['state'] not in ('queued','running','cancelling'):
         return False
     if row['pid']:
         return not active_process(row['pid'])

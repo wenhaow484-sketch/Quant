@@ -5,8 +5,9 @@ import numpy as np
 import pandas as pd
 
 from .experiment_samples import KEYS
+from .cross_section import METHOD_VERSION, transform_features, transform_target
 from .lab_data import save_frame
-from .lab_spec import contract
+from .lab_spec import contract, resolved
 from .lab_store import now
 from .market_month import file_reference
 from .ml_finance_panel import FEATURE_NAMES
@@ -38,7 +39,9 @@ def samples(data,p,progress,keep):
                 tally[0]+=len(part)
                 tally[1]+=int(part[factor].notna().sum())
         if keep and not f.empty:
-            for k in p['factors']:
+            settings=resolved(p)
+            f,names=transform_features(f,p['factors'],settings['feature_transform'],settings['mad_scale'],settings['missing_flags'])
+            for k in names:
                 f[k]=f[k].astype('float32')
             chunks.append(f)
     rows=[dict(stage=k[0],factor=k[1],candidates=n,valid=v) for k,(n,v) in counts.items()]
@@ -69,7 +72,7 @@ def fit(p,x,y,folder):
         import xgboost as xgb
         options=dict(objective='reg:squarederror',tree_method='hist',device='cpu',max_depth=p['depth'],
             eta=p['learning_rate'],min_child_weight=100,subsample=1.,colsample_bytree=1.,seed=20261103,nthread=4,max_bin=128)
-        matrix=xgb.QuantileDMatrix(x,label=y,feature_names=p['factors'],nthread=4,max_bin=128)
+        matrix=xgb.QuantileDMatrix(x,label=y,feature_names=p.get('model_features',p['factors']),nthread=4,max_bin=128)
         model=xgb.train(options,matrix,num_boost_round=p['rounds'])
         file=folder/'model.ubj'
         model.save_model(file)
@@ -81,7 +84,7 @@ def fit(p,x,y,folder):
         import lightgbm as lgb
         options=dict(objective='regression',metric='l2',verbosity=-1,max_depth=p['depth'],learning_rate=p['learning_rate'],
             num_leaves=p['leaves'],num_threads=4,deterministic=True,force_col_wise=True,seed=20261103)
-        model=lgb.train(options,lgb.Dataset(x,label=y,feature_name=p['factors']),num_boost_round=p['rounds'])
+        model=lgb.train(options,lgb.Dataset(x,label=y,feature_name=p.get('model_features',p['factors'])),num_boost_round=p['rounds'])
         file=folder/'model.txt'
         model.save_model(str(file))
         restored=lgb.Booster(model_file=str(file))
@@ -122,6 +125,8 @@ def day_stats(part,h,stage,cfg):
 
 
 def train(data,p,out,progress):
+    p=resolved(p)
+    model_features=p['factors']+([f+'__missing' for f in p['factors']] if p['missing_flags'] else [])
     frame,coverage=samples(data,p,progress,True)
     if frame is None:
         raise ValueError('所选日期没有候选')
@@ -143,8 +148,9 @@ def train(data,p,out,progress):
         folder=out/name
         folder.mkdir()
         progress('训练 '+p['algorithm']+' · '+name)
-        predict,file=fit(p,frame.loc[use,p['factors']].to_numpy(np.float32),frame.loc[use,'target'].to_numpy(np.float32),folder)
-        scoring.loc[group_frame.index,'score']=predict(group_frame[p['factors']].to_numpy(np.float32))
+        target=transform_target(frame.loc[use],p['target_transform'])
+        predict,file=fit(p|{'model_features':model_features},frame.loc[use,model_features].to_numpy(np.float32),target.to_numpy(np.float32),folder)
+        scoring.loc[group_frame.index,'score']=predict(group_frame[model_features].to_numpy(np.float32))
         versions.append(dict(version=name,cutoff=str(cutoff),valid_from=str(first.date()),rows=int(use.sum()),model=file_reference(data.settings,file)))
     if not np.isfinite(scoring.score).all():
         raise ValueError('预测缺少分数')
@@ -164,4 +170,6 @@ def train(data,p,out,progress):
         parts[month]=[save_frame(data.settings,out,'predictions_'+month,output)]
     return dict(id=pred_id,name=p['model_name'],trained_at=trained_at,horizon=p['horizon'],parts=parts,versions=versions,coverage=coverage,
         evaluation=save_frame(data.settings,out,'evaluation',pd.DataFrame(metrics)),algorithm=p['algorithm'],
-        factors=p['factors'],release=p['release'],schedule=p['schedule'])
+        factors=p['factors'],release=p['release'],schedule=p['schedule'],model_features=model_features,
+        preprocessing=dict(version=METHOD_VERSION,feature_transform=p['feature_transform'],mad_scale=p['mad_scale'],
+                           missing_flags=p['missing_flags'],target_transform=p['target_transform']))
