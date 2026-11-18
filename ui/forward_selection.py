@@ -15,7 +15,8 @@ def show_finance_inputs(reader, deployment):
                 'incomplete_market_cap_batches':'部分市值批次尚缺','ordinary_book_evidence_missing':'普通股权益缺证',
                 'parent_ttm_evidence_missing':'归母利润缺证','financial_ranking_unavailable':'财务截面缺少有效排名'}
         rows=[]
-        for session in status(reader.settings)['days']:
+        report=status(reader.settings)
+        for session in report['days']:
             day=session['signal']
             ref=session['review']
             if ref is None:
@@ -56,3 +57,23 @@ def show_finance_inputs(reader, deployment):
             st.write(f"三组模拟账户已登记 · 首个信号 {record['sessions'][0]['signal']} · {len(record['sessions'])} 个决策日")
         else:
             st.caption('三组模拟账户等待首个通过时点与来源核验的五因子输入批次。')
+        ledger=report['shadow']
+        if ledger['latest']:
+            record=reader.json(ledger['latest'])
+            st.write(f"最近模拟结算 {record['day']} · {ledger['days']} 个估值日 · 当日 {len(record['fills'])} 笔委托")
+            st.caption(f"有 {len(ledger['missing_intents'])} 天缺盘前意向，{len(ledger['market_gaps'])} 天有证券缺市场报价。")
+            st.dataframe(pd.DataFrame(ledger['pairs']).rename(columns={'left':'方法','right':'对照','days':'配对天数',
+                         'mean_daily_bps':'日均成本后差（基点）','intervals':'21／42 日分块区间（收益率）'}),
+                         hide_index=True,width='stretch')
+            selected=st.selectbox('模拟账户与调仓起点',[a['account'] for a in ledger['accounts']],
+                                  key='forward_selection_paper_account')
+            account=record['accounts'][selected]
+            st.write(f"权益 {account['equity']:,.2f} 元 · 现金 {account['cash']:,.2f} 元 · "
+                     f"估值陈旧 {account['stale_value']:,.2f} 元 · 逾期未退出 {account['overdue_value']:,.2f} 元")
+            trades=[o for o in record['fills'] if o['account']==selected]
+            if trades:
+                st.dataframe(pd.DataFrame(trades),hide_index=True,width='stretch')
+            if account['lots']:
+                st.dataframe(pd.DataFrame.from_dict(account['lots'],orient='index'),width='stretch')
+        elif report['registration']:
+            st.caption('模拟账户等待首个收盘估值与回执。')

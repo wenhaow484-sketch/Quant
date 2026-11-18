@@ -14,6 +14,8 @@ from .experiment_samples import KEYS
 from .forward_campaign import close_available, opening, registered
 from .forward_finance_inputs import finance_root, receive_due
 from .forward_finance_quality import latest_review, review_inputs
+from .forward_shadow import account_status, execution_policy, process_shadow
+from .forward_shadow_release import frozen_function
 from .lab_data import LabInputs, save_frame, save_json
 from .lab_implementation import capture_source, confirm_source
 from .lab_spec import contract, resolved
@@ -126,6 +128,7 @@ def register_accounts(settings, ref, reader):
                     momentum_deployment=dep,readiness=ref,methods=members,sessions=sessions,fit_quarter=version,
                     phases=list(range(x['account']['rebalance_interval'])),execution=x['account'],
                     primary='paired_daily_net_returns',block_lengths=[21,42],fees='fixed_at_registration',
+                    execution_policy=execution_policy(),
                     implementation=save_json(settings,bundle,'source',implementation))
         json_new(path,record,before_publish=lambda:require_before(opening(sessions[0]['signal'])))
         return file_reference(settings,path)
@@ -162,15 +165,19 @@ def emit_scores(settings, registration, ref, reader):
             frame=con.read_parquet(str(reader.file(check['candidate_rows']))).df()
         if len(frame)!=check['candidates'] or hashlib.sha256(key_bytes(frame)).hexdigest()!=check['candidate_keys_sha256']:
             raise ValueError('shadow_population_changed')
-        ranked=score_population(frame,plan['methods'],reader)
-        out=root/uuid4().hex[:12]
-        out.mkdir(exist_ok=False)
         # Record actual scorer bytes. Archive all candidates together so one model cannot publish alone.
         from .frozen_source import implementation_record
         code=implementation_record(SCORING_SOURCE)
-        frozen=reader.json(plan['implementation'])['files_sha256']
+        source=reader.json(plan['implementation'])
+        frozen=source['files_sha256']
+        scorer=score_population
         if any(frozen['src/quant_core/'+k]!=v for k,v in code['files_sha256'].items()):
-            raise ValueError('shadow_scorer_changed_since_registration')
+            scorer=frozen_function(reader,plan['implementation'],'forward_selection_campaign','score_population')
+            code=dict(implementation=plan['implementation'], git_commit=source['git_commit'],
+                      files_sha256={k:frozen['src/quant_core/'+k] for k in SCORING_SOURCE})
+        ranked=scorer(frame,plan['methods'],reader)
+        out=root/uuid4().hex[:12]
+        out.mkdir(exist_ok=False)
         event=dict(kind='five_factor_scores_v1',registration=registration,input=ref,session=session,
                    candidates=len(ranked),candidate_keys_sha256=check['candidate_keys_sha256'],
                    implementation=code,
@@ -215,7 +222,7 @@ def status(settings):
                else 'inputs_ready' if evidence.get('ready') else 'source_gap' if evidence else 'pending')
         days.append(dict(signal=day,decision=decision,state=state,review=ref,attempt=attempt,counts=evidence.get('counts'),
                          ready=evidence.get('ready'),issues=evidence.get('issues'),event=recorded))
-    return dict(registration=registration,days=days)
+    return dict(registration=registration,days=days,shadow=account_status(settings))
 
 
 def _run_due(settings):
@@ -231,12 +238,19 @@ def _run_due(settings):
             registration=register_accounts(settings,ref,reader)
         if registration:
             emit_scores(settings,registration,ref,reader)
-    return status(settings)
 
 
 def run_due(settings):
     try:
-        return _run_due(settings)
+        # 风控退出和旧仓估值单独推进，即使新财务数据未到也可照常工作。
+        try:
+            process_shadow(settings,prepare_entries=False)
+        finally:
+            try:
+                _run_due(settings)
+            finally:
+                process_shadow(settings)
+        return status(settings)
     except Exception as error:
         now=aware(actual_now())
         folder=finance_root(settings)/'failures'

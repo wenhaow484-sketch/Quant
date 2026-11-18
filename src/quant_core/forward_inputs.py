@@ -12,6 +12,7 @@ from .experiment_runner import key_bytes
 from .experiment_samples import KEYS
 from .interface_probe import PandaDataProbeProvider
 from .lake import Lake, request_key
+from .normalize import _optional_date
 from .prediction_archive import aware
 from .reference_quality import check_keys, read_raw
 from .research_cache import _observations
@@ -68,12 +69,18 @@ def validate_receipt_request(method, params):
             if (set(params)==keys|{'exchange'} and params['exchange']=='SH' and start.month==1 and start.day==1
                     and end==pd.Timestamp(start.year,12,31)):
                 return
-        elif 0<=(end-start).days<=65:
+        elif (0<=(end-start).days<=65 or (
+                method=='get_stock_daily_post' and start<=end<=start+pd.DateOffset(years=5)
+                and params.get('fields')==['symbol','date','open','high','low','close']
+                and isinstance(params.get('symbol'),list)
+                and len(params['symbol'])*((end-start).days+1)<=20000)):
             if method in ('get_st_list','get_suspended_list') and set(params)==keys:
                 return
             codes=params.get('symbol')
             if (method in ('get_stock_daily','get_stock_daily_post') and set(params)==keys|{'symbol','fields','st','indicator'}
-                    and params['fields'] in (['symbol','date','open','close'],['symbol','date','open','high','low','close'])
+                    and (params['fields'] in (['symbol','date','open','close'],['symbol','date','open','high','low','close'])
+                         or (method=='get_stock_daily' and params['fields']==
+                             ['symbol','date','open','high','low','close','limit_up','limit_down','trade_status']))
                     and params['st'] is True
                     and params['indicator']=='' and isinstance(codes,list) and 0<len(codes)<=1000
                     and len(set(codes))==len(codes) and all(is_shsz_ashare(c) for c in codes)):
@@ -90,7 +97,7 @@ class ForwardProvider(PandaDataProbeProvider):
 
     def _params(self,method,params):
         validate_receipt_request(method,params)
-        return dict(params)
+        return {key: list(value) if isinstance(value,list) else value for key,value in params.items()}
 
 
 class ReceiptSource:
@@ -110,7 +117,7 @@ class ReceiptSource:
             self.stack.close()
             raise
 
-    def fetch(self,requests):
+    def fetch(self,requests,*,allow_empty=False):
         rows=[]
         for method,params in requests:
             validate_receipt_request(method,params)
@@ -120,7 +127,7 @@ class ReceiptSource:
                     self.provider=self.stack.enter_context(ForwardProvider(self.settings))
                 frame=self.provider.fetch(method,params)
                 record=self.lake.save_raw(method,params,frame,self.provider.meta,self.provider.sensitive_values)
-                if frame.empty:
+                if frame.empty and not allow_empty:
                     raise ValueError('empty_supplier_response_'+method)
             rows.append(record)
         return rows
@@ -196,7 +203,7 @@ def listed_identities(reader,deployment,days,requests,records):
         check_keys(raw,['symbol'])
         if set(raw.symbol)!=set(params['symbol']):
             raise ValueError('new_listing_identity_unverified')
-        for row in raw.itertuples():
+        for row in raw.assign(de_listed_date=_optional_date(raw.de_listed_date)).itertuples():
             listed=pd.to_datetime(str(row.listed_date),format='mixed',errors='raise')
             if (not pd.Timestamp(deployment['identity_date'])<listed<=days[0] or
                     (pd.notna(row.de_listed_date) and pd.to_datetime(str(row.de_listed_date),format='mixed')<=days[-1])):
