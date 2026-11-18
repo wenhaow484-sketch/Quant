@@ -3,6 +3,7 @@ import json
 import os
 import time
 from tempfile import NamedTemporaryFile
+from pathlib import Path
 
 from .config import PROJECT_ROOT
 from .early_history import checkpoint_months
@@ -126,7 +127,16 @@ def follow_worker(settings,plan,pid):
             (settings.core/'bulk_candidate'/t['campaign']/'snapshots').glob('*.json')))
         alive = worker.is_running()
         if current!=signature or not alive:
-            index = publish_live(settings,plan)
+            try:
+                index = publish_live(settings,plan)
+            except FileExistsError as exc:
+                if not exc.filename or Path(exc.filename).resolve()!=(settings.state/'writer.lock').resolve():
+                    raise
+                if not alive:
+                    raise
+                print('Shared snapshot writer busy; retaining previous release until next check.',flush=True)
+                time.sleep(30)
+                continue
             print('Published current history',index,flush=True)
             signature = current
         if not alive:
