@@ -1,0 +1,26 @@
+{
+  "queue": {
+    "path": "reports/target_recovery_v1/queue/09f05dc1eb2451eb3c8b66f803f77a3038bd43180e417555d40411926c4ba22e/manifest.json",
+    "sha256": "10346ab1d869d482b5e45b4db5a176ba8ed884d18cc613da7b0702f55ab5f7cd"
+  },
+  "local_report_review": {
+    "path": "reports/target_recovery_v1/revenue_originals/6a59938375a064eb40b968e1ccc353ac1e213547b691bce94e10f783f49eefe3/manifest.json",
+    "sha256": "9df718cf446c4855ad8a9eb80088ea44837a83e8a441776fcac1400026738f74"
+  },
+  "periodic_reports": {
+    "path": "reports/target_recovery_v1/target_originals/9dbb1ed4bba8162bf62084913702bf582bce7a075a77320d1b1aa1fff166d657/manifest.json",
+    "sha256": "221bef8151a639cd5fbba498b86282e91037a2212d643fb49ad9cb540b26566e"
+  },
+  "offering_local_review": {
+    "path": "reports/target_recovery_v1/revenue_originals/58bef056639cf3fb56dea5410a21cd09139f9919b5a3e3674ca1c77251e31a9c/manifest.json",
+    "sha256": "bc468ff6c590e90de51992350f98e930b01bbc51f4471f1a7c58806d67be5d65"
+  },
+  "offering_reports": {
+    "path": "reports/target_recovery_v1/target_offers/358b73f8a1d56868eadaa208cc309a4d6be0a9bb8742719c8c450da5a8e5c2aa/manifest.json",
+    "sha256": "7ae13e5e5c6048c331daf439e1c1c75574b81fd3ace59439d8e3a2392f72c909"
+  },
+  "review_annexes": {
+    "path": "reports/target_recovery_v1/review_annexes/c276ca1ceee645ebc9e8332ded92caa965e3442ead5b1846d59c1d793c77d4f8/manifest.json",
+    "sha256": "da0869db4614407a49ed41f21b8a73b22a863810c63ca3f4a6db0e5d1e98b6c6"
+  }
+}

@@ -1,0 +1,167 @@
+{
+  "version": "target_recovery_v1",
+  "coverage": [
+    {
+      "pool": "all",
+      "factor": "size",
+      "denominator": 6939945,
+      "before": 6939945,
+      "after": 6939945,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "bp",
+      "denominator": 6939945,
+      "before": 6778369,
+      "after": 6788591,
+      "added": 10222,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "ep",
+      "denominator": 6939945,
+      "before": 6609443,
+      "after": 6746213,
+      "added": 136770,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "parent_roe_ttm",
+      "denominator": 6939945,
+      "before": 6465440,
+      "after": 6466313,
+      "added": 873,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "revenue_yoy",
+      "denominator": 6939945,
+      "before": 6540092,
+      "after": 6677569,
+      "added": 137477,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "leverage",
+      "denominator": 6939945,
+      "before": 6925702,
+      "after": 6925702,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "cash_profit",
+      "denominator": 6939945,
+      "before": 6921969,
+      "after": 6921969,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "roa_ttm",
+      "denominator": 6939945,
+      "before": 6536721,
+      "after": 6537594,
+      "added": 873,
+      "exited": 0
+    },
+    {
+      "pool": "all",
+      "factor": "all_eight",
+      "denominator": 6939945,
+      "before": 6227952,
+      "after": 6239111,
+      "added": 11159,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "size",
+      "denominator": 6566854,
+      "before": 6566854,
+      "after": 6566854,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "bp",
+      "denominator": 6566854,
+      "before": 6441921,
+      "after": 6451988,
+      "added": 10067,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "ep",
+      "denominator": 6566854,
+      "before": 6282169,
+      "after": 6414906,
+      "added": 132737,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "parent_roe_ttm",
+      "denominator": 6566854,
+      "before": 6195327,
+      "after": 6196180,
+      "added": 853,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "revenue_yoy",
+      "denominator": 6566854,
+      "before": 6204314,
+      "after": 6336846,
+      "added": 132532,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "leverage",
+      "denominator": 6566854,
+      "before": 6558224,
+      "after": 6558224,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "cash_profit",
+      "denominator": 6566854,
+      "before": 6555393,
+      "after": 6555393,
+      "added": 0,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "roa_ttm",
+      "denominator": 6566854,
+      "before": 6212810,
+      "after": 6213663,
+      "added": 853,
+      "exited": 0
+    },
+    {
+      "pool": "price_volume",
+      "factor": "all_eight",
+      "denominator": 6566854,
+      "before": 5971291,
+      "after": 5982275,
+      "added": 10984,
+      "exited": 0
+    }
+  ]
+}

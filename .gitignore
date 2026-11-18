@@ -83,6 +83,7 @@ backups/
 !/docs/ml_complete_v9_monthly.csv
 !/docs/profit_pilot_v1_monthly.csv
 !/docs/annual_recovery_monthly.csv
+!/docs/target_recovery_monthly.csv
 !/docs/ml_complete_v9_local_monthly.csv
 *.tsv
 *.h5

@@ -1,5 +1,7 @@
 # 第一版数据字典与字段映射
 
+财务补缺研究版的 `ordinary_book_cny` 是截至信号日已核对的归母普通股账面净资产，保留正负号。按归母权益减去计入权益的优先股、永续债及其他非普通权益，或以同一版合并权益明细核对。BP 分母仍用同日供应商正市值。利润率所用的 `assets_prior_end_cny`、`parent_equity_prior_end_cny` 对应上年同一季度的期末，须区分年末比较列、调整后期初和同季度期末。[字段来源、案例与读取命令](target_recovery_v1.md)
+
 V9 沿用八个模型列及其单位。在 `component_use` 中，`part` 为金额所属期末，`carrier` 为承载金额的报告期，`pub` 为这版金额的公告日，`last_day` 为其可用于研究的最后信号日（含当天）。`received` 记载来源取得时间。合并表金额统一为人民币元。实际修复旧值时，`fixes` 记录旧金额、新金额、来源及适用区间，`feature_changes` 按证券日列出依赖它的因子怎样变化。`gap_decisions` 保存每项尚缺及已恢复的理由，`opening_reconciliations` 保留同一原页中上年末与调整后期初的两列及供应商版本。[V9 口径、原页例子及验收](ml_complete_v9.md)
 
 V8 的 `component_use` 为证券日与组成项的实际用值记录。`part` 为该金额所属会计期末，`pub` 为承载该版金额的公开日期，`last_signal_day` 为最后可使用的信号日（含当天）。`route`、`witness` 和 `version_id` 记录核验方法、目录或原件定位、供应商版本。IPO 文件可一次承载多个报告期，`pub` 不代指所有历史期间的原始首披日。四类金额用人民币元，ROE、ROA 和 EP 用小数。[V8 读取与样例](ml_disclosure_v8.md)

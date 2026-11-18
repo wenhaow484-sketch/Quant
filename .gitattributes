@@ -18,6 +18,7 @@ docs/ml_disclosure_v8_monthly.csv text eol=lf
 docs/ml_complete_v9_monthly.csv text eol=lf
 docs/profit_pilot_v1_monthly.csv text eol=lf
 docs/annual_recovery_monthly.csv text eol=lf
+docs/target_recovery_monthly.csv text eol=lf
 docs/ml_complete_v9_local_monthly.csv text eol=lf
 *.ipynb text eol=lf
 *.ps1 text eol=crlf
