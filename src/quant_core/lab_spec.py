@@ -11,7 +11,7 @@ from .cross_section import FEATURE_METHODS, TARGET_METHODS
 from .workbench_factors import active_factors
 
 FINANCE = ('v9','target_recovery_v1')
-ALGORITHMS = ('XGBoost','LightGBM','Ridge')
+ALGORITHMS = ('XGBoost','LightGBM','Ridge','IdentityHash')
 ARCHIVES = ('M0','M1','M2','M3','M0_static','M1_static','M0_expanding_quarterly','M1_expanding_quarterly')
 KNOWN = {f.key for f in active_factors()}
 FEES = ('commission','minimum','stamp','slippage')
@@ -26,7 +26,8 @@ STAMP_POLICIES = ('dated_cn_v1', 'custom')
 BENCHMARKS = ('000852.SH', '000905.SH', '000300.SH', 'none')
 # 缺少这些键的旧配置继续使用原计算口径，不借默认值升级历史实验。
 LEGACY_OPTIONS = dict(feature_transform='raw',target_transform='raw',mad_scale=5.0,missing_flags=False,
-    stamp_policy='custom',benchmark='none',diagnostic_horizons=[1,5,10,20],diagnostic_groups=5)
+    stamp_policy='custom',benchmark='none',diagnostic_horizons=[1,5,10,20],diagnostic_groups=5,
+    incomplete_cycle_policy='do_not_start',candidate_policy='frozen_momentum')
 
 
 def resolved(spec):
@@ -41,7 +42,7 @@ def defaults():
         start='2025-01-02',stop='2026-10-30',initial_cash=1000000.,positions=50,
         hold=20,interval=21,phase=-1,fees=BASE_FEE.copy(),segments=[],sweep='',values=[],
         **(deepcopy(LEGACY_OPTIONS) | dict(feature_transform='mad_rank',target_transform='rank',
-                                        stamp_policy='dated_cn_v1',benchmark='000852.SH')))
+                                        stamp_policy='dated_cn_v1',benchmark='000852.SH',candidate_policy='selected_factors')))
 
 
 def title(value):
@@ -101,6 +102,10 @@ def verify(p):
         raise ValueError('MAD 倍数或缺失标志设置无效')
     if p['stamp_policy'] not in STAMP_POLICIES or p['benchmark'] not in BENCHMARKS:
         raise ValueError('印花税规则或基准无效')
+    if p['incomplete_cycle_policy'] not in ('do_not_start','continuous'):
+        raise ValueError('未知期末开仓口径')
+    if p['candidate_policy'] not in ('selected_factors','frozen_momentum'):
+        raise ValueError('未知评分候选口径')
     if p['stamp_policy']=='dated_cn_v1' and (p['start']<'2008-09-19' or p['stop']>'2026-10-30'):
         raise ValueError('日期印花税 v1 仅覆盖已核实的 2008-09-19 至 2026-10-30 历史区间')
     horizons=p['diagnostic_horizons']
@@ -133,6 +138,8 @@ def variants(spec):
         raise ValueError('修改模型设置需要训练模式')
     if k in FEES and spec['segments']:
         raise ValueError('比较单项费率请使用整段固定费用')
+    if spec['algorithm']=='IdentityHash' and k in ('rounds','depth','leaves','learning_rate','alpha'):
+        raise ValueError('同池哈希对照没有可拟合参数')
     if k=='stamp' and spec['stamp_policy']!='custom':
         raise ValueError('比较固定印花税请先选择自定义费率')
     if (k=='leaves' and spec['algorithm']!='LightGBM' or k=='alpha' and spec['algorithm']!='Ridge'
@@ -150,7 +157,7 @@ def variants(spec):
 def contract(p,horizon):
     return replace(comparison_contracts()['C'],initial_cash=p['initial_cash'],max_positions=p['positions'],
         hold_market_days=p['hold'],rebalance_interval=p['interval'],label_horizon=horizon,
-        execution=rates(p['fees']))
+        execution=rates(p['fees']),incomplete_cycle_policy=p.get('incomplete_cycle_policy','do_not_start'))
 
 
 def fee_calendar(p,calendar):

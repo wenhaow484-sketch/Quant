@@ -2,6 +2,7 @@
 import re
 
 import duckdb
+import numpy as np
 import pandas as pd
 
 from .csmar_diagnostic_inputs import DiagnosticInputs
@@ -39,7 +40,7 @@ class LabInputs(DiagnosticInputs):
             raise ValueError('区间内没有交易日')
         return dates
 
-    def monthly(self,month,p):
+    def monthly(self,month,p,*,include_entry_pool=False):
         h=p['horizon']
         custom=[int(f[4:]) for f in p['factors'] if f.startswith('mom_') and int(f[4:]) not in (5,10,20)]
         base=['entry_candidate','features_valid','feature_available_at','earliest_decision_at']
@@ -70,8 +71,22 @@ class LabInputs(DiagnosticInputs):
         frame['decision']=pd.to_datetime(frame.earliest_decision_at,utc=True).dt.tz_convert('Asia/Shanghai').dt.tz_localize(None)
         frame['maturity']=pd.to_datetime(frame[labels[1]],utc=True).dt.tz_convert('Asia/Shanghai').dt.tz_localize(None)
         frame['target']=frame[labels[0]].where(frame[labels[2]])
-        score=frame.entry_candidate & frame.features_valid & frame.feature_available_at.lt(frame.earliest_decision_at)
-        return frame.loc[score,KEYS+['decision','maturity','target']+p['factors']].copy()
+        score=scoring_mask(frame,p)
+        cols=KEYS+['decision','maturity','target']+p['factors']
+        if include_entry_pool:
+            frame['scorable']=score
+            return frame.loc[frame.entry_candidate & frame.feature_available_at.lt(frame.earliest_decision_at),
+                             cols+['scorable']].copy()
+        return frame.loc[score,cols].copy()
+
+
+def scoring_mask(frame,p):
+    entry=frame.entry_candidate & frame.feature_available_at.lt(frame.earliest_decision_at)
+    if p.get('candidate_policy','frozen_momentum')=='frozen_momentum':
+        return entry & frame.features_valid
+    # 可处理部分缺值的算法保留至少一项已选输入有效的行，纯 BP 只依赖 BP。
+    available=np.isfinite(frame[p['factors']]).fillna(False)
+    return entry & available.any(axis=1)
 
 
 def join(left,right,clocks=()):

@@ -11,7 +11,19 @@ from .lab_spec import contract, resolved
 from .lab_store import now
 from .market_month import file_reference
 from .ml_finance_panel import FEATURE_NAMES
-from .top4_ranking import rank_candidates
+from .top4_ranking import identity_tie_key, rank_candidates
+
+
+HASH_SALT = 'quant-selection-control-v1'
+
+
+def control_scores(frame):
+    """固定信号日及稳定身份的 SHA-256 升序，精确排序后发布整数分数。"""
+    keys = pd.DataFrame({'hash':[identity_tie_key(i, d, HASH_SALT) for i,d in
+                        zip(frame.security_id,frame.trade_date)], 'security_id':frame.security_id},
+                        index=frame.index)
+    ordered = keys.sort_values(['hash','security_id'], kind='stable')
+    return pd.Series(-np.arange(len(ordered),dtype=np.int64),index=ordered.index)
 
 
 def bounds(p):
@@ -30,21 +42,28 @@ def samples(data,p,progress,keep):
     counts={}
     for month in months(data,p):
         progress('读取模型输入 · '+month)
-        f=data.monthly(month,p)
+        f=data.monthly(month,p,include_entry_pool=True)
         f=f.loc[f.decision.ge(limits[0]) & f.decision.lt(limits[-1])].copy()
         for code,lo,hi in zip(('train','validation','diagnostic'),limits,limits[1:]):
             part=f.loc[f.decision.ge(lo)&f.decision.lt(hi)]
+            scored=part.loc[part.scorable]
             for factor in p['factors']:
-                tally=counts.setdefault((code,factor),[0,0])
-                tally[0]+=len(part)
-                tally[1]+=int(part[factor].notna().sum())
+                tally=counts.setdefault((code,factor),[0,0,0,0])
+                tally[0]+=len(scored)
+                tally[1]+=int(scored[factor].notna().sum())
+                tally[2]+=len(part)
+                tally[3]+=int(part[factor].notna().sum())
+        f=f.loc[f.scorable].drop(columns='scorable')
+        if p['algorithm']=='IdentityHash':
+            f=f.loc[f.decision.ge(limits[1])]
         if keep and not f.empty:
             settings=resolved(p)
             f,names=transform_features(f,p['factors'],settings['feature_transform'],settings['mad_scale'],settings['missing_flags'])
             for k in names:
                 f[k]=f[k].astype('float32')
             chunks.append(f)
-    rows=[dict(stage=k[0],factor=k[1],candidates=n,valid=v) for k,(n,v) in counts.items()]
+    rows=[dict(stage=k[0],factor=k[1],candidates=n,valid=v,entry_candidates=e,entry_factor_valid=a)
+          for k,(n,v,e,a) in counts.items()]
     return (pd.concat(chunks,ignore_index=True) if chunks else None),rows
 
 
@@ -140,7 +159,13 @@ def train(data,p,out,progress):
     group=scoring.decision.dt.to_period('Q').astype(str) if p['schedule']=='quarterly' else pd.Series('static',index=scoring.index)
     versions=[]
     scoring['score']=np.nan
-    for name,group_frame in scoring.groupby(group,sort=True):
+    fits=scoring.groupby(group,sort=True)
+    if p['algorithm']=='IdentityHash':
+        for _,day in scoring.groupby('trade_date',sort=False):
+            scores=control_scores(day)
+            scoring.loc[scores.index,'score']=scores
+        fits=()
+    for name,group_frame in fits:
         first=group_frame.decision.min().normalize()
         signal=data.calendar[data.calendar<first][-1]
         cutoff=min(limits[1],signal+pd.Timedelta(hours=15,minutes=1)) if not versions else signal+pd.Timedelta(hours=15,minutes=1)
@@ -171,5 +196,7 @@ def train(data,p,out,progress):
     return dict(id=pred_id,name=p['model_name'],trained_at=trained_at,horizon=p['horizon'],parts=parts,versions=versions,coverage=coverage,
         evaluation=save_frame(data.settings,out,'evaluation',pd.DataFrame(metrics)),algorithm=p['algorithm'],
         factors=p['factors'],release=p['release'],schedule=p['schedule'],model_features=model_features,
+        candidate_policy=p.get('candidate_policy','frozen_momentum'),
+        control_salt=HASH_SALT if p['algorithm']=='IdentityHash' else None,
         preprocessing=dict(version=METHOD_VERSION,feature_transform=p['feature_transform'],mad_scale=p['mad_scale'],
                            missing_flags=p['missing_flags'],target_transform=p['target_transform']))

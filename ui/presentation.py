@@ -113,6 +113,7 @@ STATUS = {
     "unknown_suspension": "停牌状态未知", "unverified_trade_status": "交易状态未核验",
     "st_or_unknown_at_entry": "入场时为ST或状态未知", "missing_or_unverified_open": "开盘价缺失或未核验",
     "unknown_limit": "涨跌停价未知", "buy_cap": "超过买入价格上限",
+    "slot_occupied": "开盘前剩余名额不足", "missing_prior_close_or_lot_budget": "缺少前收盘价或整手预算不足",
     "unverified_or_zero_day_volume": "日成交量未核验或为零", "already_held_at_order_time": "下单时已持有",
     "unverified_equivalent_units": "等价股数尚未核验", "daily_volume_sanity_veto": "超过日成交量约束",
 }

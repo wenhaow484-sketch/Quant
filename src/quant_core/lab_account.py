@@ -36,8 +36,12 @@ def normalize_ledger(frame, columns):
     return frame
 
 
-def selected_days(data,model,signal_days,cfg,progress):
-    chunks=[]
+def selected_days(data,model,signal_days,cfg,progress,p):
+    chunks, diagnostics, coverage = [], [], []
+    cutoff = pd.Timestamp(p['stop']) + pd.Timedelta(days=1)
+    factors = model.get('factors') or ['mom_5','mom_10','mom_20']
+    spec = p | dict(factors=factors,release=model.get('release',p['release']),horizon=model['horizon'],
+                    candidate_policy=model.get('candidate_policy','frozen_momentum'))
     by_month=signal_days.to_series().groupby(signal_days.strftime('%Y-%m'))
     with duckdb.connect() as con:
         for month,days in by_month:
@@ -45,21 +49,40 @@ def selected_days(data,model,signal_days,cfg,progress):
             if not parts:
                 raise ValueError('预测未覆盖首个或所选信号月 '+month)
             paths=[str(data.reader.file(ref)) for ref in parts]
-            base=con.execute('''SELECT stock_code,trade_date,security_id FROM read_parquet(?)
-                WHERE entry_candidate AND features_valid AND feature_available_at<earliest_decision_at
-                AND trade_date BETWEEN ? AND ?''',[str(data.month_path(month)),days.iloc[0],days.iloc[-1]]).df()
+            pool=data.monthly(month,spec,include_entry_pool=True)
+            pool=pool.loc[pool.trade_date.isin(days)]
+            base=pool.loc[pool.scorable]
+            daily=pool.groupby('trade_date')
+            scored=base.groupby('trade_date')
+            for factor in factors:
+                counts=daily.size().rename('entry_candidates').to_frame()
+                counts['entry_factor_valid']=daily[factor].count()
+                counts['scored_candidates']=scored.size().reindex(counts.index,fill_value=0)
+                counts['scored_factor_valid']=scored[factor].count().reindex(counts.index,fill_value=0)
+                coverage.append(counts.reset_index().assign(factor=factor))
             frame=con.execute('''SELECT trade_date,security_id,stock_code,score FROM read_parquet(?)
                 WHERE trade_date BETWEEN ? AND ?''',[paths,days.iloc[0],days.iloc[-1]]).df()
             if frame.duplicated(KEYS).any() or not pd.MultiIndex.from_frame(base[KEYS]).sort_values().equals(
                     pd.MultiIndex.from_frame(frame[KEYS]).sort_values()):
                 raise ValueError('预测与该月完整可预测候选不匹配 '+month)
-            for _,g in frame.groupby('trade_date'):
+            frame=frame.merge(base[KEYS+['target','maturity','decision']],on=KEYS,validate='one_to_one')
+            for day,g in frame.groupby('trade_date'):
                 r=rank_candidates(g.rename(columns={'score':'xgb'}),'xgb',cfg)
                 chunks.append(r.head(cfg.max_positions)[KEYS+['rank','score']])
+                # 报价和到期时钟仅在固定名次后读取，不参与筛选或订单构造。
+                labels=g.loc[r.index,'target'].where(g.loc[r.index,'maturity'].lt(cutoff))
+                known=labels.notna()
+                values=labels.loc[known]
+                scores=r.loc[known,'score']
+                top=labels.iloc[:cfg.max_positions]
+                diagnostics.append(dict(signal_date=day,date=g.decision.iloc[0].normalize(),candidates=len(g),
+                    pairs=int(known.sum()),rank_ic=(scores.rank().corr(values.rank())
+                    if len(values)>=3 and scores.nunique()>1 and values.nunique()>1 else np.nan),
+                    top_selected=len(top),top_observed=int(top.count()),top_quote=top.mean()))
             progress('核对预测并取前 '+str(cfg.max_positions)+' 名 · '+month)
     if not chunks:
         raise ValueError('回测期没有可预测证券')
-    return pd.concat(chunks,ignore_index=True)
+    return pd.concat(chunks,ignore_index=True),pd.DataFrame(diagnostics),pd.concat(coverage,ignore_index=True)
 
 
 def account_run(data,p,model,out,progress):
@@ -70,7 +93,7 @@ def account_run(data,p,model,out,progress):
         raise ValueError('首个开盘日前缺少信号')
     prior=data.calendar[i-1]
     signal_days=data.calendar[i-1:i-1+len(days)]
-    picks=selected_days(data,model,signal_days,cfg,progress)
+    picks,ranking,coverage=selected_days(data,model,signal_days,cfg,progress,p)
     rate=fee_calendar(p,data.sessions)
     bars,retired,scope=load_execution_bars(data.reader,data.history,data.baseline['partitions'],data.calendar,
         set(picks.security_id),prior,days[-1],lambda m:progress('核验执行行情 · '+m['period']))
@@ -86,9 +109,12 @@ def account_run(data,p,model,out,progress):
     name=model['name']
     metrics=[]
     tables=[[],[],[]]
+    exposures=[]
+    schedule=data.calendar[i:]
     for phase in phases:
         c=replace(cfg,phase=phase)
-        frames=simulate(days,prior,bars,signals,name,phase,c.scenario,retired,contract=c,execution_on=rate)
+        frames=simulate(days,prior,bars,signals,name,phase,c.scenario,retired,contract=c,execution_on=rate,
+                        schedule_calendar=schedule,exposures=exposures)
         for frame,columns in zip(frames[1:],(ORDER_COLUMNS,HOLD_COLUMNS)):
             normalize_ledger(frame,columns)
         for dest,frame in zip(tables,frames):
@@ -102,7 +128,7 @@ def account_run(data,p,model,out,progress):
     frames=[pd.concat(parts,ignore_index=True) for parts in tables]
     facts=data.reader.json(data.comparison['facts'])['facts']
     official={f['stock_code']:pd.Timestamp(f['date']) for f in facts if f['kind']=='delisted'}
-    checks=independent_accounts(*frames,bars,days,cfg,execution_on=rate)
+    checks=independent_accounts(*frames,bars,schedule,cfg,execution_on=rate)
     if frames[1].status.eq('simulated').any():
         # 以账户金额精度对账，大额账户的浮点舍入允许误差最多半分。
         tolerance=max(1e-6,min(.005,64*np.spacing(max(cfg.initial_cash,float(frames[0].equity.max())))))
@@ -119,8 +145,18 @@ def account_run(data,p,model,out,progress):
     results={}
     for key,frame in zip(('nav','orders','holdings','phase_metrics','picks'),[*frames,pd.DataFrame(metrics),picks]):
         results[key]=save_frame(data.settings,out,key,frame)
+    terminal=frames[2].loc[frames[2].date.eq(days[-1])].copy()
+    end_bars=bars.get(days[-1],{})
+    terminal['suspended']=pd.array([end_bars[k].is_suspended if k in end_bars else None
+                                    for k in terminal.security_id],dtype='boolean')
+    terminal['not_yet_due']=~terminal.overdue
+    failures=frames[1].loc[frames[1].date.eq(days[-1]) & frames[1].side.eq('sell'),
+                           ['phase','security_id','status']].rename(columns={'status':'exit_status'})
+    terminal=terminal.merge(failures,on=['phase','security_id'],how='left',validate='one_to_one')
+    for key,frame in [('ranking',ranking),('candidate_coverage',coverage),('terminal_holdings',terminal)]:
+        results[key]=save_frame(data.settings,out,key,frame)
     progress('计算逐相位基准超额')
-    benchmark=evaluate_benchmark(data,p,frames[0],out)
+    benchmark=evaluate_benchmark(data,p,frames[0],out,exposures=pd.DataFrame(exposures),orders=frames[1])
     return dict(outputs=results,model=name,phases=phases,contract=cfg.record(),segments=p['segments'],
                 stamp_policy=p.get('stamp_policy','custom'),benchmark=benchmark,
                 checks=checks,scope=scope,start=days[0].date().isoformat(),end=days[-1].date().isoformat())

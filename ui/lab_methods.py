@@ -91,11 +91,17 @@ def diagnostic_view(settings, result, key):
         paths = paths.loc[paths.stage.eq(stage) & paths.factor_id.eq(factor) & paths.horizon.eq(horizon)]
         if not paths.empty:
             phase = select(store, scope + '/' + str(horizon), 'phase', '报价路径起点', [int(value) for value in sorted(paths.phase.unique())])
-            curve = paths.loc[paths.phase.eq(phase)].pivot(index='trade_date', columns='quantile', values='quote_nav')
-            if curve.notna().any().any():
-                st.line_chart(curve)
+            chosen = paths.loc[paths.phase.eq(phase)]
+            if 'realization_date' not in chosen:
+                st.caption('旧发布按信号日保存，表中为该信号随后一个持有期的报价结果。')
+                st.dataframe(chosen[['trade_date','quantile','quote_nav']], hide_index=True)
             else:
-                st.info('此起点存在未完整观察的组内标签，无法形成连续报价路径。')
+                curve = chosen.dropna(subset=['realization_date']).pivot(index='realization_date', columns='quantile', values='quote_nav')
+                curve = curve.dropna(how='all')
+                if curve.notna().any().any():
+                    st.line_chart(curve, x_label='收益实现日')
+                else:
+                    st.info('此起点缺少已实现且完整的组内报价。')
         st.caption('每条路径间隔 H 个交易日，避免把重叠的 H 日收益连续复利；任一期有缺口，其后路径保留为空。实际成交、成本和退市处置见独立回测账户。')
     with st.expander('分年稳定性与因子相关'):
         yearly = tables['yearly']

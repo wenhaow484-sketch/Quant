@@ -119,8 +119,11 @@ def model_view(settings):
     data_table(summary.rename(columns={'stage':'阶段'}))
     with disclosure(store,scope,'coverage_open','训练批次与覆盖'):
         st.caption('训练版本编号 '+mid)
-        data_table(pd.DataFrame([{k:v[k] for k in ('version','cutoff','valid_from','rows')} for v in m['versions']]).rename(
-            columns=dict(version='批次',cutoff='训练截止',valid_from='首次预测开盘日',rows='训练样本')))
+        if m.get('algorithm')=='IdentityHash':
+            st.caption('按登记的日期、证券身份及固定盐值计算哈希顺序。')
+        else:
+            data_table(pd.DataFrame([{k:v[k] for k in ('version','cutoff','valid_from','rows')} for v in m['versions']]).rename(
+                columns=dict(version='批次',cutoff='训练截止',valid_from='首次预测开盘日',rows='训练样本')))
         show_coverage(m['coverage'])
     scores=disclosure(store,scope,'scores_open','逐日预测分数')
     if scores.open:
@@ -150,12 +153,27 @@ def show_coverage(rows):
     if not f.empty:
         f['覆盖率']=f.apply(lambda r:pct(r.valid/r.candidates) if r.candidates else '—',axis=1)
         f['stage']=f.stage.map({'train':'训练','validation':'验证','diagnostic':'历史评价'})
-        data_table(f.rename(columns=dict(stage='阶段',factor='因子',candidates='候选数',valid='有效数')))
+        data_table(f.rename(columns=dict(stage='阶段',factor='因子',candidates='最终评分数',valid='评分池有效数',
+                                         entry_candidates='当日可入池累计数',entry_factor_valid='入池中因子可用数')))
 
 
 def factor_coverage_preview(store,p):
     if not p['train']<p['validation']<p['evaluation']<=p['end']:
         st.caption('请先按顺序选择训练、验证与评价日期。')
+        return
+    if p.get('candidate_policy')=='selected_factors':
+        for row in store.list():
+            prior=resolved(row['spec'])
+            if (row['state']=='complete' and prior['mode'] in ('train','coverage') and all(prior[k]==p[k]
+                    for k in ('factors','candidate_policy','release','train','validation','evaluation','end','horizon'))):
+                record=store.result(row['id'])
+                if record['sources']==source_pins():
+                    for item in record['results']:
+                        published=item.get('prediction',item)
+                        if published.get('release')==p['release'] and 'coverage' in published:
+                            show_coverage(published['coverage'])
+                            return
+        st.caption('用「核对区间覆盖」生成所选因子在本配置下的可入池数、可用数与最终评分数。')
         return
     q=QualityIndex(store.settings,version=p['release'])
     if q.issues:

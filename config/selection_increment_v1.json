@@ -1,0 +1,15 @@
+{
+  "study": "同池选股与成交归因 V1",
+  "base": "research_methods_v1.json",
+  "algorithms": ["IdentityHash", "Ridge", "XGBoost"],
+  "control": "SHA256 compact UTF-8 JSON [quant-selection-control-v1, signal_date, security_id], ascending",
+  "pilot": {"schedule":"static","train":"2023-01-03","validation":"2023-05-01","evaluation":"2023-08-01","start":"2023-08-01","stop":"2023-10-31","end":"2023-10-31"},
+  "prefix_stop": "2023-09-26",
+  "historical": {"schedule":"quarterly","train":"2021-01-01","validation":"2024-10-01","evaluation":"2025-01-01","start":"2025-01-02","stop":"2026-10-30","end":"2026-10-30"},
+  "contract": {"positions":50,"hold":20,"interval":21,"phase":-1,"incomplete_cycle_policy":"continuous"},
+  "primary_pairs": [["XGBoost","IdentityHash"],["XGBoost","Ridge"]],
+  "metric": "daily net account return difference paired by phase and date, equally weighted across phases each day",
+  "block_lengths": [21,42],
+  "repeats": 4000,
+  "seed": 20261103
+}

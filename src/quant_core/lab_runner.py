@@ -21,6 +21,8 @@ def training_key(p):
     p=resolved(p)
     fields=list(MODEL_KEYS)
     fields+=['feature_transform','mad_scale','missing_flags','target_transform']
+    if p['candidate_policy']!='frozen_momentum':
+        fields.append('candidate_policy')
     if any(f in FEATURE_NAMES for f in p['factors']):
         fields.append('release')
     fields += ['alpha'] if p['algorithm']=='Ridge' else ['depth','learning_rate','rounds']

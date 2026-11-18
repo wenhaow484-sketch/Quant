@@ -1,0 +1,12 @@
+{
+  "study": "1b2e0e749d8b424d9a7284e1bc73bec9",
+  "pilot": {"path":"reports/selection_increment_pilot_cc5ec69293bc57517e8750d5c4abd6dc8406731b7fe9b3709904d747f6478e5b.json","sha256":"25e1bcd35f442770e5b7d3c8c8914f2fdb7ca009cb222649d5ffb3d9f9fe1363"},
+  "historical": {"path":"reports/selection_increment_historical_b740202f81b3ccefff7fb615ac51fae59c29a656985f6b507eea9c172b6c9264.json","sha256":"66ccd642c6ad022174fd9cebe3142a7289079a8b7b28827f79a060e19a05272a"},
+  "exposure": {"path":"reports/selection_exposure_39da7d41373e907d8e77104e89ba862880d44267c9c760b49e4c44354f32f6ea.json","sha256":"0021ba20c5ce4cfa1959517ab69a29716806ea4da976a0f2d398a7c64265e57e"},
+  "quote_diagnostics": {"path":"models/research_lab_v1/d5b027c2b3ee4b78b1240dc274bd6de3/experiment.json","sha256":"c0606a9859cea9c5b99184da01247be16e46e215f9875b34ca85e1d323e27c4e"},
+  "bp_coverage": {"path":"models/research_lab_v1/190f8b37dc484f7c82c3dcd8cb9f8177/experiment.json","sha256":"ee202f4a42b99c2cefe96dbf77bf9b6f371b55e742da44131cc3a642aac4e4c9"},
+  "early_months": [
+    {"path":"reports/selection_pilot_review_9412ce1f4f101db97f37b68db720edb2a063a34b0351c9d44a0a67121a75acf3.json","sha256":"163302aff489f8893a69e9bae27772937104a962fecee8fe17688c22bddcf8ad"},
+    {"path":"reports/selection_pilot_review_c15f5a78a77f956d95642ee668255b30f20f356e380014b80958f0db6560698b.json","sha256":"bc897de269022357f970a704b30526f07ab89a20907fa5a50f220c6cad14c7a4"}
+  ]
+}

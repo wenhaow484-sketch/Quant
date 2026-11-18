@@ -1,5 +1,7 @@
 # A 股 AI 辅助量化研究系统
 
+「同池选股与成交归因 V1」提供连续账户、固定身份哈希与 Ridge 对照、实际股票仓位匹配指数和到期报价诊断。运行 `python scripts/selection_experiment.py verify` 可只读核对已发布的完整候选与主比较。[查看账本、研究结果及运行入口](docs/selection_increment_v1.md)
+
 研究实验新增日截面处理、收益排名/去均值标签、分散持仓对照、多期限因子诊断、日期印花税和基准超额评价。任务日志和取消入口在运行记录中，旧实验保留原口径。[方法、操作与验收](docs/research_methods_v1.md)
 
 工作台默认展示 V9 定向补缺版。八项财务与估值指标共同覆盖 5,982,275／6,566,854 个量价合格证券日（91.10%）。数据质量页可按月、日查看缺因，因子卡列出本轮新增与退出。原始 V9 可继续用 `load_month(month, version="v9")` 读取。[补缺结果与新版读取方法](docs/target_recovery_v1.md) · [原始 V9](docs/ml_complete_v9.md)

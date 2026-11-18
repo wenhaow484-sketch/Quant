@@ -76,6 +76,8 @@ class BacktestContract:
             raise ValueError('未支持的成交量规则')
         if self.tie_policy not in ('legacy_code', 'stable_identity_hash'):
             raise ValueError('未支持的并列规则')
+        if self.incomplete_cycle_policy not in ('do_not_start', 'continuous'):
+            raise ValueError('未支持的期末开仓口径')
         if not isinstance(self.tie_salt, str) or not self.tie_salt or len(self.tie_salt) > 128:
             raise ValueError('固定 salt 必须为非空且有界文本')
         supported = dict(weight_policy='equal_preopen_cash_slots', cash_timing='before_open',
@@ -83,8 +85,7 @@ class BacktestContract:
             fill_policy='daily_open_quote_all_or_none', state_policy='daily_state_proxy_unverified_arrival',
             exit_policy='retry_daily_keep_slot', delisting_policy='keep_position_recovery_unknown',
             terminal_policy='last_trusted_post_close',
-            return_policy='post_adjusted_economic_exposure_no_extra_dividend',
-            incomplete_cycle_policy='do_not_start')
+            return_policy='post_adjusted_economic_exposure_no_extra_dividend')
         for key, expected in supported.items():
             if getattr(self, key) != expected:
                 raise ValueError(f'未支持的配置 {key}')

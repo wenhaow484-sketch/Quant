@@ -71,12 +71,15 @@ def quote_paths(strata, calendar):
         if (locations < 0).any():
             raise ValueError('分组信号不在市场日历内')
         part['phase'] = locations % horizon
+        for offset, name in ((1,'entry_date'), (int(horizon)+1,'realization_date')):
+            part[name] = [calendar[i] if i < len(calendar) else pd.NaT for i in locations + offset]
         for phase, rows in part.groupby('phase'):
-            known_returns = rows.quote_return.where(rows.complete_labels)
+            known_returns = rows.quote_return.where(rows.complete_labels & rows.realization_date.notna())
             path = (1 + known_returns).cumprod(skipna=False)
             result.extend(dict(stage=stage, horizon=horizon, factor_id=factor, quantile=quantile,
-                               phase=int(phase), trade_date=day, quote_nav=value)
-                          for day, value in zip(rows.trade_date, path))
+                               phase=int(phase), trade_date=row.trade_date, signal_date=row.trade_date,
+                               entry_date=row.entry_date, realization_date=row.realization_date, quote_nav=value)
+                          for row, value in zip(rows.itertuples(), path))
     return pd.DataFrame(result)
 
 

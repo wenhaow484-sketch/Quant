@@ -133,7 +133,9 @@ class ResearchMethodTests(unittest.TestCase):
         calendar = pd.bdate_range('2024-01-02', periods=6)
         groups = pd.DataFrame(dict(trade_date=calendar, stage='diagnostic', horizon=2, factor_id='factor',
                                    quantile=1, quote_return=.1, complete_labels=[True,True,False,True,True,True]))
-        paths = quote_paths(groups, calendar)
+        clipped = quote_paths(groups, calendar)
+        self.assertTrue(clipped.loc[clipped.realization_date.isna(),'quote_nav'].isna().all())
+        paths = quote_paths(groups, pd.bdate_range(calendar[0],periods=9))
         phase0 = paths.loc[paths.phase.eq(0), 'quote_nav']
         self.assertAlmostEqual(phase0.iloc[0], 1.1)
         self.assertTrue(phase0.iloc[1:].isna().all())

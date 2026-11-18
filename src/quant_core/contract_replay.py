@@ -149,7 +149,10 @@ def independent_accounts(nav, orders, holdings, bars, calendar, contract, *, exe
         bar = bars[row.date][row.security_id]
         if row.side == 'buy':
             expected = row.units*bar.open
-            if calendar.get_loc(row.due_date)-calendar.get_loc(row.date) != contract.hold_market_days:
+            due = calendar.get_loc(row.date) + contract.hold_market_days
+            matches=(row.due_date==calendar[due] if due<len(calendar) else
+                     contract.incomplete_cycle_policy=='continuous' and pd.isna(row.due_date))
+            if not matches:
                 raise ValueError('实际计划持仓市场日与契约冲突')
             buys[key] = (row.gross,bar.open_post)
         else:

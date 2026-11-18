@@ -103,6 +103,10 @@ def backtest_page(settings):
     ledger_curve(store,chart_scope,dict(account=account_id,name=cell+' · 成本后净值',
                                        rows=rows,index=index,benchmark=choice,issues=issues))
     st.caption('净值以期初资金为 1。价格指数以账户首日开盘为 1，按各交易日收盘估值，不含红利再投资。')
+    if item:
+        from ui.selection_attribution import show_attribution,show_study_comparison
+        show_attribution(archive.reader,item['account'],phase,key)
+        show_study_comparison(archive.reader,study,key,item['account']['end'])
     section('账户评价', period)
     grid_table(
         [

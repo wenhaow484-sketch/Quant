@@ -28,6 +28,7 @@ LABEL={'positions':'最多持仓数','initial_cash':'初始资金','hold':'持�
 STATE={'draft':'草稿','queued':'等待执行','running':'运行中','failed':'失败','complete':'已完成',
        'cancelling':'正在取消','cancelled':'已取消'}
 LABEL.update(feature_transform='截面处理',target_transform='训练标签',missing_flags='缺失标志',
+             incomplete_cycle_policy='期末开仓口径',candidate_policy='评分候选口径',
              stamp_policy='印花税规则',benchmark='基准',mad_scale='MAD 倍数',
              diagnostic_horizons='诊断期限',diagnostic_groups='因子分组数')
 LABEL.update(name='运行名称',model_name='模型名称',mode='任务类型',source='预测档案',factors='因子',
@@ -130,6 +131,10 @@ def model_form(p,store):
             if f not in p['factors']:
                 p['factors'].append(f)
     st.caption('5、10、20 日收益标签已发布。其他期限和新增动量可先生成核验，训练时也可自动复用。')
+    policies=['selected_factors','frozen_momentum']
+    p['candidate_policy']=st.selectbox('评分候选口径',policies,index=policies.index(p['candidate_policy']),
+        format_func=lambda k:'所选因子至少一项可用' if k=='selected_factors' else '冻结共同样本 · 三动量历史完整',
+        **editor_input('le_candidate_policy'))
     method_controls(p,editor_input)
     a,b=st.columns(2)
     p['train']=input_date_in(a,'训练开始','train',p)
@@ -149,7 +154,9 @@ def model_form(p,store):
     p['schedule']=st.selectbox('模型更新',['static','quarterly'],index=int(p['schedule']=='quarterly'),
         format_func=lambda k:'一次训练' if k=='static' else '按季度扩展重训',**editor_input('le_schedule'))
     with disclosure(editor_store,scope,'algorithm_open','算法参数'):
-        if p['algorithm']=='Ridge':
+        if p['algorithm']=='IdentityHash':
+            st.caption('同池对照按固定盐、信号日与证券身份的 SHA-256 顺序选股。')
+        elif p['algorithm']=='Ridge':
             p['alpha']=st.number_input('正则强度',0.000001,1e8,float(p['alpha']),format='%.6f',**editor_input('le_alpha'))
         else:
             a,b=st.columns(2)
@@ -192,6 +199,9 @@ def account_form(p):
     st.caption('新配置默认最多 50 只，可用单变量对照比较 30 / 50 / 100；旧账户仍保留登记的持仓数。')
     p['hold']=a.number_input('持仓交易日数',1,1389,p['hold'],**editor_input('le_hold'))
     p['interval']=b.number_input('调仓间隔（交易日）',1,1389,p['interval'],**editor_input('le_interval'))
+    policies=['do_not_start','continuous']
+    p['incomplete_cycle_policy']=st.selectbox('期末开仓口径',policies,index=policies.index(p['incomplete_cycle_policy']),
+        format_func=lambda v:'完整持有周期' if v=='do_not_start' else '连续账户 · 按日盯市',**editor_input('le_cycle_policy'))
     p['start']=input_date_in(a,'回测开始','start',p)
     p['stop']=input_date_in(b,'回测结束','stop',p)
     phase_options=list(range(-1,p['interval']))
@@ -241,7 +251,10 @@ def sweep_form(p):
              *[key for key in FEES if key!='stamp' or p['stamp_policy']=='custom']]
     if p['mode']=='train':
         options+=['release','horizon','algorithm','feature_transform','target_transform','missing_flags']
-        options+=['alpha'] if p['algorithm']=='Ridge' else ['depth','rounds','learning_rate']
+        if p['algorithm']=='Ridge':
+            options+=['alpha']
+        elif p['algorithm']!='IdentityHash':
+            options+=['depth','rounds','learning_rate']
         if p['algorithm']=='LightGBM':
             options.append('leaves')
     var=st.selectbox('对照参数',options,index=options.index(p['sweep']) if p['sweep'] in options else 0,

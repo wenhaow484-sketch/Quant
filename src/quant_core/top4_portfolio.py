@@ -90,11 +90,21 @@ def buy_quantity(budget, cap, code, execution):
     return quantity if quantity >= minimum else 0
 
 
-def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, delisted, *, contract=None, diagnostics=None, intents=None, execution_on=None):
+def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, delisted, *, contract=None,
+             diagnostics=None, intents=None, execution_on=None, schedule_calendar=None, exposures=None):
     contract = contract or BacktestContract(phase=phase, scenario=scenario, execution=SCENARIOS[scenario])
     if contract.phase != phase or contract.scenario != scenario:
         raise ValueError('调用参数与显式契约相位/情景冲突')
     execution = contract.execution
+    calendar = pd.DatetimeIndex(calendar)
+    schedule = calendar if schedule_calendar is None else pd.DatetimeIndex(schedule_calendar)
+    if (not schedule.is_unique or not schedule.is_monotonic_increasing
+            or not schedule[:len(calendar)].equals(calendar)):
+        raise ValueError('估值日期必须是开仓日程日历的连续前缀')
+
+    def due_date(offset):
+        return schedule[offset] if offset < len(schedule) else pd.NaT
+
     cash = contract.initial_cash
     paid = 0.
     holdings = {}
@@ -107,13 +117,26 @@ def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, deli
         held_before_open = set(holdings)
         volume = fees = 0.
         today = bars.get(day, {})
+        if exposures is not None:
+            # 事后计算开盘股票权重。缺可信开盘报价时沿用上一估值，记录相应金额。
+            stock_open = carried_mark = 0.
+            for identity, position in holdings.items():
+                bar = today.get(identity)
+                if (bar and positive(bar.open_post) and pd.notna(bar.open_post_verified) and bar.open_post_verified
+                        and pd.notna(bar.is_suspended) and not bar.is_suspended
+                        and pd.notna(bar.identity_warning) and not bar.identity_warning and bar.trade_status_native == '0'
+                        and (identity not in delisted or day < delisted[identity])):
+                    stock_open += position.economic_value(bar.open_post)
+                else:
+                    stock_open += position.mark
+                    carried_mark += position.mark
         for identity, holding in list(holdings.items()):
             if i < holding.due:
                 continue
             bar = today.get(identity)
             if intents is not None:
                 intents.append(dict(**key,date=day,signal_date=calendar[holding.entry-1] if holding.entry else prior_day,
-                    due_date=calendar[holding.due],security_id=identity,stock_code=bar.stock_code if bar else holding.code,
+                    due_date=due_date(holding.due),security_id=identity,stock_code=bar.stock_code if bar else holding.code,
                     side='sell',rank=None,buy_cap=None,order_units=None,exit_fraction=1.,
                     entry_units_reference=holding.shares,cash_at_order_time=available_before_open,
                     free_slots_at_order_time=contract.max_positions-len(held_before_open)))
@@ -131,14 +154,15 @@ def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, deli
                 fees += fee + slip
                 del holdings[identity]
             actions.append(dict(date=day, signal_date=calendar[holding.entry - 1] if holding.entry else prior_day,
-                due_date=calendar[holding.due],
+                due_date=due_date(holding.due),
                 security_id=identity, stock_code=bar.stock_code if bar else holding.code,
                 side='sell', status=reason or 'simulated', ordinary_open=bar.open if bar else None,
                 post_open=bar.open_post if bar else None, units=units, gross=gross if reason is None else None,
                 fee=fee, slippage=slip, cash_after=cash, rank=None, buy_cap=None,
                 side_limit=bar.limit_down if bar else None, day_volume=bar.volume_shares if bar else None))
 
-        if i >= phase and (i - phase) % contract.rebalance_interval == 0 and i + contract.hold_market_days < len(calendar):
+        complete_cycle = i + contract.hold_market_days < len(calendar)
+        if i >= phase and (i - phase) % contract.rebalance_interval == 0 and (complete_cycle or contract.incomplete_cycle_policy == 'continuous'):
             signal_date = calendar[i - 1] if i else prior_day
             picks = signals.get(signal_date, [])
             budget = available_before_open / contract.max_positions
@@ -152,7 +176,7 @@ def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, deli
                 shares = buy_quantity(budget, cap, code, execution)
                 if intents is not None:
                     intents.append(dict(**key,date=day,signal_date=signal_date,
-                        due_date=calendar[i+contract.hold_market_days],security_id=identity,stock_code=code,
+                        due_date=due_date(i+contract.hold_market_days),security_id=identity,stock_code=code,
                         side='buy',rank=rank,buy_cap=cap,order_units=shares,exit_fraction=None,
                         entry_units_reference=None,cash_at_order_time=available_before_open,
                         free_slots_at_order_time=free_slots))
@@ -170,7 +194,7 @@ def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, deli
                     fees += fee + slip
                     holdings[identity] = Position(bar.stock_code, i, i + contract.hold_market_days, shares, gross, bar.open_post, gross, i)
                 actions.append(dict(date=day, signal_date=signal_date,
-                    due_date=calendar[i+contract.hold_market_days], security_id=identity, stock_code=bar.stock_code if bar else code,
+                    due_date=due_date(i+contract.hold_market_days), security_id=identity, stock_code=bar.stock_code if bar else code,
                     side='buy', status=reason or 'simulated', ordinary_open=bar.open if bar else None,
                     post_open=bar.open_post if bar else None, units=shares, gross=gross if reason is None else None,
                     fee=fee, slippage=slip, cash_after=cash, rank=rank, buy_cap=cap,
@@ -192,11 +216,15 @@ def simulate(calendar, prior_day, bars, signals, strategy, phase, scenario, deli
             locked += holding.mark if is_stale or is_overdue else 0.
             largest = max(largest, holding.mark)
             positions.append(dict(date=day, security_id=identity, stock_code=holding.code,
-                entry_date=calendar[holding.entry], due_date=calendar[holding.due], mark_date=calendar[holding.mark_index],
+                entry_date=calendar[holding.entry], due_date=due_date(holding.due), mark_date=calendar[holding.mark_index],
                 value=holding.mark, stale=is_stale, overdue=is_overdue, entry_units=holding.shares,
                 entry_post=holding.adjusted_entry, entry_basis=holding.basis))
         equity = cash + sum(h.mark for h in holdings.values())
         paid += fees
+        if exposures is not None:
+            after_open = stock_open + available_before_open - cash - fees
+            exposures.append(dict(phase=phase,date=day,open_stock_weight=after_open/(after_open+cash),
+                                  carried_open_value=carried_mark))
         if cash < -1e-7 or len(holdings) > contract.max_positions or equity <= 0:
             raise ValueError('组合现金、持仓上限或净值违反约束')
         nav.append(dict(date=day, cash=cash, equity=equity, same_fills_before_cost=equity + paid,
