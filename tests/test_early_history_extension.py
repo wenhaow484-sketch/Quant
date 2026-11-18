@@ -11,7 +11,9 @@ from quant_core.early_history import run_stage, stage_jobs
 from quant_core.early_history_live import load_live
 from quant_core.early_history_acceptance import acceptance, finish_quota_bound_finance
 from quant_core.early_history_quota import quota_deadline, run_with_quota, wait_until
-from quant_core.early_open import labels_complete, publish_open_after_writer
+from quant_core.early_open import labels_complete, open_window, publish_open_after_writer
+from quant_core.cross_month import window_plan
+from quant_core.open_returns import window_requirements
 from quant_core.early_rules import audit_bands
 from quant_core.request_control import BILLING_TIMEZONE, RequestController, RequestPolicy
 
@@ -77,6 +79,25 @@ class EarlyHistoryTest(unittest.TestCase):
             self.assertIsNone(quota_deadline(settings,plan,job,record,control))
         wait(clock[0]+150)
         self.assertEqual(sleeps[-3:],[60.,60.,30.])
+
+    def test_open_target_uses_one_more_session_than_frozen_close_mart(self):
+        days = pd.bdate_range('2020-11-01','2021-04-30')
+        # February 2021 contains 20 weekdays in this synthetic exchange calendar.
+        old = window_plan(days,'2021-01')['required_months']
+        full = window_requirements(days,'2021-01')['required_months']
+        self.assertEqual(full,old+['2021-03'])
+        cores = {m:{'base_core':m} for m in full}
+        with (patch('quant_core.early_open.feature_reference',return_value='selected'),
+              patch('quant_core.early_open.immutable_report'),
+              patch('quant_core.early_open.file_reference',return_value='proof'),
+              patch('quant_core.early_open.build_selected_mart',return_value=('frame','quality')) as build,
+              patch('quant_core.early_open.publish_cross_month',return_value={'publication_id':'new','quality_report':'q'})):
+            selected = open_window(None,'2021-01',days,cores,{'source_versions':old},['edge'])
+            self.assertEqual(selected,'selected')
+            self.assertEqual(build.call_args.args[1],full)
+            build.reset_mock()
+            open_window(None,'2021-01',days,cores,{'source_versions':full},['edge'])
+            build.assert_not_called()
 
     def test_only_shared_writer_contention_can_retry_open_publication(self):
         settings=SimpleNamespace(state=Path('state'))

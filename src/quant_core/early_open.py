@@ -8,11 +8,12 @@ import pandas as pd
 from .config import PROJECT_ROOT
 from .early_history import checkpoint_months
 from .early_rules import audit_bands
-from .cross_storage import read_core_reference
+from .cross_storage import build_selected_mart,publish_cross_month,read_core_reference
 from .history_runner import history_catalog
 from .lake import sha256
 from .market_cache import combined_calendar
 from .market_month import file_reference, immutable_report
+from .open_returns import window_requirements
 from .open_returns_storage import build_open_mart, publish_open_mart, query_open_mart
 from .post_open_core import build_open_core,open_bridge,publish_open_core,read_open_core
 from .published_experiments import PublicationReader
@@ -85,6 +86,20 @@ def feature_reference(settings,period,job):
                 manifest=dict(path=PureWindowsPath(row[0]).as_posix(),sha256=row[1]),quality=job['quality'])
 
 
+def open_window(settings,period,calendar,months,job,close_bridges):
+    """Only rebuild the feature selection when open(T+h+1) needs a longer source window."""
+    required = window_requirements(calendar,period)['required_months']
+    versions = [months[m]['base_core'] for m in required]
+    if versions==job['source_versions']:
+        return feature_reference(settings,period,job)
+    bundle = file_reference(settings,immutable_report(settings,'early_window_close_bridges',dict(
+        kind='adjusted_bridge_bundle_v1',source_versions=versions,results=close_bridges)))
+    frame,quality = build_selected_mart(settings,versions,calendar,target_period=period,bridge_reference=bundle)
+    published = publish_cross_month(settings,frame,quality,backup_before_update=True)
+    return feature_reference(settings,period,dict(publication_id=published['publication_id'],
+                             quality=file_reference(settings,published['quality_report'])))
+
+
 def certify_labels(settings,plan):
     """Use independently acquired bridge opens before publishing T+1 through T+h+1 quotes."""
     from .early_history_live import load_live
@@ -106,26 +121,30 @@ def certify_labels(settings,plan):
         if state not in ('COMPLETED','REUSED'):
             outcomes[period] = dict(state=state,reason=reason or 'feature_window_not_yet_verified')
             continue
-        required = [r['period'] for r in job['source_versions']]
-        if not all(months.get(m,{}).get('open_selection') for m in required):
-            outcomes[period] = dict(state='BLOCKED',reason='open_Core_evidence_pending')
-            continue
         available = [m for m in task['context_months'] if m in months]
         days = combined_calendar(settings,[calendars[y] for y in sorted({m[:4] for m in available})],
                                  [min(available),max(available)])
+        window = window_requirements(days,period)
+        required = window['required_months']
+        if window['calendar_right_sessions_missing'] or not all(months.get(m,{}).get('open_selection') for m in required):
+            outcomes[period] = dict(state='BLOCKED',reason='open_Core_or_forward_calendar_evidence_pending')
+            continue
         open_inputs = [months[m]['open_selection'] for m in required]
         try:
-            bridges = []
+            bridges,close_bridges = [],[]
             cache = {}
             for left,right in zip(required,required[1:]):
-                _,payload,_ = jobs['bridge:'+left+':'+right]
+                bridge_state,payload,_ = jobs['bridge:'+left+':'+right]
+                if bridge_state not in ('COMPLETED','REUSED') or not payload.get('report_reference'):
+                    raise ValueError('open_window_independent_boundary_pending')
                 verified = reader.json(payload['report_reference'])
+                close_bridges.append(payload['report_reference'])
                 if not verified['pass'] or verified['plan']['source_versions'] != [months[p]['base_core'] for p in (left,right)]:
                     raise ValueError('bridge_bound_to_different_Core')
                 for probe in verified['raw_references']:
                     proof = open_bridge(settings,[months[p]['open_selection'] for p in (left,right)],probe,days,core_cache=cache)
                     bridges.append(file_reference(settings,immutable_report(settings,'early_open_bridge',proof)))
-            features = feature_reference(settings,period,job)
+            features = open_window(settings,period,days,months,job,close_bridges)
             frame,quality = build_open_mart(settings,core_references=open_inputs,feature_selection=features,
                                             calendar=days,bridge_references=bridges)
             ref = publish_open_mart(settings,frame,quality)
@@ -168,6 +187,7 @@ def labels_complete(record,plan):
         stats = item.get('horizons',{})
         if set(stats)!={'5','10','20'} or any(v['rows']!=item['security_days'] or v['valid']<0 or v['missing']<0 or
                 v['valid']+v['missing']!=v['rows'] or sum(v['status_counts'].values())!=v['rows']
+                or v['status_counts'].get('calendar_right_boundary',0) or v['status_counts'].get('missing_selected_month_context',0)
                 for v in stats.values()):
             return False
     return True
