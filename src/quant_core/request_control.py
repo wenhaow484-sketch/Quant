@@ -72,7 +72,8 @@ class RequestController:
 
     @contextmanager
     def _connection(self):
-        with exclusive_file_lock(self.settings.state / 'api_control.lock'):
+        # 多个采集任务共享同一请求/流量账本，仅等待短事务，避免已返回的回执因瞬时争用而丢失记账。
+        with exclusive_file_lock(self.settings.state / 'api_control.lock',timeout=15.):
             with duckdb.connect(str(self.path)) as con:
                 con.execute('CREATE TABLE IF NOT EXISTS network_attempts(attempt_id VARCHAR PRIMARY KEY,started_at DOUBLE,day VARCHAR,kind VARCHAR,request_bytes BIGINT,response_bytes BIGINT,reserved_bytes BIGINT,finished BOOLEAN,category VARCHAR)')
                 con.execute('CREATE INDEX IF NOT EXISTS network_time ON network_attempts(started_at)')
@@ -94,9 +95,9 @@ class RequestController:
         if type(request_bytes) is not int or request_bytes < 0 or kind not in ('authentication', 'business'):
             raise ValueError('非法网络计量')
         while True:
-            now = self.clock()
-            day = datetime.fromtimestamp(now, timezone(timedelta(hours=8))).date().isoformat()
             with self._connection() as con:
+                now = self.clock()
+                day = datetime.fromtimestamp(now, timezone(timedelta(hours=8))).date().isoformat()
                 if now < self._state(con, 'cooldown_until'):
                     raise RequestControlError('client_cooldown')
                 count = con.execute('SELECT count(*) FROM network_attempts WHERE started_at>?', [now - 60.]).fetchone()[0]

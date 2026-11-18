@@ -1,5 +1,7 @@
 """长期采集权限、官方域名、可选运行控制及80%配额；全部离线合成。"""
 import argparse
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
+from threading import Event
 from types import SimpleNamespace
 import unittest
 from urllib.request import Request
@@ -14,9 +16,32 @@ from quant_core.collection_budget import (CollectionBudget,add_collection_argume
     calls_remaining,call_limit_reached)
 from quant_core.provider import PandaDataProvider,ProviderError,_BoundRequest
 from quant_core.request_control import RequestPolicy,RequestController,RequestControlError
+from quant_core.locking import exclusive_file_lock
 
 
 class CollectionPolicyTests(fixtures.IsolatedCase):
+    def test_short_controller_lock_waits_for_an_existing_transfer_to_settle(self):
+        control=RequestController(self.settings)
+        identifier=control.acquire(20,'business')
+        started=Event()
+        def finish():
+            started.set()
+            control.finish(identifier,30)
+        lock=self.settings.state/'api_control.lock'
+        with ThreadPoolExecutor(max_workers=1) as workers:
+            with exclusive_file_lock(lock):
+                future=workers.submit(finish)
+                self.assertTrue(started.wait(2))
+                with self.assertRaises(TimeoutError):
+                    future.result(.1)
+                with self.assertRaises(RuntimeError):
+                    with exclusive_file_lock(lock):
+                        self.fail('task locks should remain nonblocking by default')
+            future.result(timeout=5)
+        rows=control.summary()['transfers']
+        self.assertEqual([(r['count'],r['response_body_bytes'],r['unfinished_reserved_bytes']) for r in rows],
+                         [(1,30,0)])
+
     def test_default_http_is_official_and_does_not_require_a_call_allowance(self):
         provider=PandaDataProvider(self.settings)
         self.assertEqual(provider._gateway(),'http://pandadata.pandaaiquant.com')
