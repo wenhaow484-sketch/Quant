@@ -1,0 +1,13 @@
+{
+  "study": "selection_size_control_v1",
+  "historical_accounts": "selection_release_v1.json",
+  "capital_source": "style_coverage_release_v3.json",
+  "feature": "size",
+  "population": "all original scored candidates on each signal day",
+  "formula": "Among verified finite V3 log A-share caps only, subtract beta * (size - mean(size)) from the original XGBoost score, where beta is the daily cross-sectional OLS slope with intercept. Retain original scores for unknown caps. A constant or singleton size sample has slope zero.",
+  "primary_pairs": [["XGBoost_size_residual", "XGBoost"]],
+  "block_lengths": [21, 42],
+  "repeats": 4000,
+  "seed": 20261103,
+  "scope": "exploratory historical single-variable replay following the already observed reversal"
+}

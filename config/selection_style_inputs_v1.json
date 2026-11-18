@@ -1,0 +1,14 @@
+{
+  "attribution": {
+    "path": "reports/security_attribution_v1/8c3b3f8ae850494f953852d29eb5fdaa/report.json",
+    "sha256": "3c0a69c9c1ad19be8dc82f09ca70cf401ec501acb56aea2cc66bea28c6476d86"
+  },
+  "industry": {
+    "path": "reports/selection_style_industry_5e91b2b96691d7350e63b7e8fdf9701011f75d3ef9efc6714e6348a16e8b7892.json",
+    "sha256": "cb5457be3cd260d5fec8e01724b54d24eef8f6af7ed990d995d9dbea21255889"
+  },
+  "size_control": {
+    "path": "reports/selection_size_control_v1/bc24aba7ec51418ea891e2d849795acc/report.json",
+    "sha256": "5f462301c5026d29b9ab7537c6781558f4d86a92adf49c486644a4e01d2bb660"
+  }
+}
