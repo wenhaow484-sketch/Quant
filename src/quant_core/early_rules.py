@@ -1,10 +1,15 @@
 """Check published daily bands against the dated ordinary-board regimes, retaining exceptions."""
+from decimal import Decimal, ROUND_HALF_UP
+
 import numpy as np
 import pandas as pd
 
 
-POLICY = 'early-dated-price-band-observation-v1'
+POLICY = 'early-dated-price-band-observation-v2'
 EVIDENCE = {
+    'sh_2006': 'https://www.sse.com.cn/lawandrules/sselawsrules2025/repeal/rules/c/c_20120917_10785168.shtml',
+    'sh_amendments': 'https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/exchange/c/c_20260424_10816482.shtml',
+    'sh_share_reform': 'https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/reform/c/c_20250520_10779478.shtml',
     'main_board': 'https://www.sse.com.cn/aboutus/mediacenter/hotandd/c/c_20150912_3988628.shtml',
     'sh_risk': 'https://www.sse.com.cn/lawandrules/sselawsrules/repeal/rules/c/c_20210531_5478103.shtml',
     'sz_common': 'https://docs.static.szse.cn/www/aboutus/trends/news/W020180328462965472234.pdf',
@@ -16,6 +21,23 @@ EVIDENCE = {
     'gem_risk': 'https://www.szse.cn/disclosure/notice/general/t20200710_579459.html',
     'sh_close_auction': 'https://www.sse.com.cn/aboutus/mediacenter/hotandd/c/c_20180806_4607055.shtml',
 }
+
+
+def matches_ticks(data,percent,comparable):
+    # A 股价格最小变动单位为一分，恰半分向上取整。按不同参考价复用计算。
+    allowed = data.loc[comparable,['pre_close','limit_up','limit_down']].assign(percent=percent[comparable])
+    bands = {}
+    cent = Decimal('.01')
+    for pre,rate in allowed[['pre_close','percent']].drop_duplicates().itertuples(index=False,name=None):
+        value = Decimal(str(pre))
+        pct = Decimal(int(rate))/100
+        bands[pre,rate] = tuple(float((value*(1+sign*pct)).quantize(cent,rounding=ROUND_HALF_UP)) for sign in (1,-1))
+    matches = pd.Series(False,index=data.index)
+    keys = allowed[['pre_close','percent']].itertuples(index=False,name=None)
+    expected = np.array([bands[key] for key in keys]).reshape(-1,2)
+    actual = allowed[['limit_up','limit_down']].to_numpy(dtype=float)
+    matches.loc[allowed.index] = np.isclose(actual,expected,rtol=0,atol=1e-7).all(axis=1)
+    return matches
 
 
 def audit_bands(prices,states):
@@ -36,14 +58,15 @@ def audit_bands(prices,states):
     # keep those names separate rather than assume an unverified individual exit date.
     special = changed & code.isin(['300216.SZ','300156.SZ','300090.SZ'])
     regime.loc[special] = 'gem_transition_delisting_exception'
-    rate = pd.Series(np.where(data.is_st.fillna(False),.05,.10),index=data.index)
-    rate.loc[changed | star] = .20
+    rate = pd.Series(np.where(data.is_st.fillna(False),5,10),index=data.index)
+    rate.loc[changed | star] = 20
     early_sh = sh & day.lt('2013-01-01')
-    regime.loc[early_sh] = 'sh_before_verified_2013_revision'
-    comparable = known & ~special & ~early_sh & ~(star & day.lt('2019-07-22')) & data.pre_close.gt(0)
+    regime.loc[early_sh] = 'sh_2006_rule_before_2013_revision'
+    before_rule = sh & day.lt('2006-07-01')
+    regime.loc[before_rule] = 'sh_before_verified_2006_rule'
+    comparable = known & ~special & ~before_rule & ~(star & day.lt('2019-07-22')) & data.pre_close.gt(0) & np.isfinite(data.pre_close)
     quoted = data.limit_up.gt(0) & data.limit_down.gt(0)
-    matches = (data.limit_up-data.pre_close*(1+rate)).abs().le(.0050001)
-    matches &= (data.limit_down-data.pre_close*(1-rate)).abs().le(.0050001)
+    matches = matches_ticks(data,rate,comparable & quoted)
     state = pd.Series('state_or_exception_unresolved',index=data.index)
     state.loc[data.is_suspended.eq(True).fillna(False)] = 'suspended'
     state.loc[comparable & ~quoted] = 'missing_or_zero_band'

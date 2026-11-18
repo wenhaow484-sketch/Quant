@@ -1,6 +1,9 @@
 """Register, resume and inspect the phased early-history extension against frozen seeds."""
 import argparse
 import json
+from pathlib import Path
+import subprocess
+import sys
 
 import _bootstrap
 from quant_core.config import load_settings
@@ -106,7 +109,13 @@ if __name__ == '__main__':
             parser.error('seam requires the left month --period YYYY-MM')
         print(json.dumps(publish_seam(settings,args.period),ensure_ascii=False))
     else:
-        with exclusive_file_lock(settings.state/(plan['history_id']+'.scheduler.lock')):
-            if args.after_worker_pid:
+        scheduler_lock = settings.state/(plan['history_id']+'.scheduler.lock')
+        if args.after_worker_pid:
+            with exclusive_file_lock(scheduler_lock):
                 wait_for_worker(args.after_worker_pid)
+            # A long-running predecessor can outlive a code release. The next
+            # writer always imports the installed version in a fresh process.
+            cmd = [sys.executable,'-X','utf8','-u','-B',str(Path(__file__).resolve()),'run','--stage',args.stage]
+            raise SystemExit(subprocess.run(cmd).returncode)
+        with exclusive_file_lock(scheduler_lock):
             raise SystemExit(0 if run(settings,plan,args.stage) else 2)

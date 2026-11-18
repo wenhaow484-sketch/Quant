@@ -16,11 +16,11 @@ from .post_open_core import open_bridge
 from .published_experiments import PublicationReader
 
 
-def verified_edge(settings,reader,core,left,right,calendar_refs,days,cache):
+def verified_edge(settings,reader,core,left,right,calendar_refs,days,cache,prior=()):
     parent = reader.json(core[right]['price_plan'])
     versions = [core[m]['base_core'] for m in (left,right)]
     inputs = [core[m]['open_selection'] for m in (left,right)]
-    bridge = make_union_bridge(settings,parent,versions,calendar_refs,post_open=True)
+    bridge = make_union_bridge(settings,parent,versions,calendar_refs,post_open=True,prior_results=prior)
     plan_ref = file_reference(settings,immutable_report(settings,'early_window_bridge_plan',bridge))
     result = UnionBridgeSession(settings,parent,bridge).run(independent_ledger=
           'early_window_bridges/'+bridge['fingerprint']+'.duckdb')
@@ -56,9 +56,12 @@ def publish_seam(settings,left):
 
 
 def publish_window(settings,period):
+    from .early_history_live import load_live
     reader = PublicationReader(settings)
     pins = json.loads((PROJECT_ROOT/'config/early_history_release_v1.json').read_bytes())
-    opened = reader.json(pins['open'])
+    live = load_live(reader,pins)
+    opened = live['open']
+    opened_ref = live['refs']['open']
     plan = reader.json(pins['plan'])
     if opened['plan'] != plan['fingerprint'] or period not in opened['monthly'] or period >= '2021-01':
         raise ValueError('window_outside_pinned_early_Core')
@@ -76,10 +79,23 @@ def publish_window(settings,period):
         raise ValueError('calendar_or_verified_adjacent_open_Core_missing')
     base = [core[m]['base_core'] for m in required]
     opens = [core[m]['open_selection'] for m in required]
+    saved = live['windows'].get(period)
+    if saved and saved['months']==required:
+        historical = reader.json(saved['opened'])['monthly']
+        if all(historical[m]['open_selection']==core[m]['open_selection'] for m in required):
+            return live['refs']['windows'][period]
+    prior = {}
+    for sample in live['windows'].values():
+        for pair,ref in zip(zip(sample['months'],sample['months'][1:]),sample['close_bridges'],strict=True):
+            prior.setdefault(pair,[]).append(ref)
+    for ref in pins.get('seams',[]):
+        seam = reader.json(ref)
+        if seam['passed'] and seam['plan']==pins['plan']:
+            prior.setdefault((seam['left'],seam['right']),[]).append(seam['close_bridge'])
     close_bridges,open_proofs = [],[]
     cache = {}
     for left,right in zip(required,required[1:]):
-        edge = verified_edge(settings,reader,core,left,right,list(calendars.values()),days,cache)
+        edge = verified_edge(settings,reader,core,left,right,list(calendars.values()),days,cache,prior.get((left,right),()))
         if not edge['passed']:
             ref = file_reference(settings,immutable_report(settings,'early_window_blocked',edge))
             raise ValueError('independent_early_window_bridge_failed: '+ref['path'])
@@ -95,7 +111,7 @@ def publish_window(settings,period):
     labels,quality = build_open_mart(settings,core_references=opens,feature_selection=selection,
                                      calendar=days,bridge_references=open_proofs)
     return file_reference(settings,immutable_report(settings,'early_window',dict(
-        kind='early_open_window_v1',plan=pins['plan'],opened=pins['open'],period=period,months=required,
+        kind='early_open_window_v1',plan=pins['plan'],opened=opened_ref,period=period,months=required,
         close_bridges=close_bridges,open_proofs=open_proofs,features=selection,
         labels=publish_open_mart(settings,labels,quality),rows=len(labels),statistics=quality['horizon_statistics'],
         research_ready=False)))

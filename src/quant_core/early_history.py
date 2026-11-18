@@ -156,8 +156,8 @@ def run_stage(settings,plan,stage,verify_alias,*,wait_on_quota=False):
         # corresponding verified calendar receipt from its frozen price plan.
         reader = PublicationReader(settings)
         release = json.loads((PROJECT_ROOT/'config/early_history_release_v1.json').read_bytes())
-        for ref in release.get('sample_windows',[]):
-            saved = reader.json(ref)
+        from .early_history_live import load_live
+        for saved in load_live(reader,release)['windows'].values():
             if saved['plan']!=release['plan'] or reader.json(saved['plan'])['fingerprint']!=plan['fingerprint']:
                 raise ValueError('supplementary_bridge_plan_version_differs')
             cached_bridges.extend(saved['close_bridges'])

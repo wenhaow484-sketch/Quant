@@ -11,14 +11,21 @@ from quant_core.early_history import run_stage, stage_jobs
 from quant_core.early_history_live import load_live
 from quant_core.early_history_acceptance import acceptance, finish_quota_bound_finance
 from quant_core.early_history_quota import quota_deadline, run_with_quota, wait_until
-from quant_core.early_open import labels_complete, open_window, publish_open_after_writer
+from quant_core.early_open import checked_producer, labels_complete, open_window, publish_open_after_writer
 from quant_core.cross_month import window_plan
 from quant_core.open_returns import window_requirements
 from quant_core.early_rules import audit_bands
+from quant_core.early_window import publish_window
 from quant_core.request_control import BILLING_TIMEZONE, RequestController, RequestPolicy
 
 
 class EarlyHistoryTest(unittest.TestCase):
+    def test_already_loaded_interpreter_cannot_attest_to_changed_source_files(self):
+        self.assertEqual(checked_producer()['price_band_policy'],'early-dated-price-band-observation-v2')
+        with patch('quant_core.early_open.source_hashes',return_value={'early_open.py':'new checkout'}):
+            with self.assertRaisesRegex(ValueError,'restart_early_open_producer'):
+                checked_producer()
+
     def test_jobs_cannot_override_missing_label_seam_or_finance(self):
         plan = dict(history_id='history',fingerprint='pin')
         months = [str(m) for m in pd.period_range('2012-01','2020-12',freq='M')]
@@ -99,6 +106,31 @@ class EarlyHistoryTest(unittest.TestCase):
             open_window(None,'2021-01',days,cores,{'source_versions':full},['edge'])
             build.assert_not_called()
 
+    def test_live_window_reuses_only_identical_month_selections(self):
+        days=pd.bdate_range('2018-01-01','2018-05-31')
+        period='2018-03'
+        required=window_requirements(days,period)['required_months']
+        core={m:dict(coverage_complete=True,base_core='base'+m,open_selection='open'+m,price_plan='price'+m)
+              for m in sorted(set(days.strftime('%Y-%m')))}
+        saved=dict(period=period,months=required,opened='previous',close_bridges=['old']*(len(required)-1))
+        live=dict(open={'plan':'fp','monthly':core},refs={'open':'latest','windows':{period:'archived'}},windows={period:saved})
+        previous=deepcopy(core)
+        def read(ref):
+            if ref=='previous':
+                return {'monthly':previous}
+            if isinstance(ref,dict):
+                return {'fingerprint':'fp'} if 'history_plan' in ref['path'] else {'passed':False}
+            return {'calendar_reference':'cal'}
+        with (patch('quant_core.early_history_live.load_live',return_value=live),
+              patch('quant_core.early_window.PublicationReader',return_value=SimpleNamespace(json=read)),
+              patch('quant_core.early_window.combined_calendar',return_value=days),
+              patch('quant_core.early_window.verified_edge',side_effect=ValueError('rebuild')) as edge):
+            self.assertEqual(publish_window(None,period),'archived')
+            edge.assert_not_called()
+            previous[required[0]]['open_selection']='other version'
+            with self.assertRaisesRegex(ValueError,'rebuild'):
+                publish_window(None,period)
+
     def test_only_shared_writer_contention_can_retry_open_publication(self):
         settings=SimpleNamespace(state=Path('state'))
         contention=FileExistsError(17,'locked',str(settings.state/'writer.lock'))
@@ -166,6 +198,17 @@ class EarlyHistoryTest(unittest.TestCase):
         self.assertEqual(counts['gem_transition_delisting_exception','state_or_exception_unresolved'],1)
         self.assertEqual(counts['gem_from_20200824','missing_or_zero_band'],1)
         self.assertFalse(facts['trade_execution_admitted'])
+
+    def test_2012_sh_half_tick_and_risk_warning_rules(self):
+        prices=pd.DataFrame({'trade_date':pd.to_datetime(['2012-01-04']*3),
+            'stock_code':['600001.SH','600002.SH','600003.SH'],
+            'pre_close':[10.05,10.05,10.10],'limit_up':[11.06,11.05,10.61],'limit_down':[9.05,9.05,9.60]})
+        states=prices[['trade_date','stock_code']].assign(is_st=[False,False,True],is_suspended=False)
+        facts=audit_bands(prices,states)
+        self.assertEqual({r['state']:r['rows'] for r in facts['counts']},
+                         {'matches_standard_formula':2,'outside_standard_formula':1})
+        self.assertEqual({r['regime'] for r in facts['counts']},{'sh_2006_rule_before_2013_revision'})
+        self.assertFalse(facts['all_individual_exemptions_verified'])
 
     def test_live_fallback_checks_core_and_plan(self):
         with TemporaryDirectory() as folder:

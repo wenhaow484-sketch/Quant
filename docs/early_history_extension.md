@@ -19,11 +19,15 @@ python scripts/early_history.py plan
 python scripts/early_history.py run --stage all
 python scripts/early_history.py checkpoint
 python scripts/early_history.py open
+python scripts/early_history.py window --period 2018-03
 python scripts/early_history.py labels
 python scripts/early_history.py live
+python scripts/early_history.py acceptance
 ```
 
 `checkpoint` 可在采集过程中单独运行，从已提交并绑定该计划的月级发布重验清单、Parquet 与质量哈希。返回的独立快照以 `months[月份].core_reference` 提供版本。完整调度状态使用 `status`，在全局调度库空闲时读取。`open` 离线核验并保存复权开盘版本，`labels` 使用同版跨月独立报价证据和动量发布，对余下月份记录原状态。归档保存于数据根，Git 只管理代码、合成测试和发布引用。
+
+`window` 从同一计划最新的已验收开盘快照读取目标月所需的前后月份，并保留实际采用的快照哈希。若下一自然月恰有 20 个交易日，20 日开盘报价还需要再下一月的首个交易日。已有完整窗口按相同的输入版本复用。全计划调度同样使用已经独立核验的边界原件。`acceptance` 可在采集运行中检查已发布记录，未完成时返回退出码 2。
 
 单项供应商异常只允许重试尚无 Raw、仍有原定重试次数的请求。已有 Raw 的质量错误、冲突与历史未知状态保留。表中验收数来自冻结的阶段快照，当前财务覆盖、退市身份完整性与真实前瞻采用各自的证据。
 
@@ -31,7 +35,9 @@ python scripts/early_history.py live
 
 月度诊断按证券交易日选择当时板块的一般价格带，与普通行情中的涨停价、跌停价双侧核对。上海股票在 2018 年 8 月 20 日前后分别标记收盘机制；当日生效的收盘集合竞价改变了收盘价产生方式，并调整了首日有效申报区间。一般主板非风险警示股票用 10% 做对照；对可识别的风险警示状态按同期规则核查。上市首日、复牌或重新上市、退市整理等事件需要逐只证据。日线与一般公式相符仍不能证明当日个股适用该通则。[上交所 2013 年起交易规则修订](https://www.sse.com.cn/aboutus/mediacenter/hotandd/c/c_20150912_3988628.shtml) · [上交所 2018 年调整](https://www.sse.com.cn/aboutus/mediacenter/hotandd/c/c_20180806_4607055.shtml) · [深交所交易规则](https://docs.static.szse.cn/www/aboutus/trends/news/W020180328462965472234.pdf)
 
-科创板自 2019 年开市后使用 20% 常规带，首发上市前五个交易日另有规定。创业板于 2020 年 8 月 24 日切换到 20%；跨过改革日且已在退市整理期的三只股票单列。缺失、零值、暂停交易及与通则不符均分别计数。2013 年以前的沪市规则未纳入本次历史生效版本核验，保留为未知。[上交所科创板开市答问](https://star.sse.com.cn/star/media/news/c/c_20190719_4866789.shtml) · [深交所创业板制度切换说明](https://www.szse.cn/aboutus/trends/conference/t20200821_580925.html)
+科创板自 2019 年开市后使用 20% 常规带，首发上市前五个交易日另有规定。创业板于 2020 年 8 月 24 日切换到 20%，跨过改革日且已在退市整理期的三只股票单列。缺失、零值、暂停交易及与通则不符均分别计数。[上交所科创板开市答问](https://star.sse.com.cn/star/media/news/c/c_20190719_4866789.shtml) · [深交所创业板制度切换说明](https://www.szse.cn/aboutus/trends/conference/t20200821_580925.html)
+
+2012 年沪市采用 2006 年交易规则第 3.4.13 条的常规定价，普通股为 10%，ST、*ST 为 5%。交易所的修订沿革显示 2007 年修订涉及无涨跌幅限制股票的申报范围，2012 年 12 月公布的下一次修订于 2013 年开始实施。价格按十进制四舍五入至一分，例如前收盘 10.05 元的一般股票，上限为 11.06 元。保留未股改股票、首发／增发上市和恢复上市等历史例外待证，个股最终适用规则仍需相应交易日的证据。[2006 年交易规则原文](https://www.sse.com.cn/lawandrules/sselawsrules2025/repeal/rules/c/c_20120917_10785168.shtml) · [交易所修订沿革](https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/exchange/c/c_20260424_10816482.shtml) · [未股改股票差异化交易通知](https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/reform/c/c_20250520_10779478.shtml)
 
 这些诊断与版本化 Core、各月原始状态和本期规则源绑定。沪深历史例外名单、个股发行或重新上市时点、开盘集合竞价订单与排队成交、公司行为现金流及退市最终回收仍缺逐项证据。每月明确保留 `trade_execution_admitted=false`。价格带核对用于解释状态及报价，无法验证的成交仍保留未知。
 已完成 2020 年 12 月与 2021 年 1 月的接缝核验。十组独立报价覆盖两个月共 177,645 个证券日，分别为 94,572 和 83,073。两种后复权价格逐日核验的最大差值均为零。版本引用保存在 `config/early_history_release_v1.json` 的 `seams` 中。

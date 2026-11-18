@@ -7,7 +7,7 @@ import pandas as pd
 
 from .config import PROJECT_ROOT
 from .early_history import checkpoint_months
-from .early_rules import audit_bands
+from .early_rules import POLICY as BAND_POLICY, audit_bands
 from .cross_storage import build_selected_mart,publish_cross_month,read_core_reference
 from .history_runner import history_catalog
 from .lake import sha256
@@ -17,6 +17,21 @@ from .open_returns import window_requirements
 from .open_returns_storage import build_open_mart, publish_open_mart, query_open_mart
 from .post_open_core import build_open_core,open_bridge,publish_open_core,read_open_core
 from .published_experiments import PublicationReader
+
+
+def source_hashes():
+    return {k:sha256(PROJECT_ROOT/'src/quant_core'/k) for k in ('early_open.py','early_rules.py','post_open_core.py')}
+
+
+# Bind the loaded interpreter to the files present at import; a later checkout
+# or upgrade must restart this producer before it can attest to a new revision.
+LOADED_PRODUCER = source_hashes() | {'price_band_policy':BAND_POLICY}
+
+
+def checked_producer():
+    if LOADED_PRODUCER != source_hashes() | {'price_band_policy':BAND_POLICY}:
+        raise ValueError('restart_early_open_producer_after_code_change')
+    return LOADED_PRODUCER
 
 
 def publish_open_after_writer(settings,frame,report,*,timeout=180):
@@ -38,7 +53,7 @@ def certify_months(settings,plan,*,progress=None,previous=None):
     completed = reader.json(progress)['months']
     acceptance = json.loads((PROJECT_ROOT/'config/research_reference_v1.json').read_bytes())['inputs']['acceptance']
     old = reader.json(acceptance)['monthly']
-    producer = {k:sha256(PROJECT_ROOT/'src/quant_core'/k) for k in ('early_open.py','early_rules.py','post_open_core.py')}
+    producer = checked_producer()
     prior = reader.json(previous) if previous else {}
     reusable = prior.get('monthly',{}) if prior.get('producer')==producer and prior.get('plan')==plan['fingerprint'] else {}
     months = {}
@@ -72,7 +87,7 @@ def certify_months(settings,plan,*,progress=None,previous=None):
         print('Open',month,report['verified_open_rows'],'/',report['expected_security_days'],flush=True)
     return file_reference(settings,immutable_report(settings,'early_history_open',dict(
         kind='early_history_open_v1',plan=plan['fingerprint'],progress=progress,seed_acceptance=acceptance,
-        monthly=months,producer=producer,research_ready=False)))
+        monthly=months,producer=checked_producer(),research_ready=False)))
 
 
 def feature_reference(settings,period,job):
