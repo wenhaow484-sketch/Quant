@@ -9,7 +9,7 @@ import pandas as pd
 
 from quant_core.config import PROJECT_ROOT, load_settings
 from quant_core.research_sample import collect_research_sample
-from quant_core.research_storage import query_research_snapshot, write_research_snapshot
+from quant_core.research_storage import query_research_snapshot, write_monthly_snapshot, write_research_snapshot
 
 
 class ResearchStorageTests(unittest.TestCase):
@@ -72,6 +72,22 @@ class ResearchStorageTests(unittest.TestCase):
         lock.unlink()
         with self.assertRaises(ValueError):
             write_research_snapshot(self.settings, {'dataset': pd.concat([self.tables['dataset']]*2)}, [])
+        self.assertFalse(lock.exists())
+
+    def test_label_snapshot_waits_for_other_writer_and_preserves_lock_on_timeout(self):
+        self.settings.state.mkdir(parents=True)
+        lock = self.settings.state / 'writer.lock'
+        lock.write_text('other writer', encoding='utf-8')
+        options = dict(root=self.settings.mart / 'labels', allowed_tables=('dataset',),
+                       policy_version='synthetic', lock_timeout=1)
+        with patch('quant_core.research_storage.time.monotonic', side_effect=[10, 12]):
+            with self.assertRaises(FileExistsError):
+                write_monthly_snapshot(self.settings, self.tables, [], **options)
+        self.assertEqual(lock.read_text(encoding='utf-8'), 'other writer')
+        with patch('quant_core.research_storage.time.sleep', side_effect=lambda _: lock.unlink()) as wait:
+            result = write_monthly_snapshot(self.settings, self.tables, [], **options)
+        wait.assert_called_once()
+        self.assertEqual(result['created_partitions'], 2)
         self.assertFalse(lock.exists())
 
     def test_completed_raw_requests_reuse_without_entering_provider(self):

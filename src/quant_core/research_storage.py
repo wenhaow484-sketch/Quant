@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import time
 
 import duckdb
 
@@ -21,7 +22,7 @@ def write_research_snapshot(settings, tables, inputs):
                                   allowed_tables=('universe','dataset','coverage'),policy_version=POLICY_VERSION)
 
 
-def write_monthly_snapshot(settings,tables,inputs,*,root,allowed_tables,policy_version,acquire_lock=True):
+def write_monthly_snapshot(settings,tables,inputs,*,root,allowed_tables,policy_version,acquire_lock=True,lock_timeout=0):
     root=Path(root).resolve()
     if root in (settings.core,settings.mart) or not (root.is_relative_to(settings.core) or root.is_relative_to(settings.mart)):
         raise ValueError('候选输出目录越界')
@@ -29,10 +30,21 @@ def write_monthly_snapshot(settings,tables,inputs,*,root,allowed_tables,policy_v
     settings.state.mkdir(parents=True, exist_ok=True)
     lock = settings.state / 'writer.lock'
     if acquire_lock:
-        with lock.open('x', encoding='utf-8') as handle:
-            handle.write('research_candidate')
+        deadline = time.monotonic() + lock_timeout
+        while True:
+            try:
+                handle = lock.open('x', encoding='utf-8')
+                break
+            except FileExistsError:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise
+                time.sleep(min(0.5, remaining))
     created, reused = 0, 0
     try:
+        if acquire_lock:
+            with handle:
+                handle.write('research_candidate')
         records = []
         for name, frame in sorted(tables.items()):
             if name not in allowed_tables or 'trade_date' not in frame:

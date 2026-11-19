@@ -68,7 +68,8 @@ def publish_open_mart(settings,frame,report):
         raise ValueError('稳定身份标签证据或唯一性不符')
     root=within_root(settings.mart,'candidate/open_returns_'+report['target_period'].replace('-',''))
     quality=file_reference(settings,immutable_report(settings,'open_returns_quality',report))
-    snapshot=write_monthly_snapshot(settings,{'dataset':frame},report['source_versions']+[quality],root=root,allowed_tables=('dataset',),policy_version=report['policy_version'])
+    snapshot=write_monthly_snapshot(settings,{'dataset':frame},report['source_versions']+[quality],root=root,
+                                    allowed_tables=('dataset',),policy_version=report['policy_version'],lock_timeout=180)
     selection={'kind':report['policy_version'],'root':root.relative_to(settings.warehouse).as_posix(),'manifest':file_reference(settings,Path(snapshot['manifest'])),
         'quality':quality,'research_ready':False}
     return file_reference(settings,immutable_report(settings,'open_returns_selection',selection))
