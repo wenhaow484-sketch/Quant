@@ -8,11 +8,12 @@ import pandas as pd
 from .config import PROJECT_ROOT
 from .early_history_live import load_live, register_window
 from .early_history_quota import QUOTA
+from .early_warmup import TARGETS as WARMUP_TARGETS
 from .early_window import publish_window
 from .lake import utc_now
 from .locking import exclusive_file_lock
 from .market_factor_store import update_pointer, write_object
-from .market_month_comparison import compare_observed, remember_before
+from .market_month_comparison import compare_observed, remember_before, warmup_comparison
 from .market_seams import collect, following, market_batch, read_index
 from .request_control import RequestController
 
@@ -42,6 +43,12 @@ def label_months(sources, reader):
     months = set(sources['windows'])
     if sources.get('labels'):
         months.update(p for p,v in reader.json(sources['labels'])['months'].items() if v['state']=='COMPLETED')
+    warmup = sources.get('warmup')
+    if warmup:
+        for period in WARMUP_TARGETS:
+            window = sources['windows'].get(period)
+            if not window or reader.json(window).get('warmup')!=warmup:
+                months.discard(period)
     return months
 
 
@@ -86,9 +93,13 @@ def accept_one(settings,state):
     urgent = set(state.get('priority_months',[]))
     for p in arrived:
         urgent.update(str(pd.Period(p,freq='M')+i) for i in range(-2,3))
-    completed = expected & label_months(live['refs'],reader)
+    warmup = market['sources'].get('warmup')
+    if warmup:
+        urgent.update(WARMUP_TARGETS)
+    completed = expected & label_months(live['refs'] | {'warmup':warmup},reader)
     urgent = (urgent & present)-completed
-    seams = read_index(reader,plan_ref)['seams']
+    seams = read_index(reader,plan_ref,warmup=warmup)['seams']
+    parts = market['months'] | market.get('context_months',{})
     missing_edges = [left for left in sorted(core) if following(left) in core
                      and left+':'+following(left) not in seams]
     for job in list(state['failures']):
@@ -100,7 +111,30 @@ def accept_one(settings,state):
                  core_months=sorted(accepted_core),missing_core=sorted(expected-accepted_core),
                  market_months=sorted(present),pending_market=sorted(accepted_core-present),
                  missing_edges=missing_edges)
-    update_label_queue(state,market['months'],core,present,completed,urgent,seams)
+    update_label_queue(state,parts,core,present,completed,urgent,seams)
+
+    def publish_labels(period):
+        state['job'] = 'labels:'+period
+        window = publish_window(settings,period,verified_seams=seams)
+        register_window(settings,plan,window)
+        state['evidence'] = window
+        update_label_queue(state,parts,core,present,completed|{period},urgent,seams)
+        return 'progress'
+
+    if warmup and market['sources'].get('warmup_seam'):
+        for period in WARMUP_TARGETS:
+            job = 'warmup_comparison:'+period
+            if not due(state,job):
+                continue
+            state['job'] = job
+            checked = warmup_comparison(reader,ref,market,period,publish=True)
+            if checked:
+                state['evidence'] = checked[0]
+                return 'progress'
+            state['failures'].pop(job,None)
+        for period in WARMUP_TARGETS:
+            if period in state['ready_labels'] and due(state,'labels:'+period):
+                return publish_labels(period)
     for left in missing_edges:
         job = 'seam:'+left
         if not due(state,job) or (left!='2021-01' and state.get('quota_until',0)>time.time()):
@@ -118,7 +152,7 @@ def accept_one(settings,state):
                 state['quota_until'] = RequestController(settings).next_retry_at(reason)
             raise ValueError(reason)
         state['missing_edges'] = [p for p in missing_edges if p!=left]
-        update_label_queue(state,market['months'],core,present,completed,urgent,seams|{left+':'+right:result['seam']})
+        update_label_queue(state,parts,core,present,completed,urgent,seams|{left+':'+right:result['seam']})
         return 'progress'
     for month in sorted(present):
         job = 'compare:'+month
@@ -132,14 +166,11 @@ def accept_one(settings,state):
         state['failures'].pop(job,None)
     for period in state['ready_labels']:
         job = 'labels:'+period
+        if warmup and period in WARMUP_TARGETS and not market['sources'].get('warmup_seam'):
+            continue
         if not due(state,job):
             continue
-        state['job'] = job
-        window = publish_window(settings,period,verified_seams=seams)
-        register_window(settings,plan,window)
-        state['evidence'] = window
-        update_label_queue(state,market['months'],core,present,completed|{period},urgent,seams)
-        return 'progress'
+        return publish_labels(period)
     state.pop('job',None)
     visible = label_months(market['sources'],reader)
     complete = expected==present and expected<=visible and not missing_edges and not state['failures']

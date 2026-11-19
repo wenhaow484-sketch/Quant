@@ -6,6 +6,7 @@ import sys
 import time
 
 from .config import PROJECT_ROOT
+from .early_warmup import warmup_path, warmup_seam_path
 from .lake import utc_now
 from .locking import exclusive_file_lock
 from .market_factor_store import KIND,current_market,update_pointer
@@ -67,7 +68,8 @@ def follow(settings, *, standby=False):
                 pins = json.loads((PROJECT_ROOT/'config/early_history_release_v1.json').read_bytes())
                 pointer = live_path(settings,reader.json(pins['plan']))
                 # A completed bridge may arrive without a new month or label.
-                signature = tuple(p.read_bytes() if p.is_file() else b'' for p in (pointer,seam_index_path(settings)))
+                pointers = (pointer,seam_index_path(settings),warmup_path(settings),warmup_seam_path(settings))
+                signature = tuple(p.read_bytes() if p.is_file() else b'' for p in pointers)
                 if signature!=previous:
                     result = subprocess.run(command('sync'),cwd=PROJECT_ROOT,env=environment(settings),check=False)
                     if result.returncode:

@@ -7,6 +7,7 @@ from .bulk_month import fingerprint
 from .config import PROJECT_ROOT
 from .cross_storage import build_selected_mart,publish_cross_month
 from .early_open import feature_reference
+from .early_warmup import PERIOD as WARMUP_PERIOD, TARGETS as WARMUP_TARGETS, context_open_months, current_warmup
 from .history_bridge import UnionBridgeSession,make_union_bridge
 from .market_cache import combined_calendar
 from .market_month import file_reference,immutable_report
@@ -46,13 +47,16 @@ def publish_seam(settings,left):
     reader = PublicationReader(settings)
     pins = json.loads((PROJECT_ROOT/'config/early_history_release_v1.json').read_bytes())
     live = load_live(reader,pins)
-    core = live['open']['monthly']
+    warmup = current_warmup(reader,pins['plan'])[0] if left==WARMUP_PERIOD else None
+    core = context_open_months(reader,pins['plan'],live['open']['monthly'],warmup)
     right = str(pd.Period(left,'M')+1)
     if any(not core.get(m,{}).get('coverage_complete') for m in (left,right)):
         raise ValueError('verified_seam_Core_missing')
     calendars = [reader.json(core[m]['price_plan'])['calendar_reference'] for m in (left,right)]
     days = combined_calendar(settings,calendars,[left,right])
     edge = verified_edge(settings,reader,core,left,right,calendars,days,{})
+    if left==WARMUP_PERIOD:
+        edge['warmup'] = warmup
     return file_reference(settings,immutable_report(settings,'early_history_seam',edge|dict(
         plan=pins['plan'],opened=live['refs']['open'],research_ready=False)))
 
@@ -67,7 +71,8 @@ def publish_window(settings,period,*,verified_seams=None):
     plan = reader.json(pins['plan'])
     if opened['plan'] != plan['fingerprint'] or period not in opened['monthly'] or period >= '2021-01':
         raise ValueError('window_outside_pinned_early_Core')
-    core = opened['monthly']
+    warmup = current_warmup(reader,pins['plan'])[0] if period in WARMUP_TARGETS else None
+    core = context_open_months(reader,pins['plan'],opened['monthly'],warmup)
     target = pd.Period(period,'M')
     neighborhood = [str(target+i) for i in range(-2,3) if str(target+i) in core]
     calendars = {}
@@ -83,7 +88,7 @@ def publish_window(settings,period,*,verified_seams=None):
     opens = [core[m]['open_selection'] for m in required]
     saved = live['windows'].get(period)
     if saved and saved['months']==required:
-        historical = reader.json(saved['opened'])['monthly']
+        historical = context_open_months(reader,pins['plan'],reader.json(saved['opened'])['monthly'],saved.get('warmup'))
         if all(historical[m]['open_selection']==core[m]['open_selection'] for m in required):
             return live['refs']['windows'][period]
     prior = {}
@@ -125,11 +130,14 @@ def publish_window(settings,period,*,verified_seams=None):
     labels,quality = build_open_mart(settings,core_references=opens,feature_selection=selection,
                                      calendar=days,bridge_references=open_proofs)
     validate_window_statistics(quality['horizon_statistics'],core[period]['security_days'])
-    return file_reference(settings,immutable_report(settings,'early_window',dict(
+    result = dict(
         kind='early_open_window_v1',plan=pins['plan'],opened=opened_ref,period=period,months=required,
         close_bridges=close_bridges,open_proofs=open_proofs,features=selection,
         labels=publish_open_mart(settings,labels,quality),rows=len(labels),statistics=quality['horizon_statistics'],
-        research_ready=False)))
+        research_ready=False)
+    if WARMUP_PERIOD in required:
+        result['warmup'] = warmup
+    return file_reference(settings,immutable_report(settings,'early_window',result))
 
 
 def validate_window_statistics(statistics, rows):

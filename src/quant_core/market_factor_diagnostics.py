@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from .config import PROJECT_ROOT
+from .early_warmup import TARGETS as WARMUP_TARGETS
 from .experiment_samples import KEYS
 from .factor_diagnostics import evaluate_factor_day
 from .lake import json_new, parquet_new, sha256
@@ -45,18 +46,24 @@ def label_sources(reader, periods, sources):
                 raise ValueError('标签月分区版本不一致')
             result[p] = _label_pin(reader, p, part['versions'], ref, part['partition'])
     if any(p < '2021-01' for p in periods):
-        chosen = {}
+        chosen, warmup_windows = {}, {}
         for p, window_ref in sources['windows'].items():
             if p in periods:
                 window = reader.json(window_ref)
                 if window['period'] != p or window['plan'] != sources['early_plan']:
                     raise ValueError('早期样本与行情版本的计划不符')
                 chosen[p] = window['labels']
+                if sources.get('warmup') and window.get('warmup')==sources['warmup']:
+                    warmup_windows[p] = window['labels']
         if sources['labels']:
             accepted = reader.json(sources['labels'])
             if accepted['plan'] != reader.json(sources['early_plan'])['fingerprint']:
                 raise ValueError('早期标签与行情版本的计划不符')
             chosen.update({p:m['open_mart'] for p,m in accepted['months'].items() if m['state'] == 'COMPLETED'})
+        if sources.get('warmup'):
+            for p in WARMUP_TARGETS:
+                chosen.pop(p,None)
+            chosen.update(warmup_windows)
         for p in sorted(set(periods) & chosen.keys()):
             if p >= '2021-01':
                 continue

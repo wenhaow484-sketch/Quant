@@ -43,7 +43,7 @@ def why_text(reasons):
 
 
 def show_momentum_seam(view, month):
-    from quant_core.market_month_comparison import load_comparison
+    from quant_core.market_month_comparison import load_comparison, warmup_comparison
     from quant_core.market_seam_audit import load_audit
 
     proof = view.seam(month)
@@ -51,7 +51,9 @@ def show_momentum_seam(view, month):
         st.write(f"{proof['left']} → {month} 复权接缝已核验 · {proof['batches']:,} 批独立报价，"
                  f"{proof['symbols']:,} 只证券，双月共 {proof['keys']:,} 个证券日。")
         st.caption('接缝证明 SHA-256 · '+proof['reference']['sha256'])
-    audit = load_audit(view.reader.settings, view.reference, month) or load_comparison(view.reader, view.parts[month])
+    audit = (warmup_comparison(view.reader,view.reference,view.manifest,month)
+             or load_audit(view.reader.settings,view.reference,month)
+             or load_comparison(view.reader,view.parts[month]))
     if not audit:
         return
     ref, stats = audit

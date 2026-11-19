@@ -9,6 +9,7 @@ import duckdb
 import pandas as pd
 
 from .bulk_month import fingerprint
+from .early_warmup import PERIOD as WARMUP_PERIOD
 from .lake import json_new, parquet_new, sha256
 from .locking import exclusive_file_lock
 from .market_factor_sources import calendar_for, history_sources, proven_symbols, read_market_month
@@ -174,6 +175,9 @@ def sync_market(settings):
             return current_ref
         if current and set(current['core_months'])-set(sources):
             raise ValueError('market_source_checkpoint_regression')
+        if current and any(current['sources'].get(key) and current['sources'][key]!=refs.get(key)
+                           for key in ('warmup','warmup_seam')):
+            raise ValueError('early_warmup_source_checkpoint_regression')
         previous_registry = current and current['sources'].get('market_seams')
         if previous_registry and previous_registry!=refs.get('market_seams'):
             previous = reader.json(previous_registry)['seams']
@@ -188,11 +192,14 @@ def sync_market(settings):
             months[period] = publish_month(reader,folder,period,sources,proofs,transition,
                                            implementation,calendars,months)
         expected = pd.period_range('2012-01','2026-10',freq='M').astype(str).tolist()
+        context = {WARMUP_PERIOD:months.pop(WARMUP_PERIOD)} if WARMUP_PERIOD in months else {}
         if not set(months).issubset(expected) or not months:
             raise ValueError('market_release_outside_registered_scope')
-        body = dict(kind=KIND,implementation=implementation,sources=refs,periods=expected,core_months=sorted(sources),
+        body = dict(kind=KIND,implementation=implementation,sources=refs,periods=expected,core_months=sorted(months),
                     months=months,factors=list(FACTORS),transition=transition,research_ready=False,
                     timing='after close 15:01 Asia/Shanghai assumed, earliest decision next exchange session 09:30')
+        if context:
+            body['context_months'] = context
         released = write_object(settings,folder/'releases',body)
         update_pointer(folder/'current.json',released)
         return released

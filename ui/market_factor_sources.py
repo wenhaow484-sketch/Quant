@@ -101,18 +101,26 @@ class MarketFactorView:
 
     def seam(self, month):
         """只使用所选行情版绑定的接缝清单和实际参与计算的月度证明。"""
+        from quant_core.early_warmup import PERIOD as WARMUP_PERIOD
+
         sources = self.manifest.get('sources', {})
-        index = sources.get('market_seams')
-        if not index:
-            return None
-        registry = self.reader.json(index)
-        if registry['kind']!='market_seams_v1' or registry['plan']!=sources['early_plan']:
-            raise ValueError('行情接缝清单与所选版本不匹配')
         left = str(pd.Period(month,freq='M')-1)
-        reference = registry['seams'].get(left+':'+month)
+        if left==WARMUP_PERIOD:
+            reference = sources.get('warmup_seam')
+            if reference and self.reader.json(reference).get('warmup')!=sources.get('warmup'):
+                raise ValueError('前序行情接缝与所选版本不匹配')
+        else:
+            index = sources.get('market_seams')
+            if not index:
+                return None
+            registry = self.reader.json(index)
+            if registry['kind']!='market_seams_v1' or registry['plan']!=sources['early_plan']:
+                raise ValueError('行情接缝清单与所选版本不匹配')
+            reference = registry['seams'].get(left+':'+month)
         if not reference:
             return None
-        pair = {p:self.parts[p]['source'] for p in (left,month)}
+        parts = self.parts | self.manifest.get('context_months',{})
+        pair = {p:parts[p]['source'] for p in (left,month)}
         result = certified_seam(self.reader,reference,sources['early_plan'],left,month,pair)
         if not all(ref in self.parts[month]['proofs'] for ref in result['open_proofs']):
             raise ValueError('月分区没有绑定全部已登记的开收盘证明')

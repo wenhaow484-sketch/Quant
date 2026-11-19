@@ -125,20 +125,29 @@ def _publish_history(settings,plan,*,progress=None,window=None,labels=None):
 
 def check_window_sources(reader,window,current_open):
     from .early_window import validate_window_statistics
+    from .early_warmup import context_open_months, current_warmup
     original = reader.json(window['opened'])
     if (original['plan']!=current_open['plan'] or window['kind']!='early_open_window_v1'
             or window['research_ready'] is not False or window['period'] not in window['months']):
         raise ValueError('invalid_incremental_label_window')
+    warmup = window.get('warmup')
+    historical, current = original['monthly'], current_open['monthly']
+    if warmup:
+        plan = window['plan']
+        if warmup!=current_warmup(reader,plan)[0]:
+            raise ValueError('early_label_window_warmup_changed')
+        historical = context_open_months(reader,plan,historical,warmup)
+        current = context_open_months(reader,plan,current,warmup)
     for month in window['months']:
-        reference = original['monthly'][month]
-        active = current_open['monthly'].get(month,{})
+        reference = historical[month]
+        active = current.get(month,{})
         if (not active.get('coverage_complete') or
                 any(reference[k]!=active[k] for k in ('base_core','price_plan','open_selection'))):
             raise ValueError('early_label_window_Core_changed_'+month)
     rows = current_open['monthly'][window['period']]['security_days']
     selection = reader.json(window['labels'])
     quality = reader.json(selection['quality'])
-    sources = [dict(period=m,selection=original['monthly'][m]['open_selection']) for m in window['months']]
+    sources = [dict(period=m,selection=historical[m]['open_selection']) for m in window['months']]
     if (selection['research_ready'] is not False or quality['research_ready'] is not False
             or not quality['structural_pass'] or quality['target_period']!=window['period']
             or quality['source_versions']!=sources or not quality['window_plan']['calendar_complete']

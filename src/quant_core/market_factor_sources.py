@@ -6,6 +6,7 @@ import pandas as pd
 
 from .config import PROJECT_ROOT, within_root
 from .early_history_live import load_live
+from .early_warmup import PERIOD as WARMUP_PERIOD, TARGETS as WARMUP_TARGETS, current_warmup, warmup_seam
 from .identity_alias import ALIAS, EFFECTIVE, SECURITY_ID, TRANSITION_POLICY
 from .identity_events import POLICY as INTERVAL_POLICY
 from .lake import quote
@@ -84,6 +85,17 @@ def history_sources(reader):
             if item['state']=='COMPLETED':
                 add(item['bridges'])
     refs = dict(frozen=frozen, early_plan=early['plan'], **live['refs'])
+    warmup_ref, warmup = current_warmup(reader,early['plan'])
+    if warmup_ref:
+        if WARMUP_PERIOD in months:
+            raise ValueError('warmup_month_is_in_the_primary_plan')
+        months[WARMUP_PERIOD] = warmup['month']
+        refs['warmup'] = warmup_ref
+        pair_ref, _ = warmup_seam(reader,early['plan'],warmup_ref)
+        if pair_ref:
+            proof = certified_seam(reader,pair_ref,early['plan'],WARMUP_PERIOD,WARMUP_TARGETS[0],months)
+            add(proof['open_proofs'])
+            refs['warmup_seam'] = pair_ref
     path = seam_index_path(reader.settings)
     if path.is_file():
         registry_ref = json.loads(path.read_bytes())

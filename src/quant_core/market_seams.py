@@ -5,6 +5,7 @@ import re
 import pandas as pd
 
 from .config import PROJECT_ROOT
+from .early_warmup import EDGE as WARMUP_EDGE, context_open_months, warmup_seam, warmup_seam_path
 from .early_window import verified_edge
 from .locking import exclusive_file_lock
 from .market_cache import combined_calendar
@@ -18,13 +19,17 @@ from .published_experiments import PublicationReader
 KIND = 'market_seams_v1'
 
 
-def read_index(reader, plan):
+def read_index(reader, plan, *, warmup=None):
     path = seam_index_path(reader.settings)
-    if not path.exists():
-        return dict(kind=KIND, plan=plan, seams={})
-    index = reader.json(json.loads(path.read_bytes()))
-    if index['kind'] != KIND or index['plan'] != plan:
-        raise ValueError('market_seam_plan_mismatch')
+    if path.is_file():
+        index = reader.json(json.loads(path.read_bytes()))
+        if index['kind'] != KIND or index['plan'] != plan or WARMUP_EDGE in index['seams']:
+            raise ValueError('market_seam_plan_mismatch')
+    else:
+        index = dict(kind=KIND, plan=plan, seams={})
+    ref, _ = warmup_seam(reader,plan,warmup)
+    if ref:
+        index = index | {'seams':index['seams'] | {WARMUP_EDGE:ref}}
     return index
 
 
@@ -45,11 +50,13 @@ def market_batch(settings, sha=None, *, include_february_seed=False):
     opened = reader.json(sources['open'])
     if opened['plan'] != reader.json(sources['early_plan'])['fingerprint']:
         raise ValueError('market_and_open_sources_disagree')
-    # Only the early-history plan and its January 2021 seed can supply this batch.
+    # The explicit warmup may support the first target without joining the history plan.
     last = '2021-02' if include_february_seed else '2021-01'
     months = {month: info for month, info in opened['monthly'].items() if month <= last and month in market['months']}
+    parts = market['months'] | market.get('context_months',{})
+    months = context_open_months(reader,sources['early_plan'],months,sources.get('warmup'))
     for month, info in months.items():
-        if any(info[key] != market['months'][month]['source'][key] for key in ('base_core','price_plan','open_selection')):
+        if any(info[key] != parts[month]['source'][key] for key in ('base_core','price_plan','open_selection')):
             raise ValueError('market_and_seam_core_disagree_'+month)
     return reader, ref, market, months
 
@@ -86,16 +93,27 @@ def proof_coverage(reader, core, left, right, refs):
     return keys == sum(core[m]['security_days'] for m in (left,right))
 
 
-def install(reader, plan, core, ref):
+def install(reader, plan, core, ref, *, warmup=None):
     edge = reader.json(ref)
     left,right = edge['left'],edge['right']
     audit = certified_seam(reader,ref,plan,left,right,core)
     if edge.get('failed_open_proofs') or audit['keys'] != sum(core[m]['security_days'] for m in (left,right)):
         raise ValueError('market_seam_evidence_incomplete')
+    key = left+':'+right
+    if key == WARMUP_EDGE:
+        if not warmup or edge.get('warmup')!=warmup:
+            raise ValueError('market_warmup_seam_source_missing')
+        path = warmup_seam_path(reader.settings)
+        with exclusive_file_lock(path.with_suffix('.lock'),timeout=30):
+            saved, _ = warmup_seam(reader,plan,warmup)
+            if saved and saved!=ref:
+                raise ValueError('market_seam_publication_conflict')
+            if not saved:
+                update_pointer(path,ref)
+            return ref
     folder = reader.settings.reports / KIND
     with exclusive_file_lock(folder/'index.lock',timeout=30):
         index = read_index(reader,plan)
-        key = left+':'+right
         if key in index['seams']:
             current = reader.json(index['seams'][key])
             if (current['source_versions'] != edge['source_versions'] or
@@ -155,7 +173,8 @@ def rebind_probes(reader, previous, core, left, right, days):
 def check_edge(reader, market, core, left, right):
     settings,sources = reader.settings,market['sources']
     previous = market['months'][right]['proofs']
-    if proof_coverage(reader,core,left,right,previous):
+    context = left+':'+right==WARMUP_EDGE
+    if not context and proof_coverage(reader,core,left,right,previous):
         recovered = existing_evidence(reader,market,core,left,right)
         if recovered:
             return dict(state='market_verified',seam=recovered)
@@ -163,11 +182,13 @@ def check_edge(reader, market, core, left, right):
     days = combined_calendar(settings,calendars,[left,right])
     prior = rebind_probes(reader,previous,core,left,right,days)
     edge = verified_edge(settings,reader,core,left,right,calendars,days,{},prior=prior,cached_only=left=='2021-01')
-    ref = file_reference(settings,immutable_report(settings,'early_history_seam',
-        edge | dict(plan=sources['early_plan'], opened=sources['open'], research_ready=False)))
+    edge.update(plan=sources['early_plan'],opened=sources['open'],research_ready=False)
+    if context:
+        edge['warmup'] = sources['warmup']
+    ref = file_reference(settings,immutable_report(settings,'early_history_seam',edge))
     if not edge['passed']:
         return dict(state='blocked',reason=edge['stopped_reason'] or 'price_conflict',evidence=ref)
-    return dict(state='published',seam=install(reader,sources['early_plan'],core,ref))
+    return dict(state='published',seam=install(reader,sources['early_plan'],core,ref,warmup=sources.get('warmup')))
 
 
 def collect(settings, baseline=None, left=None):
@@ -186,7 +207,7 @@ def collect(settings, baseline=None, left=None):
         # Different edges use independent resumable task ledgers. Hold one edge
         # lock through validation and installation to serialize concurrent retries.
         with exclusive_file_lock(folder/'locks'/(month+'.lock'),timeout=180):
-            index = read_index(reader,sources['early_plan'])
+            index = read_index(reader,sources['early_plan'],warmup=sources.get('warmup'))
             saved = index['seams'].get(key)
             try:
                 if saved:

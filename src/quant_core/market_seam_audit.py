@@ -106,7 +106,7 @@ def reconstruct_momentum(frames, calendars, verified):
 
 
 def _history(result, period):
-    months = result['months']
+    months = result['months'] | result.get('context_months',{})
     periods = [period]
     previous = pd.Period(period, freq='M')-1
     sessions = 0
@@ -191,7 +191,8 @@ def audit(settings, before, after, periods):
         raise ValueError('expected_historical_market_release')
     if old['transition']!=new['transition']:
         raise ValueError('market_seam_identity_evidence_changed')
-    months = new['months']
+    months = new['months'] | new.get('context_months',{})
+    old_months = old['months'] | old.get('context_months',{})
     sources = {p:m['source'] for p,m in months.items()}
     folder = settings.reports/KIND
     @lru_cache(maxsize=3)
@@ -202,10 +203,10 @@ def audit(settings, before, after, periods):
     receipts = {}
     with duckdb.connect(config={'threads':2}) as con:
         for p in periods:
-            prior, target = old['months'][p],months[p]
+            prior, target = old['months'][p],new['months'][p]
             span = _history(new,p)
             for context in span:
-                earlier = old['months'].get(context)
+                earlier = old_months.get(context)
                 if earlier and any(earlier[k]!=months[context][k] for k in ('source','calendar')):
                     raise ValueError('scope_price_before_after_Core_changed_'+context)
             key = _month_key(before,target)
