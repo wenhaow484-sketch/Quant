@@ -43,6 +43,7 @@ def why_text(reasons):
 
 
 def show_momentum_seam(view, month):
+    from quant_core.market_month_comparison import load_comparison
     from quant_core.market_seam_audit import load_audit
 
     proof = view.seam(month)
@@ -50,13 +51,36 @@ def show_momentum_seam(view, month):
         st.write(f"{proof['left']} → {month} 复权接缝已核验 · {proof['batches']:,} 批独立报价，"
                  f"{proof['symbols']:,} 只证券，双月共 {proof['keys']:,} 个证券日。")
         st.caption('接缝证明 SHA-256 · '+proof['reference']['sha256'])
-    audit = load_audit(view.reader.settings, view.reference, month)
+    audit = load_audit(view.reader.settings, view.reference, month) or load_comparison(view.reader, view.parts[month])
     if not audit:
         return
     ref, stats = audit
     st.write(f"同一候选池的 20 日动量有效数从 {stats['before']:,} 个变为 {stats['after']:,} 个。"
              f"新增 {stats['added']:,} 个，退出 {stats['lost']:,} 个，已有有效值变化 {stats['changed']:,} 个。")
     st.caption("对照行情版本 "+stats['baseline']['sha256']+" · 逐键核对 SHA-256 "+ref['sha256'])
+
+
+def show_return_window(view, month):
+    from quant_core.market_factor_diagnostics import label_sources
+
+    sources = view.manifest.get('sources',{})
+    if month >= '2021-01' or not sources.get('early_plan'):
+        return
+    label = label_sources(view.reader,[month],sources).get(month)
+    if not label:
+        st.caption("5、10、20 日报价收益标签待验收。")
+        return
+    part = view.parts[month]
+    if any(label[k]!=part['source'][k] for k in ('open_selection','base_core')):
+        raise ValueError('报价标签与所选行情月份来源不一致')
+    selection = view.reader.json(label['release'])
+    quality = view.reader.json(selection['quality'])
+    stats = quality['horizon_statistics']
+    if quality['rows']!=part['rows']:
+        raise ValueError('报价标签与行情证券日分母不一致')
+    st.write("池内有效报价收益标签 · "+"，".join(
+        f"{h} 日 {stats[str(h)]['entry_eligible_valid']:,} 个" for h in (5,10,20)))
+    st.caption("从信号后首个交易日开盘算至持有期末开盘。标签发布 SHA-256 · "+label['release']['sha256'])
 
 
 def show_drill(view, key, month):
@@ -73,6 +97,7 @@ def show_drill(view, key, month):
         st.caption("池内缺失原因 · " + why_text(cell["why"]))
     if key == 'mom_20':
         show_momentum_seam(view, month)
+        show_return_window(view, month)
     days = view.days(key, month)
     grid_table([dict(date=row["date"], eligible=count(row["eligible"]), valid=count(row["ok"]),
                      coverage=pct(row["ok"] / row["eligible"] if row["eligible"] else None),
