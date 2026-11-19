@@ -6,14 +6,14 @@ import time
 
 import duckdb
 
-from .codec import encode_frame
+from .codec import frame_metadata
 from .config import within_root
 from .lake import json_new, parquet_new, quote, sha256
 from .research_dataset import POLICY_VERSION
 
 
 def _digest(frame):
-    stored, metadata = encode_frame(frame.reset_index(drop=True))
+    metadata = frame_metadata(frame.reset_index(drop=True))
     return hashlib.sha256(json.dumps(metadata, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 

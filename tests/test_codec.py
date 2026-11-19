@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from quant_core.codec import encode_frame,decode_frame
+from quant_core.codec import encode_frame,decode_frame,frame_metadata
 
 
 class CodecCompatibilityTests(unittest.TestCase):
@@ -46,6 +46,15 @@ class CodecCompatibilityTests(unittest.TestCase):
         self.assertEqual(restored.shape,original.shape)
         self.assertEqual(list(restored.columns),[])
         pd.testing.assert_index_equal(restored.index,original.index)
+
+    def test_hash_only_path_matches_complete_encoding(self):
+        mixed = self.mixed_fixture()
+        text = pd.DataFrame({'text':['沪深\n行情', '"\\', '🔎', 'trailing ']})
+        for frame in (mixed, mixed.iloc[:0], text, pd.DataFrame(), mixed.iloc[:, :0]):
+            for secrets in ((), ('fixture-only-secret',)):
+                with self.subTest(shape=frame.shape, secrets=bool(secrets)):
+                    _, full = encode_frame(frame, secrets)
+                    self.assertEqual(frame_metadata(frame, secrets), full)
 
 
 if __name__=='__main__':unittest.main()
