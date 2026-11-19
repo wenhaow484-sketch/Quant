@@ -1,17 +1,22 @@
 #requires -Version 5.1
 param(
     [string]$PythonExe,
+    [switch]$MarketFactors,
     [guid]$BindingId = [guid]::Empty
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $runs = Join-Path $project '.tmp\early-history-runs'
+if ($MarketFactors) { $runs = Join-Path $project '.tmp\market-factor-runs' }
 Set-Location -LiteralPath $project
 
 # Task Scheduler keeps the registered invocation stable. Every actual start gets
 # fresh logs, including a start after a non-zero exit or interrupted Windows login.
 $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 function WorkerArguments([guid]$id) {
+    if ($MarketFactors) {
+        return '-NoProfile -NonInteractive -WindowStyle Hidden -File "{0}" -MarketFactors -BindingId {1}' -f $PSCommandPath, $id
+    }
     '-NoProfile -NonInteractive -WindowStyle Hidden -File "{0}" -BindingId {1}' -f $PSCommandPath, $id
 }
 if ($BindingId -ne [guid]::Empty) {
@@ -22,7 +27,9 @@ if ($BindingId -ne [guid]::Empty) {
     $env:QUANT_DATA_ROOT = $request.data_root
     $exitCode = 1
     try {
-        $process = Start-Process -FilePath $request.python -ArgumentList '-X utf8 -u -B scripts/early_history.py run --stage all' `
+        $arguments = '-X utf8 -u -B scripts/early_history.py run --stage all'
+        if ($MarketFactors) { $arguments = '-X utf8 -u -B scripts/market_factor_history.py task-follow' }
+        $process = Start-Process -FilePath $request.python -ArgumentList $arguments `
             -WorkingDirectory $project -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput (Join-Path $run 'stdout.log') -RedirectStandardError (Join-Path $run 'stderr.log')
         # Windows PowerShell 5.1 must retain the native handle to read ExitCode after exit.
@@ -55,6 +62,7 @@ try {
     $key = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($paths.warehouse.ToUpperInvariant()))).Replace('-', '').Substring(0, 16)
 } finally { $hash.Dispose() }
 $taskName = "Quant-EarlyHistory-$key"
+if ($MarketFactors) { $taskName = "Quant-MarketFactors-$key" }
 $existing = Get-ScheduledTask -TaskPath '\' -TaskName $taskName -ErrorAction SilentlyContinue
 $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 if ($existing) {
@@ -75,6 +83,10 @@ if ($existing) {
     if ($request.task -ne $taskName -or $request.user_sid -ne $userSid -or $request.python -ne $python -or
         $request.config -ne $paths.config -or $request.data_root -ne $paths.data_root) {
         throw "Existing task $taskName is bound to another owner or configuration."
+    }
+    if ($MarketFactors -and $existing.State -eq 'Running') {
+        [pscustomobject]@{ task = $taskName; runs = $binding; state = 'Running' }
+        return
     }
     if ($existing.State -ne 'Ready') { throw "Task $taskName is $($existing.State)." }
     foreach ($prior in Get-ChildItem -LiteralPath $binding -Directory) {

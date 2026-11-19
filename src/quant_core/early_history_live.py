@@ -52,6 +52,14 @@ def load_live(reader,frozen_release):
 
 def publish_live(settings,plan,*,progress=None,window=None,labels=None):
     index = _publish_history(settings,plan,progress=progress,window=window,labels=labels)
+    # A published market-factor workspace is enrolled in incremental updates.
+    # Leave the collector's locks and quota entirely with their original owner.
+    if (settings.reports/'market_factor_history_v1'/'current.json').is_file():
+        from .market_factor_follow import start_follow
+        try:
+            start_follow(settings)
+        except (OSError, RuntimeError) as exc:
+            print('Market factor follower launch delayed',type(exc).__name__,flush=True)
     # Finance consumes the chosen immutable checkpoint after the market writer
     # has released its lock. Its queue and failure receipts have a separate owner.
     from .early_financial_live import consume_available
