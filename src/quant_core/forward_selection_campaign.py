@@ -196,11 +196,24 @@ def status(settings):
     path=root/'registration.json'
     registration=file_reference(settings,path) if path.exists() else None
     plan=reader.json(registration) if registration else {}
-    signals={v['signal'] for v in plan.get('sessions',[])}
+    sessions={s['signal']:s['decision'] for s in plan.get('sessions',[])}
+    readiness=plan.get('readiness')
+    readiness_day=reader.json(readiness)['signal'] if readiness else None
+    signals=set(sessions)
     signals.update(p.name for p in (root/'inputs').glob('????-??-??') if p.is_dir())
+    if readiness_day:
+        signals.add(readiness_day)
+    now=aware(actual_now())
+    counts=dict(pending=0, source_gap=0, inputs_ready=0, on_time=0, missing=0)
     days=[]
     for day in sorted(signals):
-        ref=latest_review(settings,day)
+        if day in sessions:
+            scope='registered'
+        elif day==readiness_day:
+            scope='readiness'
+        else:
+            scope='input_only'
+        ref=readiness if scope=='readiness' else latest_review(settings,day)
         evidence=reader.json(ref) if ref else {}
         attempt=None
         if not evidence:
@@ -212,17 +225,26 @@ def status(settings):
                               issues=['financial_receipts_incomplete',*partial['failed_requests']])
         event=root/'predictions'/day/'event.json'
         recorded=file_reference(settings,event) if event.exists() else None
+        decision=sessions.get(day, evidence.get('decision'))
+        if evidence and (evidence.get('signal',day)!=day or evidence['decision']!=decision):
+            raise ValueError('shadow_input_session_mismatch')
+        state='pending'
+        if evidence:
+            state='inputs_ready' if evidence.get('ready') else 'source_gap'
         if recorded:
             entry=reader.json(recorded)
-            if entry['registration']!=registration or entry['input']!=ref:
+            if (scope!='registered' or entry['session']!=dict(signal=day,decision=decision)
+                    or entry['registration']!=registration or entry['input']!=ref):
                 raise ValueError('shadow_event_binding_mismatch')
             reader.file(entry['rankings'])
-        decision=evidence.get('decision') or next((v['decision'] for v in plan.get('sessions',[]) if v['signal']==day),None)
-        state=('on_time' if recorded else 'missing' if decision and aware(actual_now())>=opening(decision)
-               else 'inputs_ready' if evidence.get('ready') else 'source_gap' if evidence else 'pending')
-        days.append(dict(signal=day,decision=decision,state=state,review=ref,attempt=attempt,counts=evidence.get('counts'),
+            state='on_time'
+        elif scope=='registered' and now>=opening(decision):
+            state='missing'
+        if scope=='registered':
+            counts[state]+=1
+        days.append(dict(signal=day,decision=decision,scope=scope,state=state,review=ref,attempt=attempt,counts=evidence.get('counts'),
                          ready=evidence.get('ready'),issues=evidence.get('issues'),event=recorded))
-    return dict(registration=registration,days=days,shadow=account_status(settings))
+    return dict(registration=registration,expected=len(sessions),counts=counts,days=days,shadow=account_status(settings))
 
 
 def _run_due(settings):

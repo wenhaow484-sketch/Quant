@@ -9,10 +9,10 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from quant_core.forward_finance_inputs import DISCLOSURES, FIELDS, finance_requests, finance_retries
+from quant_core.forward_finance_inputs import DISCLOSURES, FIELDS, finance_requests, finance_retries, finance_root
 from quant_core.forward_finance_quality import dated_values, validate_caps
 from quant_core.experiment_runner import key_bytes
-from quant_core.forward_selection_campaign import METHODS, emit_scores, future_sessions, register_accounts, require_before
+from quant_core.forward_selection_campaign import METHODS, emit_scores, future_sessions, register_accounts, require_before, status
 from quant_core.lab_data import save_frame,save_json
 from quant_core.prediction_archive import MissedDecision
 from quant_core.published_experiments import PublicationReader
@@ -91,6 +91,40 @@ class ForwardSelectionTests(unittest.TestCase):
         with patch('quant_core.forward_selection_campaign.actual_now',return_value=now):
             with self.assertRaises(MissedDecision):
                 require_before(now)
+
+    def test_only_registered_decisions_can_miss_their_opening(self):
+        with TemporaryDirectory() as folder:
+            settings=SimpleNamespace(warehouse=Path(folder),reports=Path(folder)/'reports')
+            root=finance_root(settings)
+
+            def write(directory,name,record):
+                directory.mkdir(parents=True,exist_ok=True)
+                return save_json(settings,directory,name,record)
+
+            gate=dict(signal='2026-11-18',decision='2026-11-19',ready=True)
+            check_dir=root/'reviews'/gate['signal']
+            readiness=write(check_dir/'01','result',gate)
+            (root/'inputs'/gate['signal']).mkdir(parents=True)
+            first=dict(signal='2026-11-19',decision='2026-11-20')
+            second=dict(signal='2026-11-20',decision='2026-11-23')
+            third=dict(signal='2026-11-23',decision='2026-11-24')
+            with patch('quant_core.forward_selection_campaign.actual_now',return_value=pd.Timestamp('2026-11-23T09:30:00+08:00')):
+                before=status(settings)
+                self.assertEqual((before['expected'],before['counts']['missing']),(0,0))
+                self.assertEqual((before['days'][0]['scope'],before['days'][0]['state']),('input_only','inputs_ready'))
+                enrollment=write(root,'registration',dict(sessions=[first,second,third],readiness=readiness))
+                write(check_dir/'02','result',dict(gate,ready=False))
+                ref=write(root/'reviews'/first['signal']/'01','result',dict(first,ready=True))
+                write(root/'predictions'/first['signal'],'event',
+                      dict(session=first,registration=enrollment,input=ref,rankings=ref))
+                after=status(settings)
+            self.assertEqual(after['expected'],3)
+            self.assertEqual(after['counts'],dict(on_time=1,missing=1,pending=1,source_gap=0,inputs_ready=0))
+            admission,*formal=after['days']
+            self.assertEqual((admission['scope'],admission['review'],admission['state']),
+                             ('readiness',readiness,'inputs_ready'))
+            self.assertEqual([row['scope'] for row in formal],['registered']*3)
+            self.assertEqual([row['state'] for row in formal],['on_time','missing','pending'])
 
     def test_gated_registration_and_all_three_rankings_are_published_once(self):
         now=pd.Timestamp('2026-11-18 19:00',tz='Asia/Shanghai')

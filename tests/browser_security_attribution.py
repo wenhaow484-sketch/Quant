@@ -8,6 +8,7 @@ from playwright.sync_api import expect,sync_playwright
 
 import browser_record_names as isolated
 from browser_research_lab import ROOT,choose
+from quant_core.forward_selection_campaign import status
 from quant_core.published_experiments import PublicationReader
 
 
@@ -50,7 +51,15 @@ def check_page(origin,store):
         grid.click(position={'x':15,'y':52})
         expect(page.get_by_role('combobox',name='核对证券身份',exact=True)).to_have_value(leaders[0],timeout=20000)
         page.get_by_text('五因子前瞻输入与对照登记',exact=True).click()
-        expect(page.get_by_text('最新信号',exact=False)).to_be_visible()
+        expect(page.get_by_text('最近批次',exact=False)).to_be_visible()
+        campaign=status(reader.settings)
+        if campaign['registration']:
+            plan=reader.json(campaign['registration'])
+            expect(page.get_by_text(f"三组模拟账户已登记 · 首个信号 {plan['sessions'][0]['signal']} · "
+                                    f"{len(plan['sessions'])} 个决策日",exact=True)).to_be_visible()
+            counts=campaign['counts']
+            expect(page.get_by_text(f"正式预测已提交 {counts['on_time']} 日，已过开盘截止且缺失 "
+                                    f"{counts['missing']} 日。",exact=True)).to_be_visible()
         expect(page.locator('[data-testid="stException"]')).to_have_count(0)
         assert not errors, errors
         browser.close()
