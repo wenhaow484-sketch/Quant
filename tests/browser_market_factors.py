@@ -40,9 +40,7 @@ def check(origin, store, *, synthetic):
             expect(page.get_by_text("Core 已验收，因子待发布", exact=True)).to_be_visible()
             choose(page, "行情数据版本", "最新已发布 · " + ref["sha256"][:12])
             expect(page.get_by_text("行情发布 SHA-256 · "+previous,exact=True)).to_have_count(0,timeout=35000)
-        expect(page.get_by_role("combobox",name="时间轴年份",exact=True)).to_have_count(1,timeout=35000)
-        expect(page.get_by_role("combobox",name="时间轴年份",exact=True)).to_have_count(1,timeout=35000)
-        choose(page, "时间轴年份", month[:4])
+        choose(page,"时间轴年份",month[:4],container=page.locator(".st-key-market_year_"+ref["sha256"]))
         page.locator(f'button[data-factor="mom_20"][data-month="{month}"]').click()
         expect(page.get_by_role("heading", name="20日动量 · "+month, exact=True)).to_be_visible()
         if (seams := body.get("sources", {}).get("market_seams")) and month=="2019-07":
@@ -57,11 +55,7 @@ def check(origin, store, *, synthetic):
         expect(page.get_by_role("heading", name="5日动量 · "+month, exact=True)).to_be_visible()
         calendar = body["months"][month]["calendar"]
         detail = f".st-key-market_detail_{ref['sha256']}_mom_5_{month}"
-        day = page.locator(detail+"_day").get_by_role("combobox")
-        expect(day).to_be_visible(timeout=35000)
-        expect(page.get_by_role("combobox",name="行情交易日",exact=True)).to_have_count(1,timeout=35000)
-        choose(page,"行情交易日",calendar[-1])
-        expect(day).to_have_value(calendar[-1])
+        choose(page,"行情交易日",calendar[-1],container=page.locator(detail+"_day"))
         box = page.locator(detail+"_query").get_by_role("textbox")
         box.fill("NO_MATCH")
         box.press("Enter")

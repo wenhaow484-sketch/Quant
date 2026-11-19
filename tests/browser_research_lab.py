@@ -18,8 +18,9 @@ from ui.report_sources import account
 from ui.study_catalog import Catalog,dated_labels
 
 
-def choose(page,label,value):
-    box=page.get_by_role('combobox',name=label,exact=True)
+def choose(page,label,value,*,container=None):
+    widget = container if container is not None else page
+    box=widget.get_by_role('combobox',name=label,exact=True)
     for _ in range(5):
         try:
             if box.input_value()==value:
