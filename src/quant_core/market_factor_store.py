@@ -174,6 +174,12 @@ def sync_market(settings):
             return current_ref
         if current and set(current['core_months'])-set(sources):
             raise ValueError('market_source_checkpoint_regression')
+        previous_registry = current and current['sources'].get('market_seams')
+        if previous_registry and previous_registry!=refs.get('market_seams'):
+            previous = reader.json(previous_registry)['seams']
+            additions = reader.json(refs['market_seams'])['seams'] if refs.get('market_seams') else {}
+            if any(additions.get(pair)!=ref for pair,ref in previous.items()):
+                raise ValueError('已验收的行情接缝缺失或被替换')
         calendars = {period:calendar_for(reader,period,source) for period,source in sorted(sources.items())}
         months = {}
         for period in sorted(sources):

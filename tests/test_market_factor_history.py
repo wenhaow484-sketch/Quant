@@ -75,7 +75,8 @@ class MarketFactorHistoryTests(unittest.TestCase):
     def test_incremental_release_keeps_old_versions_and_failed_month_out_of_current(self):
         from unittest.mock import patch
         from quant_core.config import load_settings
-        from quant_core.market_factor_store import current_market,sync_market
+        from quant_core.market_factor_store import current_market,sync_market,write_object
+        from quant_core.post_open_core import BRIDGE_POLICY
         from quant_core.published_experiments import PublicationReader
         config = self.root/'config.toml'
         config.write_text('[paths]\ndata_root="'+self.root.as_posix()+'"',encoding='utf8')
@@ -84,21 +85,27 @@ class MarketFactorHistoryTests(unittest.TestCase):
         from dataclasses import replace
         warehouse = self.root/'warehouse'
         settings = replace(settings,data_root=self.root,warehouse=warehouse,reports=warehouse/'reports',mart=warehouse/'mart')
-        sources = {'2020-12':{'base_core':{'period':'2020-12'}}}
+        sources = {'2020-12':{'base_core':{'period':'2020-12'},'open_selection':'dec'}}
         refs = {'checkpoint':1}
+        edges = {}
         def month(reader,period,source,transition):
+            if period=='2021-04':
+                return self.frame.iloc[[0]].assign(trade_date=pd.Timestamp('2021-04-01'))
             return self.frame.loc[self.frame.trade_date.dt.strftime('%Y-%m').eq(period)].copy()
         def calendar(reader,period,source):
+            if period=='2021-04':
+                return ['2021-04-01'],None
             dates = self.days[self.days.strftime('%Y-%m')==period]
             return dates.strftime('%Y-%m-%d').tolist(), '2021-01-01' if period=='2020-12' else None
         with (patch('quant_core.market_factor_store.history_sources',
-                    side_effect=lambda reader:(sources,{},None,refs.copy())),
+                    side_effect=lambda reader:(sources,edges,None,refs.copy())),
               patch('quant_core.market_factor_store.read_market_month',side_effect=month) as load,
               patch('quant_core.market_factor_store.calendar_for',side_effect=calendar)):
             first = sync_market(settings)
             self.assertEqual(first,sync_market(settings))
             self.assertEqual(load.call_count,1)
-            sources['2021-01'] = {'base_core':{'period':'2021-01'}}
+            sources['2021-01'] = {'base_core':{'period':'2021-01'},'open_selection':'jan'}
+            sources['2021-04'] = {'base_core':{'period':'2021-04'}}
             refs['checkpoint'] = 2
             load.side_effect = ValueError('invalid evidence')
             with self.assertRaisesRegex(ValueError,'invalid evidence'):
@@ -111,3 +118,19 @@ class MarketFactorHistoryTests(unittest.TestCase):
             old = reader.json(first)['months']['2020-12']
             self.assertEqual(old,reader.json(second)['months']['2020-12'])
             self.assertTrue(reader.file(old['data']).is_file())
+
+            # 同一批 Core 增加接缝；右月重新计算，之后的独立月份沿用旧分区。
+            proof = dict(kind=BRIDGE_POLICY,periods=['2020-12','2021-01'],
+                         core_references=['dec','jan'],expected_keys=2,verified_keys=2,
+                         symbols=['000001.SZ'],**{'pass':True})
+            edges['2020-12:2021-01'] = [write_object(settings,settings.reports/'fixture',proof)]
+            refs['market_seams'] = write_object(settings,settings.reports/'fixture',{'seams':{'edge':'frozen'}})
+            third = sync_market(settings)
+            previous,current = (reader.json(r)['months'] for r in (second,third))
+            self.assertGreater(current['2021-01']['summary']['mom_20']['valid'],previous['2021-01']['summary']['mom_20']['valid'])
+            self.assertEqual(current['2021-04'],previous['2021-04'])
+            self.assertEqual(current['2020-12'],old)
+            refs.pop('market_seams')
+            with self.assertRaisesRegex(ValueError,'接缝缺失'):
+                sync_market(settings)
+            self.assertEqual(current_market(settings)[0],third)

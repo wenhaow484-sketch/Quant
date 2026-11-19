@@ -14,6 +14,45 @@ from .post_open_core import BRIDGE_POLICY
 from .return_identity import identity_tables, load_identity_evidence
 
 
+def seam_index_path(settings):
+    return settings.reports/'market_seams_v1'/'current.json'
+
+
+def certified_seam(reader, reference, plan, left, right, months):
+    """核对跨月整池的独立请求批次、稳定 Core 版本及逐证券开收盘证明。"""
+    seam = reader.json(reference)
+    if (str(pd.Period(left,freq='M')+1)!=right or seam['plan']!=plan or
+            [seam['left'],seam['right']]!=[left,right] or not seam['passed'] or
+            seam['source_versions']!=[months[p]['base_core'] for p in (left,right)]):
+        raise ValueError('接缝的月份、行情计划或双月 Core 不一致')
+    close = reader.json(seam['close_bridge'])
+    bridge = reader.json(seam['bridge_plan'])
+    comparison = close['aggregate_comparison']
+    if (not close['pass'] or close['plan']!=bridge or bridge['source_versions']!=seam['source_versions']
+            or not comparison['pass'] or comparison['equal_price_keys']!=bridge['expected_keys']):
+        raise ValueError('跨月收盘证明与独立整池请求不匹配')
+    raw = {v['record']['batch_id']:v for v in close['raw_references']}
+    codes, seen, keys = set(), set(), 0
+    inputs = [months[p]['open_selection'] for p in (left,right)]
+    for ref in seam['open_proofs']:
+        proof = reader.json(ref)
+        probe = proof['probe_reference']
+        batch = probe['record']['batch_id']
+        symbols = set(proof['symbols'])
+        if (proof['kind']!=BRIDGE_POLICY or proof['periods']!=[left,right] or proof['core_references']!=inputs
+                or not proof['pass'] or proof['verified_keys']<=0 or proof['verified_keys']!=proof['expected_keys']
+                or batch in seen or raw.get(batch)!=probe or not symbols or symbols & codes):
+            raise ValueError('开收盘证明的 Core、独立请求、证券或键数不匹配')
+        codes.update(symbols)
+        seen.add(batch)
+        keys += proof['verified_keys']
+    if (not keys or keys!=bridge['expected_keys'] or codes!=set(bridge['symbols'])
+            or seen!=set(raw) or len(raw)!=len(close['raw_references'])):
+        raise ValueError('独立开收盘核验没有覆盖计划中的全部证券及交易日')
+    return dict(open_proofs=seam['open_proofs'],close_bridge=seam['close_bridge'],
+                batches=len(seen),symbols=len(codes),keys=keys)
+
+
 def history_sources(reader):
     early = json.loads((PROJECT_ROOT/'config/early_history_release_v1.json').read_bytes())
     frozen = json.loads((PROJECT_ROOT/'config/research_reference_v1.json').read_bytes())['inputs']['acceptance']
@@ -44,10 +83,23 @@ def history_sources(reader):
         for item in live['labels']['months'].values():
             if item['state']=='COMPLETED':
                 add(item['bridges'])
+    refs = dict(frozen=frozen, early_plan=early['plan'], **live['refs'])
+    path = seam_index_path(reader.settings)
+    if path.is_file():
+        registry_ref = json.loads(path.read_bytes())
+        registry = reader.json(registry_ref)
+        if registry['kind']!='market_seams_v1' or registry['plan']!=early['plan']:
+            raise ValueError('独立接缝清单与历史计划不一致')
+        for pair, ref in registry['seams'].items():
+            left,right = pair.split(':')
+            proof = certified_seam(reader,ref,early['plan'],left,right,months)
+            group = edges.setdefault(pair,[])
+            group.extend([r for r in proof['open_proofs'] if r not in group])
+        refs['market_seams'] = registry_ref
     transition = reader.json(months[EFFECTIVE[:7]]['base_core']['quality'])['source']['identity_resolution']
     if reader.json(transition)['kind'] != TRANSITION_POLICY:
         raise ValueError('missing_verified_identity_transition')
-    return months, edges, transition, dict(frozen=frozen, early_plan=early['plan'], **live['refs'])
+    return months, edges, transition, refs
 
 
 def proven_symbols(reader, proofs, left, right, sources):

@@ -9,6 +9,7 @@ from .config import PROJECT_ROOT
 from .lake import utc_now
 from .locking import exclusive_file_lock
 from .market_factor_store import KIND,current_market,update_pointer
+from .market_factor_sources import seam_index_path
 
 
 def command(action):
@@ -65,7 +66,8 @@ def follow(settings, *, standby=False):
                 reader = PublicationReader(settings)
                 pins = json.loads((PROJECT_ROOT/'config/early_history_release_v1.json').read_bytes())
                 pointer = live_path(settings,reader.json(pins['plan']))
-                signature = pointer.read_bytes() if pointer.is_file() else b''
+                # A completed bridge may arrive without a new month or label.
+                signature = tuple(p.read_bytes() if p.is_file() else b'' for p in (pointer,seam_index_path(settings)))
                 if signature!=previous:
                     result = subprocess.run(command('sync'),cwd=PROJECT_ROOT,env=environment(settings),check=False)
                     if result.returncode:
