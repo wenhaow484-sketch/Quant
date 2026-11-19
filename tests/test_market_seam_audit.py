@@ -12,6 +12,7 @@ from quant_core.lake import json_new, parquet_new
 from quant_core.market_factor_store import KIND as MARKET_KIND, write_object
 from quant_core.market_month import file_reference
 from quant_core.market_seam_audit import KEYS, audit, compare_month, load_audit, reconstruct_momentum
+from quant_core.market_month_comparison import compare_observed, load_comparison, remember_before
 from quant_core.published_experiments import PublicationReader
 
 
@@ -86,7 +87,7 @@ class MarketSeamAuditTests(unittest.TestCase):
             body = dict(months=months,transition=None,kind=MARKET_KIND,research_ready=False)
             before = reference(body)
             parquet_new(data,root/'after.parquet')
-            months[period].update(data=file_reference(settings,root/'after.parquet'),source_key='new')
+            months[period].update(data=file_reference(settings,root/'after.parquet'),source_key='new',proofs=['verified'])
             after = reference(body)
             dfs = dict(zip(months,self.frames,strict=True))
             with patch('quant_core.market_seam_audit.read_market_month',side_effect=lambda reader,p,source,t:dfs[p]), \
@@ -98,6 +99,14 @@ class MarketSeamAuditTests(unittest.TestCase):
                 self.assertEqual(result[period],ref)
                 self.assertEqual(stats['seam_added'],len(data))
                 reader = PublicationReader(settings)
+                self.assertIsNone(compare_observed(reader,after,months[period]))
+                self.assertEqual(remember_before(reader,before,period),before)
+                with self.assertRaisesRegex(ValueError,'already_has'):
+                    remember_before(reader,after,period)
+                self.assertEqual(compare_observed(reader,after,months[period]),ref)
+                self.assertIsNone(compare_observed(reader,after,months[period]))
+                self.assertEqual(load_comparison(reader,months[period])[1]['added'],len(data))
+                self.assertIsNone(load_comparison(reader,reader.json(before)['months'][period]))
                 self.assertTrue(reader.file(stats['detail']).is_file())
                 self.assertEqual(audit(settings,before,after,[period]),result)
                 self.assertIsNone(load_audit(settings,before,period))
