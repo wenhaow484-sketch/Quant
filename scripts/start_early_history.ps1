@@ -2,18 +2,24 @@
 param(
     [string]$PythonExe,
     [switch]$MarketFactors,
+    [switch]$MonthlyAcceptance,
     [guid]$BindingId = [guid]::Empty
 )
 $ErrorActionPreference = 'Stop'
+if ($MarketFactors -and $MonthlyAcceptance) { throw 'Select a single worker.' }
 $project = Split-Path -Parent $PSScriptRoot
 $runs = Join-Path $project '.tmp\early-history-runs'
 if ($MarketFactors) { $runs = Join-Path $project '.tmp\market-factor-runs' }
+if ($MonthlyAcceptance) { $runs = Join-Path $project '.tmp\monthly-acceptance-runs' }
 Set-Location -LiteralPath $project
 
 # Task Scheduler keeps the registered invocation stable. Every actual start gets
 # fresh logs, including a start after a non-zero exit or interrupted Windows login.
 $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 function WorkerArguments([guid]$id) {
+    if ($MonthlyAcceptance) {
+        return '-NoProfile -NonInteractive -WindowStyle Hidden -File "{0}" -MonthlyAcceptance -BindingId {1}' -f $PSCommandPath, $id
+    }
     if ($MarketFactors) {
         return '-NoProfile -NonInteractive -WindowStyle Hidden -File "{0}" -MarketFactors -BindingId {1}' -f $PSCommandPath, $id
     }
@@ -29,6 +35,7 @@ if ($BindingId -ne [guid]::Empty) {
     try {
         $arguments = '-X utf8 -u -B scripts/early_history.py run --stage all'
         if ($MarketFactors) { $arguments = '-X utf8 -u -B scripts/market_factor_history.py task-follow' }
+        if ($MonthlyAcceptance) { $arguments = '-X utf8 -u -B scripts/history_monthly_acceptance.py follow' }
         $process = Start-Process -FilePath $request.python -ArgumentList $arguments `
             -WorkingDirectory $project -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput (Join-Path $run 'stdout.log') -RedirectStandardError (Join-Path $run 'stderr.log')
@@ -63,6 +70,7 @@ try {
 } finally { $hash.Dispose() }
 $taskName = "Quant-EarlyHistory-$key"
 if ($MarketFactors) { $taskName = "Quant-MarketFactors-$key" }
+if ($MonthlyAcceptance) { $taskName = "Quant-MonthlyAcceptance-$key" }
 $existing = Get-ScheduledTask -TaskPath '\' -TaskName $taskName -ErrorAction SilentlyContinue
 $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 if ($existing) {
@@ -84,7 +92,7 @@ if ($existing) {
         $request.config -ne $paths.config -or $request.data_root -ne $paths.data_root) {
         throw "Existing task $taskName is bound to another owner or configuration."
     }
-    if ($MarketFactors -and $existing.State -eq 'Running') {
+    if (($MarketFactors -or $MonthlyAcceptance) -and $existing.State -eq 'Running') {
         [pscustomobject]@{ task = $taskName; runs = $binding; state = 'Running' }
         return
     }

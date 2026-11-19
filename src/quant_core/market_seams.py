@@ -28,7 +28,7 @@ def read_index(reader, plan):
     return index
 
 
-def market_batch(settings, sha=None):
+def market_batch(settings, sha=None, *, include_february_seed=False):
     reader = PublicationReader(settings)
     if sha is None:
         ref, market = current_market(settings)
@@ -46,7 +46,8 @@ def market_batch(settings, sha=None):
     if opened['plan'] != reader.json(sources['early_plan'])['fingerprint']:
         raise ValueError('market_and_open_sources_disagree')
     # Only the early-history plan and its January 2021 seed can supply this batch.
-    months = {month: info for month, info in opened['monthly'].items() if month <= '2021-01' and month in market['months']}
+    last = '2021-02' if include_february_seed else '2021-01'
+    months = {month: info for month, info in opened['monthly'].items() if month <= last and month in market['months']}
     for month, info in months.items():
         if any(info[key] != market['months'][month]['source'][key] for key in ('base_core','price_plan','open_selection')):
             raise ValueError('market_and_seam_core_disagree_'+month)
@@ -161,7 +162,7 @@ def check_edge(reader, market, core, left, right):
     calendars = [reader.json(core[p]['price_plan'])['calendar_reference'] for p in (left,right)]
     days = combined_calendar(settings,calendars,[left,right])
     prior = rebind_probes(reader,previous,core,left,right,days)
-    edge = verified_edge(settings,reader,core,left,right,calendars,days,{},prior=prior)
+    edge = verified_edge(settings,reader,core,left,right,calendars,days,{},prior=prior,cached_only=left=='2021-01')
     ref = file_reference(settings,immutable_report(settings,'early_history_seam',
         edge | dict(plan=sources['early_plan'], opened=sources['open'], research_ready=False)))
     if not edge['passed']:
@@ -170,7 +171,7 @@ def check_edge(reader, market, core, left, right):
 
 
 def collect(settings, baseline=None, left=None):
-    reader,market_ref,market,core = market_batch(settings,baseline)
+    reader,market_ref,market,core = market_batch(settings,baseline,include_february_seed=left=='2021-01')
     sources = market['sources']
     edges = [m for m in sorted(core) if following(m) in core]
     if left is not None:

@@ -16,11 +16,13 @@ from .post_open_core import open_bridge
 from .published_experiments import PublicationReader
 
 
-def verified_edge(settings,reader,core,left,right,calendar_refs,days,cache,prior=()):
+def verified_edge(settings,reader,core,left,right,calendar_refs,days,cache,prior=(),*,cached_only=False):
     parent = reader.json(core[right]['price_plan'])
     versions = [core[m]['base_core'] for m in (left,right)]
     inputs = [core[m]['open_selection'] for m in (left,right)]
     bridge = make_union_bridge(settings,parent,versions,calendar_refs,post_open=True,prior_results=prior)
+    if cached_only and bridge['tasks']:
+        raise ValueError('seed_boundary_independent_quotes_incomplete')
     plan_ref = file_reference(settings,immutable_report(settings,'early_window_bridge_plan',bridge))
     result = UnionBridgeSession(settings,parent,bridge).run(independent_ledger=
           'early_window_bridges/'+bridge['fingerprint']+'.duckdb')
@@ -55,7 +57,7 @@ def publish_seam(settings,left):
         plan=pins['plan'],opened=live['refs']['open'],research_ready=False)))
 
 
-def publish_window(settings,period):
+def publish_window(settings,period,*,verified_seams=None):
     from .early_history_live import load_live
     reader = PublicationReader(settings)
     pins = json.loads((PROJECT_ROOT/'config/early_history_release_v1.json').read_bytes())
@@ -85,20 +87,32 @@ def publish_window(settings,period):
         if all(historical[m]['open_selection']==core[m]['open_selection'] for m in required):
             return live['refs']['windows'][period]
     prior = {}
-    for sample in live['windows'].values():
-        for pair,ref in zip(zip(sample['months'],sample['months'][1:]),sample['close_bridges'],strict=True):
-            prior.setdefault(pair,[]).append(ref)
-    for ref in pins.get('seams',[]):
-        seam = reader.json(ref)
-        if seam['passed'] and seam['plan']==pins['plan']:
-            prior.setdefault((seam['left'],seam['right']),[]).append(seam['close_bridge'])
+    if verified_seams is None:
+        for sample in live['windows'].values():
+            for pair,ref in zip(zip(sample['months'],sample['months'][1:]),sample['close_bridges'],strict=True):
+                prior.setdefault(pair,[]).append(ref)
+        for ref in pins.get('seams',[]):
+            seam = reader.json(ref)
+            if seam['passed'] and seam['plan']==pins['plan']:
+                prior.setdefault((seam['left'],seam['right']),[]).append(seam['close_bridge'])
     close_bridges,open_proofs = [],[]
     cache = {}
     for left,right in zip(required,required[1:]):
-        edge = verified_edge(settings,reader,core,left,right,list(calendars.values()),days,cache,prior.get((left,right),()))
-        if not edge['passed']:
-            ref = file_reference(settings,immutable_report(settings,'early_window_blocked',edge))
-            raise ValueError('independent_early_window_bridge_failed: '+ref['path'])
+        if verified_seams is None:
+            edge = verified_edge(settings,reader,core,left,right,list(calendars.values()),days,cache,prior.get((left,right),()))
+            if not edge['passed']:
+                ref = file_reference(settings,immutable_report(settings,'early_window_blocked',edge))
+                raise ValueError('independent_early_window_bridge_failed: '+ref['path'])
+        else:
+            from .market_factor_sources import certified_seam
+            from .market_seams import rebind_probes
+            seam = verified_seams.get(left+':'+right)
+            if not seam:
+                raise ValueError('verified_window_seam_missing_'+left+'_'+right)
+            edge = certified_seam(reader,seam,pins['plan'],left,right,core)
+            if any(reader.json(ref)['calendar_hash']!=fingerprint(days.strftime('%Y%m%d').tolist())
+                   for ref in edge['open_proofs']):
+                edge['open_proofs'] = rebind_probes(reader,edge['open_proofs'],core,left,right,days)
         close_bridges.append(edge['close_bridge'])
         open_proofs.extend(edge['open_proofs'])
         print('Verified boundary',left,right,flush=True)
@@ -110,8 +124,21 @@ def publish_window(settings,period):
                                   quality=file_reference(settings,feature['quality_report'])))
     labels,quality = build_open_mart(settings,core_references=opens,feature_selection=selection,
                                      calendar=days,bridge_references=open_proofs)
+    validate_window_statistics(quality['horizon_statistics'],core[period]['security_days'])
     return file_reference(settings,immutable_report(settings,'early_window',dict(
         kind='early_open_window_v1',plan=pins['plan'],opened=opened_ref,period=period,months=required,
         close_bridges=close_bridges,open_proofs=open_proofs,features=selection,
         labels=publish_open_mart(settings,labels,quality),rows=len(labels),statistics=quality['horizon_statistics'],
         research_ready=False)))
+
+
+def validate_window_statistics(statistics, rows):
+    if not rows or set(statistics)!={'5','10','20'}:
+        raise ValueError('incomplete_early_label_horizons')
+    for counts in statistics.values():
+        reasons = counts['status_counts']
+        if (counts['rows']!=rows or counts['valid']!=reasons.get('ok_post_open_price_return',0)
+                or counts['missing']!=rows-counts['valid'] or sum(reasons.values())!=rows
+                or any(v<0 for v in reasons.values()) or reasons.get('calendar_right_boundary',0)
+                or reasons.get('missing_selected_month_context',0) or reasons.get('unverified_open_post_bridge',0)):
+            raise ValueError('incomplete_early_label_evidence')

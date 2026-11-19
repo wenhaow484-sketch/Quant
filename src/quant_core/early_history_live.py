@@ -87,7 +87,8 @@ def _publish_history(settings,plan,*,progress=None,window=None,labels=None):
     with exclusive_file_lock(path.with_suffix('.lock'),timeout=180):
         current = load_live(reader,release)
         refs = current['refs']
-        ref = progress or checkpoint_months(settings,plan)
+        window_only = window is not None and progress is None and labels is None
+        ref = progress or (refs['progress'] if window_only else checkpoint_months(settings,plan))
         new = reader.json(ref)
         previous = current['progress']['months']
         if any(new['months'][p]['core_reference']!=previous[p]['core_reference'] for p in previous.keys() & new['months'].keys()):
@@ -97,11 +98,14 @@ def _publish_history(settings,plan,*,progress=None,window=None,labels=None):
             # checkpoint. Preserve the stronger release until a superset is available.
             ref = refs['progress']
         refs['progress'] = ref
-        refs['open'] = certify_months(settings,plan,progress=ref,previous=refs['open'])
+        if not window_only:
+            refs['open'] = certify_months(settings,plan,progress=ref,previous=refs['open'])
         if window:
             body = reader.json(window)
             if body['plan']!=release['plan']:
                 raise ValueError('cannot_publish_other_early_window')
+            if window_only:
+                check_window_sources(reader,body,current['open'])
             refs['windows'][body['period']] = window
         if labels:
             if reader.json(labels)['plan']!=plan['fingerprint']:
@@ -117,6 +121,36 @@ def _publish_history(settings,plan,*,progress=None,window=None,labels=None):
             os.fsync(handle.fileno())
         os.replace(handle.name,path)
         return index
+
+
+def check_window_sources(reader,window,current_open):
+    from .early_window import validate_window_statistics
+    original = reader.json(window['opened'])
+    if (original['plan']!=current_open['plan'] or window['kind']!='early_open_window_v1'
+            or window['research_ready'] is not False or window['period'] not in window['months']):
+        raise ValueError('invalid_incremental_label_window')
+    for month in window['months']:
+        reference = original['monthly'][month]
+        active = current_open['monthly'].get(month,{})
+        if (not active.get('coverage_complete') or
+                any(reference[k]!=active[k] for k in ('base_core','price_plan','open_selection'))):
+            raise ValueError('early_label_window_Core_changed_'+month)
+    rows = current_open['monthly'][window['period']]['security_days']
+    selection = reader.json(window['labels'])
+    quality = reader.json(selection['quality'])
+    sources = [dict(period=m,selection=original['monthly'][m]['open_selection']) for m in window['months']]
+    if (selection['research_ready'] is not False or quality['research_ready'] is not False
+            or not quality['structural_pass'] or quality['target_period']!=window['period']
+            or quality['source_versions']!=sources or not quality['window_plan']['calendar_complete']
+            or quality['window_plan']['required_months']!=window['months']
+            or quality['rows']!=rows or window['rows']!=rows or quality['horizon_statistics']!=window['statistics']):
+        raise ValueError('label_partition_does_not_match_accepted_window')
+    validate_window_statistics(window['statistics'],rows)
+
+
+def register_window(settings,plan,window):
+    """Merge a verified label window into the latest checkpoint without opening the download catalog."""
+    return _publish_history(settings,plan,window=window)
 
 
 def follow_worker(settings,plan,pid):
