@@ -8,16 +8,54 @@ from playwright.sync_api import expect, sync_playwright
 
 from browser_record_names import main
 from browser_research_lab import choose
-from quant_core.market_factor_store import current_market
+from quant_core.market_factor_store import KIND, current_market, update_pointer
 from quant_core.market_formula_store import formula_catalog
 from quant_core.market_seam_audit import load_audit
 from test_market_factor_view import fixture
 from ui.market_factor_sources import release_refs
 
 
+def check_new_publication(browser, page, store, ref, previous):
+    """Advance only a synthetic release while both follow and pinned tabs are open."""
+    version = "行情数据版本"
+    def stamp(digest):
+        return "行情发布 SHA-256 · " + digest
+    url = page.url
+    fixed = browser.new_page()
+    try:
+        fixed.goto(url)
+        choose(fixed, version, "固定版本 · " + previous["sha256"][:12])
+        expect(fixed.get_by_text(stamp(previous["sha256"]), exact=True)).to_be_visible()
+        choose(page, "时间轴年份", "2019")
+        cell = page.locator('button[data-factor="mom_20"][data-month="2019-07"]')
+        expect(cell).to_have_text("待发布")
+        cell.click()
+        expect(page.get_by_text("Core 已验收，因子待发布", exact=True)).to_be_visible()
+
+        update_pointer(store.settings.reports / KIND / "current.json", ref)
+        expect(page.get_by_text(stamp(ref["sha256"]), exact=True)).to_be_visible(timeout=65000)
+        expect(page.get_by_role("combobox", name="时间轴年份")).to_have_value("2019")
+        expect(cell).to_have_text("75%")
+        expect(cell).to_have_attribute("aria-pressed", "true")
+        expect(page.get_by_role("heading", name="20日动量 · 2019-07", exact=True)).to_be_visible()
+        expect(page.get_by_text("75.00%", exact=True).first).to_be_visible()
+
+        choose(fixed, "时间轴年份", "2019")
+        expect(fixed.get_by_text(stamp(previous["sha256"]), exact=True)).to_be_visible()
+        expect(fixed.locator('button[data-factor="mom_20"][data-month="2019-07"]')).to_have_text("待发布")
+        choose(fixed, version, "自动跟随最新发布")
+        expect(fixed.get_by_text(stamp(ref["sha256"]), exact=True)).to_be_visible()
+    finally:
+        fixed.close()
+
+
 def check(origin, store, *, synthetic):
     ref, body = current_market(store.settings)
     month = "2019-07" if "2019-07" in body["months"] else min(body["months"])
+    if synthetic:
+        refs = release_refs(store.settings, ref)
+        previous, = (r for r in refs.values() if r != ref)
+        update_pointer(store.settings.reports / KIND / "current.json", previous)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", headless=True)
         page = browser.new_page(viewport={"width": 1400, "height": 1040})
@@ -26,21 +64,16 @@ def check(origin, store, *, synthetic):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(origin + "/?" + urlencode({"page": "数据质量"}))
         choose(page, "质量视图", "历史行情因子")
-        if current_market(store.settings)[0] != ref:
-            choose(page,"行情数据版本","历史版本 · "+ref["sha256"][:12])
+        if synthetic:
+            expect(page.get_by_role("combobox", name="行情数据版本")).to_have_value("自动跟随最新发布")
+            check_new_publication(browser, page, store, ref, previous)
+            choose(page, "时间轴年份", "全部年份")
+        else:
+            choose(page, "行情数据版本", "固定版本 · " + ref["sha256"][:12])
         expect(page.get_by_text("行情发布 SHA-256 · " + ref["sha256"], exact=True)).to_be_visible()
         expect(page.locator('button[data-factor="mom_5"][data-month="2012-01"]')).to_have_count(1)
-        if synthetic:
-            previous, = set(release_refs(store.settings, ref)) - {ref["sha256"]}
-            choose(page, "行情数据版本", "历史版本 · " + previous[:12])
-            expect(page.get_by_text("行情发布 SHA-256 · "+previous,exact=True)).to_be_visible(timeout=35000)
-            historical = page.get_by_role("button",name="5日动量 · 2019-07 Core 已验收，因子待发布",exact=True)
-            expect(historical).to_have_attribute("class", "waiting")
-            historical.click()
-            expect(page.get_by_text("Core 已验收，因子待发布", exact=True)).to_be_visible()
-            choose(page, "行情数据版本", "最新已发布 · " + ref["sha256"][:12])
-            expect(page.get_by_text("行情发布 SHA-256 · "+previous,exact=True)).to_have_count(0,timeout=35000)
-        choose(page,"时间轴年份",month[:4],container=page.locator(".st-key-market_year_"+ref["sha256"]))
+        selection = "latest" if synthetic else ref["sha256"]
+        choose(page, "时间轴年份", month[:4], container=page.locator(".st-key-market_year_" + selection))
         page.locator(f'button[data-factor="mom_20"][data-month="{month}"]').click()
         expect(page.get_by_role("heading", name="20日动量 · "+month, exact=True)).to_be_visible()
         if (seams := body.get("sources", {}).get("market_seams")) and month=="2019-07":
@@ -54,7 +87,7 @@ def check(origin, store, *, synthetic):
         page.locator(f'button[data-factor="mom_5"][data-month="{month}"]').click()
         expect(page.get_by_role("heading", name="5日动量 · "+month, exact=True)).to_be_visible()
         calendar = body["months"][month]["calendar"]
-        detail = f".st-key-market_detail_{ref['sha256']}_mom_5_{month}"
+        detail = f".st-key-market_detail_{selection}_mom_5_{month}"
         choose(page,"行情交易日",calendar[-1],container=page.locator(detail+"_day"))
         box = page.locator(detail+"_query").get_by_role("textbox")
         box.fill("NO_MATCH")

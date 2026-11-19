@@ -17,7 +17,9 @@ export default function render({parentElement, data, setStateValue}) {
     const label=el('span');label.append(el('i',cls),document.createTextNode(title));legend.append(label);
   }
   const scroller=el('div','scroller'), table=el('table','heat');
-  if(data.market) table.style.minWidth = Math.max(620, 160+data.months.length*18)+'px';
+  const singleYear = data.market && new Set(data.months.map(m => m.slice(0,4))).size === 1;
+  if(data.market) table.style.minWidth = Math.max(620, 160+data.months.length*(singleYear ? 68 : 18))+'px';
+  if(singleYear) table.classList.add('year-rates');
   table.setAttribute('aria-label','月度因子覆盖时间轴');
   const cols=el('colgroup');cols.append(el('col','label'));
   for (const _ of data.months) cols.append(el('col'));
@@ -27,17 +29,17 @@ export default function render({parentElement, data, setStateValue}) {
   for (const year of new Set(data.months.map(m=>m.slice(0,4)))) {
     const th=el('th','yr',year);th.colSpan=data.months.filter(m=>m.startsWith(year)).length;years.append(th);
   }
-  for (const m of data.months) monthLabels.append(el('th','mo', ['01','04','07','10'].includes(m.slice(5))?m.slice(5):''));
+  for (const m of data.months) monthLabels.append(el('th','mo', singleYear || ['01','04','07','10'].includes(m.slice(5))?m.slice(5):''));
   const body=table.createTBody(), fmt=n=>n.toLocaleString('zh-CN');
   let group='', active;
+  const percentage = (ok,total) => (ok*100/total).toLocaleString('zh-CN',{maximumFractionDigits:4})+'%';
   function description(row, j) {
     const cell=row.cells[j], total=data.totals[j], month=data.months[j];
     const title=row.name+' · '+month;
     if(cell?.pending) return title+'\n'+cell.pending;
     if (!cell || total==null) return title+'\n来源待核 · '+(data.issues[month] || '该版本尚无登记匹配的统计');
     if (!total) return title+'\n无合格样本 · 有效 0 / 分母 0 · 缺失 0';
-    const percent=cell.ok===total?'100%':(cell.ok*100/total).toLocaleString('zh-CN',{maximumFractionDigits:4})+'%';
-    const lines=[title,'有效 '+fmt(cell.ok)+' / '+fmt(total)+'  ·  '+percent,'缺失 '+fmt(total-cell.ok)+' 个证券日'];
+    const lines=[title,'有效 '+fmt(cell.ok)+' / '+fmt(total)+'  ·  '+percentage(cell.ok,total),'缺失 '+fmt(total-cell.ok)+' 个证券日'];
     for (const [why,n] of Object.entries(cell.why).sort((a,b)=>b[1]-a[1]))
       lines.push((data.reasons[why] || ('已记录原因 '+why))+' · '+fmt(n));
     return lines.join('\n');
@@ -56,6 +58,11 @@ export default function render({parentElement, data, setStateValue}) {
       const band=v?.pending && v.pending!=='Core 待验收'?'waiting':!v || v.pending || n==null?'unknown':n===0?'empty':v.ok===n?'full':v.ok===0?'zero':
         ratio>=.99?'near':ratio>=.9?'high':ratio>=.5?'mid':'low';
       const td=el('td','cell'+(month.endsWith('-01')?' start':'')), btn=el('button',band);
+      if (singleYear) {
+        if (v?.pending) btn.textContent = band === 'unknown' ? '待验收' : '待发布';
+        else if (!v || n == null) btn.textContent = '待核';
+        else btn.textContent = n === 0 ? '无样本' : percentage(v.ok,n);
+      }
       const selected=data.selected?.factor===row.key && data.selected?.month===month;
       btn.dataset.factor=row.key;btn.dataset.month=month;btn.type='button';btn.tabIndex=-1;
       if (selected || (!data.selected && !i && !j)) {btn.tabIndex=0;active=btn;}

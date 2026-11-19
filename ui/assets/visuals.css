@@ -4,6 +4,8 @@
 .full{background:#176452}.near{background:#71a68a}.high{background:#adca9d}.mid{background:#edce94}.low{background:#df935e}.zero{background:#ad502c}.empty{background:#d5d8d1}.unknown{background:repeating-linear-gradient(135deg,#b7b9af 0 2px,#f4f4ef 2px 5px)}
 .waiting{background:repeating-linear-gradient(135deg,#aaa592 0 2px,#eeeadb 2px 5px)}
 .heat th.label{overflow:hidden;text-overflow:ellipsis}
+.year-rates .cell button{color:#192f29;font:600 11px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.year-rates .cell .full,.year-rates .cell .zero{color:white}
 .scroller{overflow:auto;overscroll-behavior-x:contain;scrollbar-color:#adbdac #f2f2e9;padding-bottom:4px}.heat{width:100%;min-width:926px;border-spacing:0;table-layout:fixed;border-collapse:separate}.heat td,.heat th{padding:0;font-size:11px;text-align:center;border:0}
 .heat .label{position:sticky;left:0;z-index:2;background:#fffef9;text-align:left;width:139px;color:#2a4236;padding-right:6px;font-size:13px;white-space:nowrap;font-weight:600}
 .heat .yr{font:600 14px Georgia,serif;color:#335947;text-align:left;border-left:1px solid #c4ccb9;padding:0 0 3px 4px}.heat .mo{height:18px;color:#748375;font-size:9px;vertical-align:bottom}.heat .start{border-left:2px solid #fffef9}.heat tbody tr.section td,.heat tbody tr.section th{border-top:7px solid #fffef9}
