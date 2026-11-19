@@ -72,6 +72,26 @@ def check_page(origin, store):
                     f"{month} 窗口 SHA-256 · " + live_pins["windows"][month]["sha256"], exact=True
                 )
             ).to_be_visible()
+        review_pin = json.loads((ROOT / "config/early_201907_review_v1.json").read_bytes())
+        reviewed_month = current["open"]["monthly"].get(review_pin["period"])
+        if (
+            reviewed_month
+            and reader.json(reviewed_month["base_core"]["quality"]).get("lifecycle_addendum")
+            == review_pin["addendum"]
+        ):
+            review = reader.json(review_pin["review"])
+            page.get_by_text(f"{review['period']} 报价与停牌冲突复核", exact=True).click()
+            row_table = page.locator("table").filter(has_text="隔离摘牌后占位报价")
+            for item in review["rows"]:
+                expect(row_table.get_by_role("row").filter(has_text=item["trade_date"])).to_contain_text(
+                    item["stock_code"]
+                )
+            expect(
+                page.get_by_text("报价冲突复核 SHA-256 · " + review_pin["review"]["sha256"], exact=True)
+            ).to_be_visible()
+            expect(page.get_by_role("link", name=review["exchange_notice"]["title"])).to_have_attribute(
+                "href", review["exchange_notice"]["url"]
+            )
         for ref in refs.get("seams", []):
             seam = reader.json(ref)
             if seam["left"] not in span or not seam["passed"]:

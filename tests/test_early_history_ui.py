@@ -6,6 +6,38 @@ import unittest
 
 @unittest.skipUnless(find_spec("streamlit"), "Streamlit workbench environment required")
 class EarlyHistoryViewTests(unittest.TestCase):
+    def test_quote_review_requires_same_plan_prices_and_lifecycle_evidence(self):
+        from unittest.mock import Mock
+
+        from ui.early_quote_review import selected_review
+
+        pin = dict(period="2019-07", review="review", addendum="addendum")
+        review = dict(
+            history_plan="history",
+            period=pin["period"],
+            price_plan="prices",
+            exchange_notice={"archived": "notice"},
+            raw_price="raw",
+            raw_suspension="matrix",
+        )
+        quality = {"lifecycle_addendum": "addendum"}
+        reader = Mock()
+        addendum = {"conflict_review": "review"}
+        reader.json.side_effect = {"review": review, "quality": quality, "addendum": addendum}.__getitem__
+        monthly = {"2019-07": dict(price_plan="prices", base_core={"quality": "quality"})}
+        self.assertIsNone(selected_review(reader, pin, "history", {}))
+        self.assertIs(selected_review(reader, pin, "history", monthly), review)
+        self.assertEqual([call.args[0] for call in reader.file.call_args_list], ["notice", "raw", "matrix"])
+        addendum["conflict_review"] = "different"
+        with self.assertRaisesRegex(ValueError, "补充证据"):
+            selected_review(reader, pin, "history", monthly)
+        with self.assertRaisesRegex(ValueError, "计划"):
+            selected_review(reader, pin, "other", monthly)
+        quality.clear()
+        self.assertIsNone(selected_review(reader, pin, "history", monthly))
+        monthly["2019-07"]["price_plan"] = "other-prices"
+        self.assertIsNone(selected_review(reader, pin, "history", monthly))
+
     def test_core_open_label_and_research_coverage_remain_separate(self):
         from ui.early_history import stage_rows
 

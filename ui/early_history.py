@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from quant_core.config import PROJECT_ROOT
+from ui.early_quote_review import show_review
 
 
 STAGES = ["2018–2020", "2015–2017", "2012–2014", "2021 接缝种子"]
@@ -196,6 +197,7 @@ def show_early_history(reader, key):
             f"Core 已发布 {core_count} 个月 · 跨月报价标签已发布 {label_count} 个月 · 正式研究准入 0 个月"
         )
         st.dataframe(table, hide_index=True, width="stretch")
+        show_review(reader, plan["fingerprint"], view["open"]["monthly"], set(table["月份"]))
         bands = band_rows(table["月份"], view["open"])
         available = bands.dropna(subset=["符合常规公式"])
         if available.empty:

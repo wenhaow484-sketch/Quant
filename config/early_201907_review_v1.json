@@ -1,0 +1,16 @@
+{
+  "kind": "early_quote_conflict_release_v1",
+  "period": "2019-07",
+  "progress": {
+    "path": "reports/early_history_progress_6f974e8fdd5b44d976bde3afa0f90404c6d15f23d64822e5cea490b9d5ff63bb.json",
+    "sha256": "6cd45896fac5653b44922861f69f54f2f67c171d9c2ff59ad57d989163d2e53e"
+  },
+  "review": {
+    "path": "reports/early_quote_conflict_review_4b44679b04d50ff4ddd580f395165cc6e687b345a3b3a86cc311126f2e374208.json",
+    "sha256": "3fdf291ebb23faa2097f605f70b99e9dc984d420fadb4b2955eb344309f2d249"
+  },
+  "addendum": {
+    "path": "reports/market_month_lifecycle_addendum_f44909da202b0e353b306b7c38a26b061124ec9599b933bbcfb0c38039873045.json",
+    "sha256": "6e8605f96f645493699d313c9ee38c09dd1685d4ad35124d309442cddff3ced3"
+  }
+}
