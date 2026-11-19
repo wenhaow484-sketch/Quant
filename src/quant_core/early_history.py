@@ -170,6 +170,8 @@ def run_stage(settings,plan,stage,verify_alias,*,wait_on_quota=False):
             for month,seed in sorted(plan['seeds']['months'].items()):
                 if month[:4] not in store.calendars():
                     store.bind_calendar(month[:4],reader.json(seed['price_plan'])['calendar_reference'])
+        from .history_seam_reuse import reuse_market_seams
+        reuse_market_seams(settings,plan)
     # A financial-quality stop in one month must not starve unrelated months.
     # Each iteration releases DuckDB and publishes a content-addressed progress record.
     for job in ids:
