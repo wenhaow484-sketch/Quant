@@ -42,6 +42,23 @@ def why_text(reasons):
                     for key, amount in sorted(reasons.items(), key=lambda item: -item[1]) if amount)
 
 
+def show_momentum_seam(view, month):
+    from quant_core.market_seam_audit import load_audit
+
+    proof = view.seam(month)
+    if proof:
+        st.write(f"{proof['left']} → {month} 复权接缝已核验 · {proof['batches']:,} 批独立报价，"
+                 f"{proof['symbols']:,} 只证券，双月共 {proof['keys']:,} 个证券日。")
+        st.caption('接缝证明 SHA-256 · '+proof['reference']['sha256'])
+    audit = load_audit(view.reader.settings, view.reference, month)
+    if not audit:
+        return
+    ref, stats = audit
+    st.write(f"同一候选池的 20 日动量有效数从 {stats['before']:,} 个变为 {stats['after']:,} 个。"
+             f"新增 {stats['added']:,} 个，退出 {stats['lost']:,} 个，已有有效值变化 {stats['changed']:,} 个。")
+    st.caption("对照行情版本 "+stats['baseline']['sha256']+" · 逐键核对 SHA-256 "+ref['sha256'])
+
+
 def show_drill(view, key, month):
     section(f"{view.names[key]} · {month}", "逐交易日覆盖")
     pending = view.pending(key, month)
@@ -54,6 +71,8 @@ def show_drill(view, key, month):
                 ("池内因子有效数", count(cell["ok"]))])
     if cell["why"]:
         st.caption("池内缺失原因 · " + why_text(cell["why"]))
+    if key == 'mom_20':
+        show_momentum_seam(view, month)
     days = view.days(key, month)
     grid_table([dict(date=row["date"], eligible=count(row["eligible"]), valid=count(row["ok"]),
                      coverage=pct(row["ok"] / row["eligible"] if row["eligible"] else None),

@@ -6,9 +6,11 @@ import json
 import re
 
 import duckdb
+import pandas as pd
 
 from quant_core.config import within_root
 from quant_core.early_history_live import live_path
+from quant_core.market_factor_sources import certified_seam
 from quant_core.published_experiments import PublicationReader
 from quant_core.workbench_factors import active_factors, REASONS
 
@@ -96,6 +98,25 @@ class MarketFactorView:
             raise ValueError("Core 进度清单绑定的计划不符")
         self.cores.update(set(progress["months"]).intersection(self.months))
         return checkpoint
+
+    def seam(self, month):
+        """只使用所选行情版绑定的接缝清单和实际参与计算的月度证明。"""
+        sources = self.manifest.get('sources', {})
+        index = sources.get('market_seams')
+        if not index:
+            return None
+        registry = self.reader.json(index)
+        if registry['kind']!='market_seams_v1' or registry['plan']!=sources['early_plan']:
+            raise ValueError('行情接缝清单与所选版本不匹配')
+        left = str(pd.Period(month,freq='M')-1)
+        reference = registry['seams'].get(left+':'+month)
+        if not reference:
+            return None
+        pair = {p:self.parts[p]['source'] for p in (left,month)}
+        result = certified_seam(self.reader,reference,sources['early_plan'],left,month,pair)
+        if not all(ref in self.parts[month]['proofs'] for ref in result['open_proofs']):
+            raise ValueError('月分区没有绑定全部已登记的开收盘证明')
+        return dict(left=left,reference=reference,**result)
 
     def formula_part(self, key, month):
         ident = (key, month)

@@ -31,7 +31,7 @@ def fixture(settings):
     path = settings.mart / "fixture.parquet"
     parquet_new(frame, path)
     summary, daily = coverage(frame, "2019-07")
-    part = dict(rows=5, eligible=4, calendar=["2019-07-01"], data=file_reference(settings, path),
+    part = dict(period="2019-07",source_key="fixture",proofs=[],rows=5,eligible=4,calendar=["2019-07-01"],data=file_reference(settings,path),
                 summary=summary, quality=write_object(settings, folder / "quality", daily))
     manifest = dict(kind=KIND, research_ready=False, periods=["2012-01", "2019-06", "2019-07"],
                     core_months=["2019-06", "2019-07"], months={"2019-07": part})

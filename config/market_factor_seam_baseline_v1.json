@@ -1,0 +1,12 @@
+{
+  "kind": "market_factor_seam_baseline_v1",
+  "observed_at": "2026-11-19T13:36:11+08:00",
+  "market_release": {
+    "path": "reports/market_factor_history_v1/releases/1bbc2aba1737e0aade488b9a7ab9621c1059f16ffa3075d2d99bcb20c2f096e9.json",
+    "sha256": "1bbc2aba1737e0aade488b9a7ab9621c1059f16ffa3075d2d99bcb20c2f096e9"
+  },
+  "first_month": "2012-01",
+  "last_month": "2020-12",
+  "priority_month": "2019-07",
+  "factor": "mom_20"
+}

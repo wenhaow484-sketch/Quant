@@ -10,6 +10,7 @@ from browser_record_names import main
 from browser_research_lab import choose
 from quant_core.market_factor_store import current_market
 from quant_core.market_formula_store import formula_catalog
+from quant_core.market_seam_audit import load_audit
 from test_market_factor_view import fixture
 from ui.market_factor_sources import release_refs
 
@@ -25,22 +26,43 @@ def check(origin, store, *, synthetic):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(origin + "/?" + urlencode({"page": "数据质量"}))
         choose(page, "质量视图", "历史行情因子")
+        if current_market(store.settings)[0] != ref:
+            choose(page,"行情数据版本","历史版本 · "+ref["sha256"][:12])
         expect(page.get_by_text("行情发布 SHA-256 · " + ref["sha256"], exact=True)).to_be_visible()
         expect(page.locator('button[data-factor="mom_5"][data-month="2012-01"]')).to_have_count(1)
         if synthetic:
             previous, = set(release_refs(store.settings, ref)) - {ref["sha256"]}
             choose(page, "行情数据版本", "历史版本 · " + previous[:12])
-            historical = page.locator('button[data-factor="mom_5"][data-month="2019-07"]')
+            expect(page.get_by_text("行情发布 SHA-256 · "+previous,exact=True)).to_be_visible(timeout=35000)
+            historical = page.get_by_role("button",name="5日动量 · 2019-07 Core 已验收，因子待发布",exact=True)
             expect(historical).to_have_attribute("class", "waiting")
             historical.click()
             expect(page.get_by_text("Core 已验收，因子待发布", exact=True)).to_be_visible()
             choose(page, "行情数据版本", "最新已发布 · " + ref["sha256"][:12])
+            expect(page.get_by_text("行情发布 SHA-256 · "+previous,exact=True)).to_have_count(0,timeout=35000)
+        expect(page.get_by_role("combobox",name="时间轴年份",exact=True)).to_have_count(1,timeout=35000)
+        expect(page.get_by_role("combobox",name="时间轴年份",exact=True)).to_have_count(1,timeout=35000)
         choose(page, "时间轴年份", month[:4])
+        page.locator(f'button[data-factor="mom_20"][data-month="{month}"]').click()
+        expect(page.get_by_role("heading", name="20日动量 · "+month, exact=True)).to_be_visible()
+        if (seams := body.get("sources", {}).get("market_seams")) and month=="2019-07":
+            from quant_core.published_experiments import PublicationReader
+            proof = PublicationReader(store.settings).json(seams)["seams"].get("2019-06:2019-07")
+            if proof:
+                expect(page.get_by_text("接缝证明 SHA-256 · "+proof["sha256"], exact=True)).to_be_visible()
+            audit = load_audit(store.settings,ref,month)
+            if audit:
+                expect(page.get_by_text("逐键核对 SHA-256 "+audit[0]["sha256"], exact=False)).to_be_visible()
         page.locator(f'button[data-factor="mom_5"][data-month="{month}"]').click()
-        expect(page.get_by_role("heading", name="证券日明细")).to_be_visible()
+        expect(page.get_by_role("heading", name="5日动量 · "+month, exact=True)).to_be_visible()
         calendar = body["months"][month]["calendar"]
-        choose(page, "行情交易日", calendar[-1])
-        box = page.get_by_role("textbox", name="证券代码或身份")
+        detail = f".st-key-market_detail_{ref['sha256']}_mom_5_{month}"
+        day = page.locator(detail+"_day").get_by_role("combobox")
+        expect(day).to_be_visible(timeout=35000)
+        expect(page.get_by_role("combobox",name="行情交易日",exact=True)).to_have_count(1,timeout=35000)
+        choose(page,"行情交易日",calendar[-1])
+        expect(day).to_have_value(calendar[-1])
+        box = page.locator(detail+"_query").get_by_role("textbox")
         box.fill("NO_MATCH")
         box.press("Enter")
         expect(page.get_by_text("该日期和筛选条件下没有证券记录。", exact=True)).to_be_visible()
