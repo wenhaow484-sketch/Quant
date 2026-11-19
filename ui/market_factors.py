@@ -1,0 +1,132 @@
+"""Published historical market coverage and security-day drilldown."""
+
+import streamlit as st
+
+from quant_core.lab_store import LabStore
+from quant_core.market_factor_store import current_market
+from quant_core.market_formula_store import formula_catalog
+from quant_core.published_experiments import PublicationReader
+from ui.market_factor_sources import MARKET_FACTORS, REASON_LABELS, MarketFactorView, release_refs
+from ui.report_layout import component, count, grid_table, heading, pct, section, statistics
+from ui.report_sources import SOURCE_ERRORS, source_issue
+from ui.view_state import saved, user_change
+
+
+def selected_market(settings, page):
+    reference, manifest = current_market(settings)
+    if not reference:
+        st.info("历史行情因子尚无已发布版本。")
+        return None
+    refs = release_refs(settings, reference)
+    latest = reference["sha256"]
+    labels = {key: ("最新已发布 · " if key == latest else "历史版本 · ") + key[:12] for key in refs}
+    version = st.selectbox("行情数据版本", refs.keys(), format_func=labels.get, key=page + "_market_release")
+    if version != latest:
+        reference = refs[version]
+        manifest = PublicationReader(settings).json(reference)
+    st.caption("行情发布 SHA-256 · " + reference["sha256"])
+    view = MarketFactorView(settings, reference, manifest, formula_catalog(settings, reference))
+    if version == latest and page == "quality":
+        try:
+            previous = set(view.cores)
+            progress = view.update_pending_cores()
+            if view.cores - previous:
+                st.caption("待发布月份的 Core 验收进度 SHA-256 · " + progress["sha256"])
+        except SOURCE_ERRORS as exc:
+            st.warning("最新 Core 进度待核 · " + source_issue(exc))
+    return view
+
+
+def why_text(reasons):
+    return "，".join(f"{REASON_LABELS.get(key, key)} {amount:,}"
+                    for key, amount in sorted(reasons.items(), key=lambda item: -item[1]) if amount)
+
+
+def show_drill(view, key, month):
+    section(f"{view.names[key]} · {month}", "逐交易日覆盖")
+    pending = view.pending(key, month)
+    if pending:
+        st.info(pending)
+        return
+    part = view.parts[month]
+    cell = view.cell(key, month)
+    statistics([("全部证券日", count(part["rows"])), ("当日可入池证券日", count(part["eligible"])),
+                ("池内因子有效数", count(cell["ok"]))])
+    if cell["why"]:
+        st.caption("池内缺失原因 · " + why_text(cell["why"]))
+    days = view.days(key, month)
+    grid_table([dict(date=row["date"], eligible=count(row["eligible"]), valid=count(row["ok"]),
+                     coverage=pct(row["ok"] / row["eligible"] if row["eligible"] else None),
+                     missing=why_text(row["why"]) or "—") for row in days],
+               [("date", "交易日"), ("eligible", "可入池"), ("valid", "因子有效"),
+                ("coverage", "池内覆盖率"), ("missing", "缺失原因及数量")])
+    if not days:
+        return
+    section("证券日明细")
+    scope = f"market_detail_{view.reference['sha256']}_{key}_{month}"
+    date_col, code_col = st.columns(2)
+    day = date_col.selectbox("行情交易日", [row["date"] for row in days], key=scope + "_day")
+    query = code_col.text_input("证券代码或身份", max_chars=64, placeholder="输入代码前缀", key=scope + "_query")
+    missing = st.checkbox("仅显示池内因子缺失的证券", key=scope + "_missing")
+    rows = view.securities(key, month, day, query.strip(), missing)
+    if rows.empty:
+        st.info("该日期和筛选条件下没有证券记录。")
+        return
+    if not {"stock_code", "security_id", "entry_candidate", "factor_value", "factor_status", "rank_percentile",
+            "open", "high", "low", "close", "open_post", "close_post", "amount_cny", "volume_shares"} <= set(rows):
+        raise ValueError("已发布证券日明细缺少行情或因子字段")
+    columns = {"stock_code": "证券代码", "security_id": "证券身份", "entry_candidate": "当日可入池",
+               "factor_value": "因子值", "mean_rank": "池内升序名次", "rank_denominator": "排名分母",
+               "rank_percentile": "池内百分位", "factor_status": "计算状态", "close_post": "后复权收盘",
+               "open_post": "后复权开盘", "open": "开盘", "high": "最高", "low": "最低", "close": "收盘",
+               "volume_shares": "成交量（股）", "amount_cny": "成交额（元）",
+               "is_st": "当日 ST", "is_suspended": "停牌", "trade_status_native": "原生交易状态",
+               "identity_warning": "证券身份待核", "units_verified": "量额单位已核验", "post_chain": "复权链",
+               "feature_available_at": "因子可得时点", "earliest_decision_at": "最早决策时点"}
+    table = rows[[key for key in columns if key in rows]].rename(columns=columns)
+    table["计算状态"] = table["计算状态"].map(lambda value: REASON_LABELS.get(value, value))
+    st.dataframe(table, hide_index=True, width="stretch")
+    st.caption(f"按代码和证券身份排序，最多显示 100 行 · 行情分区 SHA-256 {part['data']['sha256']}")
+    if key in view.formulas:
+        st.caption("公式分区 SHA-256 · " + view.formula_part(key, month)["data"]["sha256"])
+
+
+def market_quality(settings):
+    heading("数据质量", "按月查看历史行情、当日候选和因子覆盖，可下钻至证券原始行情。")
+    view = selected_market(settings, "quality")
+    if view is None:
+        return
+    periods = view.months
+    section("行情因子覆盖时间轴", f"{periods[0]} 至 {periods[-1]} · 已发布 {len(view.parts)} / {len(periods)} 个月")
+    statistics([("已发布月份的全部证券日", count(sum(p["rows"] for p in view.parts.values()))),
+                ("当日可入池证券日", count(sum(p["eligible"] for p in view.parts.values()))),
+                ("可查看的行情因子", count(len(view.names)))])
+    store = LabStore(settings)
+    scope = "quality/market/" + view.reference["sha256"]
+    selected = saved(store, scope).get("cell")
+    year = st.selectbox("时间轴年份", ["全部年份", *sorted({m[:4] for m in periods})],
+                        key="market_year_" + view.reference["sha256"])
+    months = [m for m in periods if year == "全部年份" or m.startswith(year)]
+    widget = "market_matrix_" + view.reference["sha256"]
+    if selected and (selected["factor"] not in view.names or selected["month"] not in months):
+        selected = None
+
+    def choose():
+        cell = st.session_state[widget].cell
+        if isinstance(cell, dict) and cell.get("month") in months and cell.get("factor") in view.names:
+            user_change(store, scope, cell={"month": cell["month"], "factor": cell["factor"]})
+
+    component("timeline")(data=view.timeline(months, selected), key=widget, on_cell_change=choose)
+    if selected:
+        show_drill(view, selected["factor"], selected["month"])
+
+
+def market_cards(view):
+    rows = []
+    for key, meta in MARKET_FACTORS.items():
+        eligible = sum(part["eligible"] for part in view.parts.values())
+        valid = sum(view.cell(key, month)["ok"] for month in view.parts)
+        rows.append({"name": meta.name, "formula": meta.formula, "unit": meta.unit, "valid": count(valid),
+                     "rate": pct(valid / eligible if eligible else None)})
+    grid_table(rows, [("name", "因子"), ("formula", "计算公式"), ("unit", "单位"),
+                      ("valid", "池内有效证券日"), ("rate", "池内覆盖率")])

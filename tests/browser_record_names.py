@@ -138,22 +138,37 @@ def check_page(origin, store):
           f'{len(before)} runs and {len(refs)} publication hashes unchanged.',flush=True)
 
 
-def main(check=check_page):
+def main(check=check_page, *, prepare=None):
     store = LabStore(load_settings())
-    with TemporaryDirectory(prefix='quant-name-check-') as tmp:
+    scratch = ROOT / '.tmp'
+    scratch.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=scratch, prefix='browser-') as tmp:
         sandbox = Path(tmp)
         local = sandbox/'.quant-workbench'
         local.mkdir()
-        with closing(sqlite3.connect(store.db.as_uri()+'?mode=ro',uri=True)) as source, \
-                closing(sqlite3.connect(local/'workspace.sqlite3')) as copy:
-            source.backup(copy)
+        child_env = os.environ | {'PYTHONDONTWRITEBYTECODE':'1'}
+        if prepare:
+            import json
+            from unittest.mock import patch
+            config = sandbox / 'fixture.toml'
+            root = (sandbox / 'data').as_posix()
+            config.write_text('[paths]\ndata_root=' + json.dumps(root), encoding='utf8')
+            child_env.update(QUANT_CONFIG=str(config), QUANT_DATA_ROOT=root)
+            with patch.dict(os.environ, child_env):
+                store = LabStore(load_settings())
+                prepare(store.settings)
+        elif store.db.is_file():
+            with closing(sqlite3.connect(store.db.as_uri()+'?mode=ro',uri=True)) as source, \
+                    closing(sqlite3.connect(local/'workspace.sqlite3')) as copy:
+                source.backup(copy)
         store.workspace,store.db = local,local/'workspace.sqlite3'
         wrapper = sandbox/'check_app.py'
         wrapper.write_text(f"""import sys
 from pathlib import Path
 sys.path[:0]=[{str(ROOT)!r},{str(ROOT/'src')!r}]
-from quant_core import lab_store
+from quant_core import lab_store, market_formula_store
 lab_store.PROJECT_ROOT=Path({str(sandbox)!r})
+market_formula_store._draft_file=lambda: lab_store.PROJECT_ROOT/'.quant-workbench'/'market_formula_draft.json'
 def no_job(*args, **kwargs):
     raise AssertionError('Rename acceptance cannot submit a research job')
 lab_store.LabStore.register=lab_store.LabStore.launch=lab_store.LabStore.publish=no_job
@@ -170,7 +185,7 @@ main()
                 '--server.headless=true','--server.address=127.0.0.1',f'--server.port={port}',
                 '--server.fileWatcherType=none','--browser.gatherUsageStats=false'],cwd=ROOT,
                 stdout=out,stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),
-                env=os.environ|{'PYTHONDONTWRITEBYTECODE':'1'})
+                env=child_env)
             try:
                 limit = monotonic()+30
                 local_http = build_opener(ProxyHandler({}))

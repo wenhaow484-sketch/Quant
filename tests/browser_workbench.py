@@ -109,6 +109,7 @@ def run(port, screenshots, require_finance_version=None):
                     page.screenshot(path=str(screenshots / (name + ('-mobile' if mobile else '') + '.png')))
 
             page.goto(origin+'/?'+urlencode({'page':'数据质量'}))
+            select('质量视图','财务与估值')
             expect(page.get_by_role('radio')).to_have_count(5)
             cells = page.locator('button[data-factor]')
             expect(cells).to_have_count(13 * 70)
@@ -144,6 +145,7 @@ def run(port, screenshots, require_finance_version=None):
                     expect(page.get_by_text(day['day'], exact=True)).to_be_visible()
             go('因子库')
             cards = page.locator('.factor-card')
+            select('因子库视图','财务与冻结因子目录')
             expect(cards).to_have_count(13)
             expect(cards.filter(has=page.locator('.factor-meta', has_text='\u00b7 ' + finance_label(version)))).to_have_count(8)
             first, second = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()

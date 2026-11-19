@@ -100,10 +100,12 @@ class RealWorkflowTests(TestCase):
         extra=replace(factors[0],key='synthetic_factor',name='合成核验因子')
         with patch('ui.report_sources.active_factors',return_value=(*factors,extra)):
             app=AppTest.from_file(APP,default_timeout=60).run()
+            app.selectbox[0].set_value('财务与估值').run()
             rows=json.loads(app.get('bidi_component')[0].proto.json)['rows']
             self.assertEqual(len(rows),14)
             self.assertEqual(rows[-1]['cells'],[None]*70)
             app.radio(key='workbench_page').set_value('因子库').run()
+            app.selectbox[0].set_value('财务与冻结因子目录').run()
             cards=''.join(item.proto.body for item in app.get('html'))
             self.assertEqual(cards.count('class="factor-card"'),14)
             self.assertIn('合成核验因子',cards)
@@ -118,6 +120,7 @@ class RealWorkflowTests(TestCase):
             app=AppTest.from_file(APP,default_timeout=60)
             app.query_params['page']='数据质量'
             app.run()
+            app.selectbox[0].set_value('财务与估值').run()
             self.assertTrue(any('来源待核' in x.value for x in app.warning))
             data=json.loads(app.get('bidi_component')[0].proto.json)
             self.assertIn('哈希',data['issues']['2021-01'])

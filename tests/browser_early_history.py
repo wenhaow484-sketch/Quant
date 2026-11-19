@@ -24,6 +24,7 @@ def check_page(origin, store):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(origin + "/?" + urlencode({"page": "数据质量"}))
+        choose(page, "质量视图", "历史行情因子")
         page.get_by_text("早期行情分期验收", exact=True).click(timeout=80000)
         choose(page, "早期行情版本", "冻结验收")
         expect(page.get_by_text("冻结验收 · 开盘验收 " + refs["open"]["sha256"], exact=False)).to_be_visible()

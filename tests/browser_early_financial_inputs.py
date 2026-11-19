@@ -23,6 +23,7 @@ def check(origin,store):
         page=browser.new_page()
         page.set_default_timeout(50000)
         page.goto(origin+'/?'+urlencode({'page':'数据质量'}))
+        choose(page,'质量视图','财务与估值')
         expander=page.get_by_text('早期财务输入覆盖',exact=True)
         expect(expander).to_be_visible(timeout=90000)
         expect(page.get_by_role('combobox',name='财务底稿月份')).to_have_count(0)

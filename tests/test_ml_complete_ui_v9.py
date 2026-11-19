@@ -29,7 +29,7 @@ class V9WorkbenchTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.settings = SimpleNamespace(warehouse=self.root, data_root=self.root)
+        self.settings = SimpleNamespace(warehouse=self.root, data_root=self.root, reports=self.root / 'reports')
         self.months = list(pd.period_range('2021-01', '2026-10', freq='M').astype(str))
         self.factors = sources.release_factors('v9')
         self.finance = dict(path='panel.json', sha256='a' * 64)
@@ -57,6 +57,8 @@ class V9WorkbenchTests(unittest.TestCase):
         patch('ui.report_sources.PROJECT_ROOT', self.root).start()
         # Persisted page selections belong to this fixture, never the real user workspace.
         patch('quant_core.lab_store.PROJECT_ROOT', self.root).start()
+        from quant_core.lab_store import LabStore
+        LabStore(self.settings).save_view('library', {'domain': '财务与冻结因子目录'})
         self.local = patch('ui.report_sources.local_json', return_value=self.release).start()
 
     def write(self, name, value):
@@ -101,7 +103,7 @@ class V9WorkbenchTests(unittest.TestCase):
                 patch.object(quality, 'statistics') as statistics, patch.object(quality, 'section'), \
                 patch.object(quality, 'component', return_value=timeline):
             st.session_state.get.return_value = None
-            quality.quality_page(self.settings)
+            quality.finance_quality(self.settings)
         self.assertIn('财务 V9', heading.call_args.args[2])
         self.assertEqual(statistics.call_args.args[0][1][1], '138')
         data = timeline.call_args.kwargs['data']
@@ -172,6 +174,7 @@ class V9WorkbenchTests(unittest.TestCase):
             app = AppTest.from_file(str(app_path)).run(timeout=20)
             self.assertFalse(app.exception)
             self.assertEqual(app.radio[0].options, ['数据质量', '因子库', '模型研究', '研究实验', '历史回测'])
+            app.selectbox[0].set_value('财务与估值').run(timeout=20)
             html = ''.join(element.value for element in app.get('html'))
             self.assertIn('财务 V9', html)
             self.assertIn('138', html)
@@ -189,6 +192,7 @@ class V9WorkbenchTests(unittest.TestCase):
         with patch('quant_core.config.load_settings', return_value=self.settings):
             from quant_core.lab_store import LabStore
             LabStore(self.settings).save_view('quality/v9', {'cell': dict(factor='ep', month='2022-01')})
+            LabStore(self.settings).save_view('quality', {'domain': '财务与估值'})
             app = AppTest.from_file(str(app_path))
             app.run(timeout=20)
             self.assertFalse(app.exception)
@@ -218,6 +222,7 @@ class V9WorkbenchTests(unittest.TestCase):
         app_path = Path(__file__).resolve().parents[1] / 'ui' / 'app.py'
         with patch('quant_core.config.load_settings', return_value=self.settings):
             app = AppTest.from_file(str(app_path)).run(timeout=20)
+            app.selectbox[0].set_value('财务与估值').run(timeout=20)
             self.assertFalse(app.exception)
             html = ''.join(element.value for element in app.get('html'))
             self.assertIn('财务 V8', html)

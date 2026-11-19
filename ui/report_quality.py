@@ -3,7 +3,7 @@
 import streamlit as st
 from quant_core.lab_store import LabStore
 from quant_core.published_experiments import PublicationReader
-from ui.view_state import saved, user_change
+from ui.view_state import saved, select, user_change
 
 from quant_core.workbench_factors import finance_label
 from ui.report_layout import component, count, esc, grid_table, heading, pct, section, statistics
@@ -19,6 +19,19 @@ def why_list(why):
 
 
 def quality_page(settings):
+    view = select(LabStore(settings), "quality", "domain", "质量视图", ["历史行情因子", "财务与估值"])
+    if view == "历史行情因子":
+        from ui.market_factors import market_quality
+        market_quality(settings)
+        try:
+            show_early_history(PublicationReader(settings), "quality")
+        except SOURCE_ERRORS as exc:
+            st.warning("早期行情来源待核 · " + source_issue(exc))
+        return
+    finance_quality(settings)
+
+
+def finance_quality(settings):
     version=current_finance_version()
     index = QualityIndex(settings, version=version)
     total, joint = index.overview()
@@ -54,11 +67,10 @@ def quality_page(settings):
 
     component('timeline')(data=data, key='coverage_matrix', on_cell_change=choose)
     reader = PublicationReader(settings)
-    for panel, label in [(show_early_history, '早期行情'), (show_early_financial_inputs, '早期财务')]:
-        try:
-            panel(reader, 'quality')
-        except SOURCE_ERRORS as exc:
-            st.warning(label + '来源待核 · ' + source_issue(exc))
+    try:
+        show_early_financial_inputs(reader, 'quality')
+    except SOURCE_ERRORS as exc:
+        st.warning('早期财务来源待核 · ' + source_issue(exc))
     if not selected:
         return
     key, month = selected['factor'], selected['month']
@@ -131,6 +143,15 @@ def factor_cards(factors, rows, changes=None, opened=None):
 
 
 def library_page(settings):
+    view = select(LabStore(settings), "library", "domain", "因子库视图", ["行情因子与公式", "财务与冻结因子目录"])
+    if view == "行情因子与公式":
+        from ui.market_formula_library import market_library
+        market_library(settings)
+        return
+    finance_library(settings)
+
+
+def finance_library(settings):
     version = current_finance_version()
     index = QualityIndex(settings, version=version)
     store = LabStore(settings)

@@ -12,10 +12,12 @@ export default function render({parentElement, data, setStateValue}) {
   tip.setAttribute('role','tooltip');
   const bands = [['full','100%'],['near','99% 至不足 100%'],['high','90% 至不足 99%'],
     ['mid','50% 至不足 90%'],['low','大于 0 至不足 50%'],['zero','全缺'],['empty','无合格样本'],['unknown','来源待核']];
+  if(data.market) bands.splice(7,1,['waiting','因子待发布'],['unknown','Core 待验收']);
   for (const [cls,title] of bands) {
     const label=el('span');label.append(el('i',cls),document.createTextNode(title));legend.append(label);
   }
   const scroller=el('div','scroller'), table=el('table','heat');
+  if(data.market) table.style.minWidth = Math.max(620, 160+data.months.length*18)+'px';
   table.setAttribute('aria-label','月度因子覆盖时间轴');
   const cols=el('colgroup');cols.append(el('col','label'));
   for (const _ of data.months) cols.append(el('col'));
@@ -31,6 +33,7 @@ export default function render({parentElement, data, setStateValue}) {
   function description(row, j) {
     const cell=row.cells[j], total=data.totals[j], month=data.months[j];
     const title=row.name+' · '+month;
+    if(cell?.pending) return title+'\n'+cell.pending;
     if (!cell || total==null) return title+'\n来源待核 · '+(data.issues[month] || '该版本尚无登记匹配的统计');
     if (!total) return title+'\n无合格样本 · 有效 0 / 分母 0 · 缺失 0';
     const percent=cell.ok===total?'100%':(cell.ok*100/total).toLocaleString('zh-CN',{maximumFractionDigits:4})+'%';
@@ -47,10 +50,10 @@ export default function render({parentElement, data, setStateValue}) {
   let previousButton;
   data.rows.forEach((row,i)=>{
     const tr=body.insertRow();if (group!==row.group && i) tr.className='section';group=row.group;
-    const name=el('th','label',row.name);name.scope='row';tr.append(name);
+    const name=el('th','label',row.name);name.scope='row';name.title=row.name;tr.append(name);
     data.months.forEach((month,j)=>{
       const v=row.cells[j], n=data.totals[j], ratio=v&&n?v.ok/n:0;
-      const band=!v || n==null?'unknown':n===0?'empty':v.ok===n?'full':v.ok===0?'zero':
+      const band=v?.pending && v.pending!=='Core 待验收'?'waiting':!v || v.pending || n==null?'unknown':n===0?'empty':v.ok===n?'full':v.ok===0?'zero':
         ratio>=.99?'near':ratio>=.9?'high':ratio>=.5?'mid':'low';
       const td=el('td','cell'+(month.endsWith('-01')?' start':'')), btn=el('button',band);
       const selected=data.selected?.factor===row.key && data.selected?.month===month;
