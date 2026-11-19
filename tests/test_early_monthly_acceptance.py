@@ -38,7 +38,7 @@ class MonthlyAcceptanceTests(unittest.TestCase):
         seams = {a+':'+b:'seam' for a,b in zip(self.days,list(self.days)[1:])}
         missing = '2017-07:2017-08'
         del seams[missing]
-        receipt = dict(outcomes={missing:dict(state='published')})
+        receipt = dict(outcomes={missing:dict(state='published',seam='verified')})
         reader = SimpleNamespace(json=lambda v:self.plan if v==self.plan_ref else receipt)
         state = dict(failures={})
         self.plan['tasks'].append(dict(period='2017-11',kind='month'))
@@ -56,6 +56,8 @@ class MonthlyAcceptanceTests(unittest.TestCase):
             self.assertEqual(accept_one(None,state),'progress')
             self.assertEqual(state['pending_market'],['2017-11'])
             self.assertEqual(state['missing_core'],[])
+            self.assertNotIn('2017-07',state['missing_edges'])
+            self.assertIn('2017-08',state['ready_labels'])
             collect.assert_called_once_with(None,'market','2017-07')
             capture.assert_called_once_with(reader,ref,'2017-08')
             publish.assert_not_called()
@@ -66,6 +68,8 @@ class MonthlyAcceptanceTests(unittest.TestCase):
             self.assertEqual(accept_one(None,state),'progress')
             publish.assert_called_once_with(None,'2017-08',verified_seams=seams)
             register.assert_called_once_with(None,self.plan,'window')
+            self.assertIn('2017-08',state['labels'])
+            self.assertNotIn('2017-08',state['ready_labels'])
             sources['windows']['2017-08'] = 'window'
             self.assertEqual(accept_one(None,state),'waiting')
             publish.assert_called_once()

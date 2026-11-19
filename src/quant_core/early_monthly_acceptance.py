@@ -49,6 +49,24 @@ def due(state,job):
     return state['failures'].get(job,{}).get('retry_at',0)<=time.time()
 
 
+def update_label_queue(state,parts,core,present,completed,urgent,seams):
+    ready,waiting = [],{}
+    for period in sorted(present-completed,key=lambda p:(p not in urgent,p)):
+        if not core[period]['coverage_complete']:
+            waiting[period] = 'incomplete_target_Core'
+            continue
+        months,reason = required_window(period,parts,core)
+        if not reason:
+            reason = next(('waiting_for_seam_'+a+':'+b for a,b in zip(months,months[1:])
+                           if a+':'+b not in seams),None)
+        if reason:
+            waiting[period] = reason
+        else:
+            ready.append(period)
+    state.update(ready_labels=ready,waiting_labels=waiting,labels=sorted(completed),
+                 priority_months=sorted(urgent-completed))
+
+
 def accept_one(settings,state):
     reader,ref,market,core = market_batch(settings,include_february_seed=True)
     plan_ref = market['sources']['early_plan']
@@ -78,23 +96,11 @@ def accept_one(settings,state):
         if ((kind=='labels' and period in completed)
                 or (kind=='seam' and period+':'+following(period) in seams)):
             del state['failures'][job]
-    ready,waiting = [],{}
-    for period in sorted(present-completed,key=lambda p:(p not in urgent,p)):
-        if not core[period]['coverage_complete']:
-            waiting[period] = 'incomplete_target_Core'
-            continue
-        months,reason = required_window(period,market['months'],core)
-        if not reason:
-            reason = next(('waiting_for_seam_'+a+':'+b for a,b in zip(months,months[1:])
-                           if a+':'+b not in seams),None)
-        if reason:
-            waiting[period] = reason
-        else:
-            ready.append(period)
-    state.update(plan=plan_ref,market=ref,core_months=sorted(accepted_core),missing_core=sorted(expected-accepted_core),
+    state.update(plan=plan_ref,market=ref,inputs_checked_at=utc_now(),
+                 core_months=sorted(accepted_core),missing_core=sorted(expected-accepted_core),
                  market_months=sorted(present),pending_market=sorted(accepted_core-present),
-                 priority_months=sorted(urgent),missing_edges=missing_edges,ready_labels=ready,
-                 waiting_labels=waiting,labels=sorted(completed))
+                 missing_edges=missing_edges)
+    update_label_queue(state,market['months'],core,present,completed,urgent,seams)
     for left in missing_edges:
         job = 'seam:'+left
         if not due(state,job) or (left!='2021-01' and state.get('quota_until',0)>time.time()):
@@ -111,6 +117,8 @@ def accept_one(settings,state):
             if reason in QUOTA:
                 state['quota_until'] = RequestController(settings).next_retry_at(reason)
             raise ValueError(reason)
+        state['missing_edges'] = [p for p in missing_edges if p!=left]
+        update_label_queue(state,market['months'],core,present,completed,urgent,seams|{left+':'+right:result['seam']})
         return 'progress'
     for month in sorted(present):
         job = 'compare:'+month
@@ -122,7 +130,7 @@ def accept_one(settings,state):
             state['evidence'] = checked
             return 'progress'
         state['failures'].pop(job,None)
-    for period in ready:
+    for period in state['ready_labels']:
         job = 'labels:'+period
         if not due(state,job):
             continue
@@ -130,6 +138,7 @@ def accept_one(settings,state):
         window = publish_window(settings,period,verified_seams=seams)
         register_window(settings,plan,window)
         state['evidence'] = window
+        update_label_queue(state,market['months'],core,present,completed|{period},urgent,seams)
         return 'progress'
     state.pop('job',None)
     visible = label_months(market['sources'],reader)
