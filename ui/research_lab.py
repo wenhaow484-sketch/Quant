@@ -554,7 +554,14 @@ def overview(store,catalog,study):
 
 
 def lab_page(settings):
-    heading('研究实验','在一个实验里训练模型、调整回测参数，并比较每次运行的结果。')
+    heading('研究实验','选择研究数据源，查看因子诊断或比较模型与账户。')
+    if st.session_state.get('_open_result'):
+        st.session_state['lab_source'] = '冻结模型与账户'
+    source = st.radio('研究数据源', ['冻结模型与账户','历史行情因子'], horizontal=True, key='lab_source')
+    if source == '历史行情因子':
+        from ui.market_factor_research import research_page
+        research_page(settings)
+        return
     store=LabStore(settings)
     catalog=Catalog(store)
     target=st.session_state.pop('_open_result',None)

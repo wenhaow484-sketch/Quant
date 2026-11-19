@@ -6,7 +6,7 @@
 
 - 比较五因子 XGBoost、Ridge 与同候选池哈希基准。连续账户保存持仓、拒单和费用，可按季度、起点追查逐股收益差及原始订单。[控制变量与固定历史对照](docs/selection_increment_v1.md) · [逐股归因](docs/security_attribution.md)
 - 三动量模型已为 2026 年 11 月 19 日开盘留存首批预测。五因子账户在 11 月 18 日登记 XGBoost、Ridge 与哈希的前瞻对照，首个计划信号日为 11 月 19 日，首个决策日为 11 月 20 日。实际收到的输入、缺口和到期评价由本机追加档案记录。[三动量留档](docs/prediction_archive.md) · [五因子前瞻账户](docs/forward_selection.md)
-- 工作台默认的 V9 定向补缺版提供按证券、信号日和公告版本对齐的八项财务与估值因子，保留原始 V9 和各阶段的发布清单。[财务覆盖与读取方式](docs/target_recovery_v1.md) · [研究方法](docs/research_methods_v1.md)
+- 工作台从 2012 年起逐月展示已验收的历史行情。因子库可在同一数据版本预览和发布量价公式，研究实验用已成熟的开盘报价评价因子。财务与估值视图单独展示冻结 V9 的八项覆盖。[历史行情因子](docs/market_factor_history.md) · [财务覆盖](docs/target_recovery_v1.md)
 - 加入经公告核验的应计因子后，固定历史对照的成本后日均差为 +0.24 个基点，21 日和 42 日分块区间均跨零。季度财报双向抽样和该项实验均可在模型研究页核对。[研究结果与局限](docs/financial_review.md)
 
 ## 快速开始

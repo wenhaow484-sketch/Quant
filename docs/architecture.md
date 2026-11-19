@@ -13,6 +13,8 @@
 
 ## 模块与证据
 
+`market_factor_sources` 核验早期和冻结 Core，`market_factor_store` 发布独立的月度特征、覆盖率和版本索引。`market_formula_store` 将登记表达式绑定解释器和行情输入。`market_factor_diagnostics` 按稳定身份接入单独验收的开盘标签。财务覆盖、冻结训练和前瞻模拟各自沿用其登记版本。[来源与运行方式](market_factor_history.md)
+
 - 路径来自 `quant_core.config.load_settings`。数据根下的 `warehouse_v1` 管理 Raw、Core、Mart、模型、报告和状态库。DuckDB 只按清单读取 Parquet，锁和不可变发布控制并行及重试。月度行情和跨月任务使用各自的版本与核验收据。[仓库实现和分区细节](warehouse_architecture_reference.md) · [数据字典](data_dictionary.md)
 - 训练与标签边界由 `lab_data`、`lab_training` 和研究契约组织。连续账户通过 `lab_account` 和组合撮合实现，按前收盘权益分别核算持仓、仓位、费用和拒单。因子与行业暴露以及应计增量均单独发布。[连续账户](selection_increment_v1.md) · [逐股账本](security_attribution.md) · [风格归因](selection_style_v1.md) · [财务对照](financial_review.md)
 - `forward_campaign`、`forward_selection_campaign` 和 `forward_shadow` 分别组织三动量档案、五因子同池评分与模拟账户。归档保存模型或规则、预测截止日和发布快照，晚到或缺失的输入保留原状态。[三动量事件](prediction_archive.md) · [五因子登记和对账](forward_selection.md)
