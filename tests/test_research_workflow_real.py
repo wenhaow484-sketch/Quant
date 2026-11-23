@@ -48,7 +48,7 @@ class RealWorkflowTests(TestCase):
                 self.assertEqual(len(study.diagnostic_inputs()[0]),70)
                 self.assertEqual(study.factor_sources('realized_vol_20')['comparison'],study.reference)
 
-    def test_four_pages_do_not_initialize_jobs_or_legacy_catalog(self):
+    def test_pages_do_not_initialize_jobs_or_legacy_catalog(self):
         from streamlit.testing.v1 import AppTest
         from ui.report_layout import PAGES
         forbidden=AssertionError('read-only view attempted a write, query of retired catalog or diagnostic launch')
@@ -71,8 +71,11 @@ class RealWorkflowTests(TestCase):
         from streamlit.testing.v1 import AppTest
         from ui.report_sources import Archive
         LabStore(load_settings()).save_view('diagnostics',{'open':True})
-        app=AppTest.from_file(APP,default_timeout=60).run()
-        app.radio(key='workbench_page').set_value('模型研究').run()
+        LabStore(load_settings()).save_view('directory/example',{'topics':True})
+        app=AppTest.from_file(APP,default_timeout=60)
+        app.query_params['page']='研究实验'
+        app.run()
+        next(x for x in app.radio if x.label=='实验目录').set_value('example').run()
         def field(label):
             return next(x for x in app.selectbox if x.label==label)
         field('研究因子').set_value('bp').run()
@@ -83,10 +86,12 @@ class RealWorkflowTests(TestCase):
         self.assertFalse(app.error or app.exception)
         sources=Archive(load_settings(),'quarterly_v1')
         self.assertEqual(set(sources.model_results('diagnostic').model),set(sources.cells))
-        app.radio(key='workbench_page').set_value('历史回测').run()
-        field('相位').set_value(20).run()
+        app=AppTest.from_file(APP,default_timeout=60)
+        app.query_params.update({'page':'研究实验','view':'account','result':'frozen/price_volume_v1/M0'})
+        app.run()
+        field('调仓起点').set_value(20).run()
         field('价格指数基准').set_value('关闭').run()
-        self.assertEqual(field('相位').value,20)
+        self.assertEqual(field('调仓起点').value,20)
         self.assertFalse(app.error or app.exception)
 
     def test_one_registration_reaches_both_pages_and_hash_failure_is_visible(self):
@@ -100,12 +105,13 @@ class RealWorkflowTests(TestCase):
         extra=replace(factors[0],key='synthetic_factor',name='合成核验因子')
         with patch('ui.report_sources.active_factors',return_value=(*factors,extra)):
             app=AppTest.from_file(APP,default_timeout=60).run()
-            app.selectbox[0].set_value('财务与估值').run()
+            next(r for r in app.radio if r.label == '质量视图').set_value('财务与估值').run()
+            next(s for s in app.selectbox if s.label == '时间轴年份').set_value('全部年份').run()
             rows=json.loads(app.get('bidi_component')[0].proto.json)['rows']
             self.assertEqual(len(rows),14)
             self.assertEqual(rows[-1]['cells'],[None]*70)
             app.radio(key='workbench_page').set_value('因子库').run()
-            app.selectbox[0].set_value('财务与冻结因子目录').run()
+            next(r for r in app.radio if r.label == '因子库视图').set_value('财务与冻结因子目录').run()
             cards=''.join(item.proto.body for item in app.get('html'))
             self.assertEqual(cards.count('class="factor-card"'),14)
             self.assertIn('合成核验因子',cards)
@@ -120,7 +126,7 @@ class RealWorkflowTests(TestCase):
             app=AppTest.from_file(APP,default_timeout=60)
             app.query_params['page']='数据质量'
             app.run()
-            app.selectbox[0].set_value('财务与估值').run()
+            next(r for r in app.radio if r.label == '质量视图').set_value('财务与估值').run()
             self.assertTrue(any('来源待核' in x.value for x in app.warning))
             data=json.loads(app.get('bidi_component')[0].proto.json)
             self.assertIn('哈希',data['issues']['2021-01'])

@@ -29,7 +29,8 @@ class V9WorkbenchTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.settings = SimpleNamespace(warehouse=self.root, data_root=self.root, reports=self.root / 'reports')
+        self.settings = SimpleNamespace(warehouse=self.root,data_root=self.root,reports=self.root/'reports',
+                                        state=self.root/'state')
         self.months = list(pd.period_range('2021-01', '2026-10', freq='M').astype(str))
         self.factors = sources.release_factors('v9')
         self.finance = dict(path='panel.json', sha256='a' * 64)
@@ -99,16 +100,17 @@ class V9WorkbenchTests(unittest.TestCase):
     @requires_workbench
     def test_quality_page_consumes_v9_index_without_execution_entry(self):
         timeline = Mock()
-        with patch.object(quality, 'st') as st, patch.object(quality, 'heading') as heading, \
-                patch.object(quality, 'statistics') as statistics, patch.object(quality, 'section'), \
+        with patch.object(quality, 'st') as st, patch.object(quality, 'section') as section, \
+                patch.object(quality, 'saved', return_value={}), \
+                patch('ui.market_factors.visible_months', return_value=self.months[:12]), \
                 patch.object(quality, 'component', return_value=timeline):
-            st.session_state.get.return_value = None
             quality.finance_quality(self.settings)
-        self.assertIn('财务 V9', heading.call_args.args[2])
-        self.assertEqual(statistics.call_args.args[0][1][1], '138')
+        self.assertIn('财务 V9', section.call_args.args[1])
+        st.write.assert_called_with('八项均有效 138 个证券日 / 量价合格 207 个证券日。')
         data = timeline.call_args.kwargs['data']
-        self.assertEqual(sum(data['totals']), 207)
-        self.assertEqual(data['rows'][0]['valid'], 138)
+        self.assertEqual(data['months'], self.months[:12])
+        self.assertEqual(sum(data['totals']), 33)
+        self.assertEqual(data['rows'][0]['valid'], 22)
         self.assertEqual(len(data['rows']), 13)
 
     def test_zero_sample_and_hash_failure_remain_distinct(self):
@@ -127,6 +129,32 @@ class V9WorkbenchTests(unittest.TestCase):
         missing = self.index()
         self.assertIn('缺少', missing.issues['2022-02'])
         self.assertNotEqual(missing.issues['2022-02'], missing.issues['2022-01'])
+
+    def test_security_gaps_bind_pool_day_and_reconcile_bp_review(self):
+        index = self.index()
+        self.assertIsNone(index.residual_ref)
+        day = '2022-01-04'
+        base = dict(month_key='2022-01', ord=1, stock_code='000001.SZ', security_id='first',
+                    trade_date=day, factor='bp', report_period='2021-09-30', price_volume_valid=True,
+                    reason='ordinary_equity_scope_or_version')
+
+        def parquet_ref(name, rows):
+            path = self.root / (name + '.parquet')
+            pd.DataFrame(rows).to_parquet(path)
+            return dict(path=path.name, sha256=sha256(path))
+
+        index.residual_ref = parquet_ref('gaps', [base, dict(base, ord=2, price_volume_valid=False),
+                                                   dict(base, ord=3, trade_date='2022-01-05')])
+        book = parquet_ref('book', [dict(base, remaining_reason='reviewed_bp')])
+        index.book_ref = self.write('book.json', dict(outputs=dict(remaining=book)))
+        sample = dict(day=day, total=2, ok=1, why={'reviewed_bp': 1})
+        rows = index.missing_securities('bp', sample)
+        self.assertEqual(rows[['security_id', 'reason']].values.tolist(), [['first', 'reviewed_bp']])
+        with self.assertRaisesRegex(ValueError, '数量或原因'):
+            index.missing_securities('bp', dict(sample, why={'different_reason': 1}))
+        (self.root / 'gaps.parquet').write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, '哈希'):
+            index.missing_securities('bp', sample)
 
     def test_dependency_mismatch_blocks_every_month(self):
         self.release['panel'] = dict(path='other.json', sha256='b' * 64)
@@ -173,12 +201,13 @@ class V9WorkbenchTests(unittest.TestCase):
         with patch('quant_core.config.load_settings', return_value=self.settings):
             app = AppTest.from_file(str(app_path)).run(timeout=20)
             self.assertFalse(app.exception)
-            self.assertEqual(app.radio[0].options, ['数据质量', '因子库', '模型研究', '研究实验', '历史回测'])
-            app.selectbox[0].set_value('财务与估值').run(timeout=20)
+            self.assertEqual(app.radio[0].options, ['数据质量', '因子库', '研究实验'])
+            next(r for r in app.radio if r.label == '质量视图').set_value('财务与估值').run(timeout=20)
             html = ''.join(element.value for element in app.get('html'))
             self.assertIn('财务 V9', html)
-            self.assertIn('138', html)
+            self.assertIn('八项均有效 138 个证券日', ' '.join(e.value for e in app.markdown))
             app.radio[0].set_value('因子库').run(timeout=20)
+            next(r for r in app.radio if r.label == '因子库视图').set_value('财务与冻结因子目录').run(timeout=20)
             self.assertFalse(app.exception)
             html = ''.join(element.value for element in app.get('html'))
             self.assertEqual(html.count('class="factor-card"'), 13)
@@ -196,7 +225,7 @@ class V9WorkbenchTests(unittest.TestCase):
             app = AppTest.from_file(str(app_path))
             app.run(timeout=20)
             self.assertFalse(app.exception)
-            self.assertIn('synthetic_missing 1', app.markdown[0].value)
+            self.assertIn('synthetic_missing 1', ' '.join(e.value for e in app.markdown))
             html = ''.join(element.value for element in app.get('html'))
             self.assertIn('2022-01-04', html)
             self.assertIn('synthetic_missing 1', html)
@@ -206,7 +235,7 @@ class V9WorkbenchTests(unittest.TestCase):
             self.assertFalse(app.exception)
             self.assertIn('逐日统计待核', app.warning[0].value)
             self.assertIn('哈希', app.warning[0].value)
-            self.assertIn('有效 **2 / 3**', app.markdown[0].value)
+            self.assertIn('有效 **2 / 3**', ' '.join(e.value for e in app.markdown))
             html = ''.join(element.value for element in app.get('html'))
             self.assertNotIn('2022-01-04', html)
 
@@ -222,7 +251,7 @@ class V9WorkbenchTests(unittest.TestCase):
         app_path = Path(__file__).resolve().parents[1] / 'ui' / 'app.py'
         with patch('quant_core.config.load_settings', return_value=self.settings):
             app = AppTest.from_file(str(app_path)).run(timeout=20)
-            app.selectbox[0].set_value('财务与估值').run(timeout=20)
+            next(r for r in app.radio if r.label == '质量视图').set_value('财务与估值').run(timeout=20)
             self.assertFalse(app.exception)
             html = ''.join(element.value for element in app.get('html'))
             self.assertIn('财务 V8', html)

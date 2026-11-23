@@ -11,16 +11,16 @@ from quant_core.lab_store import LabStore,source_pins
 from quant_core.lab_spec import resolved
 from quant_core.published_experiments import PublicationReader
 from quant_core.workbench_factors import finance_label
-from ui.report_layout import pct,section
+from ui.report_layout import pct
 from ui.record_names import rename_button
 from ui.report_sources import QualityIndex,parquet
-from ui.study_catalog import Catalog, FROZEN, frozen_group, local_date, study_meta, study_picker
+from ui.study_catalog import Catalog, FROZEN, frozen_group, local_date, study_issues, study_meta, study_picker
 from ui.view_state import disclosure, remember, saved, select, text_field
-from ui.lab_methods import FEATURE_LABELS, TARGET_LABELS, benchmark_view
+from ui.lab_methods import benchmark_view
 
 
 def goto(page,selection):
-    st.query_params.from_dict({'page':page,'result':selection})
+    st.query_params.from_dict({'page':'研究实验','view':'model' if page=='模型研究' else 'account','result':selection})
     st.session_state['lab_route']=(page,selection)
     st.rerun()
 
@@ -50,17 +50,26 @@ def data_table(df):
     st.dataframe(df,hide_index=True,width='stretch')
 
 
-def model_view(settings):
+def performance_table(frame):
+    formats={key:'{:.4f}' for key in ('IC','RankIC','平均 IC','平均 RankIC') if key in frame}
+    formats.update({key:'{:.2%}' for key in frame if key.endswith('组报价收益')})
+    data_table(frame.style.format(formats,na_rep=''))
+
+
+def model_view(settings,*,context=None,catalog=None):
     from ui.report_sources import Archive
 
     store = LabStore(settings)
-    catalog = Catalog(store)
-    target = catalog.target(st.session_state.pop('_open_result', None))
-    section('实验模型')
-    with st.container(key='model_filters'):
-        groups = st.container()
-        first, second = st.columns(2)
-    study = study_picker(catalog, 'models', target, host=first, group_host=groups)
+    catalog = catalog or Catalog(store)
+    target = context or catalog.target(st.session_state.pop('_open_result', None))
+    second = st
+    if context:
+        study = target['study']
+    else:
+        with st.container(key='model_filters'):
+            groups = st.container()
+            first,second = st.columns(2)
+        study = study_picker(catalog, 'models', target, host=first, group_host=groups)
     if not study:
         return
     scope = 'models/' + study
@@ -71,9 +80,11 @@ def model_view(settings):
         study_meta(catalog, study)
         st.info('此实验还没有可查看的训练版本。')
         return
-    mid = select(store, scope, 'model', '训练版本', choices, labeler=choices.get, force=target.get('model'),
-                 host=second, mutable_labels=True)
-    study_meta(catalog, study, mid)
+    mid = target['model'] if context else select(store,scope,'model','训练版本',choices,labeler=choices.get,
+                                                 force=target.get('model'),host=second,mutable_labels=True)
+    study_issues(catalog, study)
+    model = None
+    cell = None
     if archive:
         cell = mid
         account_link = f'frozen/{study}/{mid}'
@@ -88,22 +99,59 @@ def model_view(settings):
         if m.get('frozen_cell'):
             cell = m['frozen_cell']
             archive = Archive(settings, frozen_group(cell))
-        else:
-            rename_button(second, '训练版本', mid, model['name'], partial(store.rename_model, mid))
-            if model['owner'] != study and model['owner'] in catalog.studies:
-                st.caption('模型来源 · ' + catalog.studies[model['owner']]['name'])
+        if model['owner'] != study and model['owner'] in catalog.studies:
+            st.caption('模型来源 · ' + catalog.studies[model['owner']]['name'])
     if st.query_params.get('result') and st.query_params.get('result') != account_link:
-        st.query_params.from_dict({'page':'模型研究','result':account_link})
+        st.query_params.from_dict({'page':'研究实验','view':'model','result':account_link})
+    from ui.training_details import show_training
+    scope += '/' + mid
+    summary_host = st.container()
+    with st.container(key='training_views'):
+        nav, manage = st.columns([4,1], vertical_alignment='center')
+    panel = select(store, scope, 'panel', '训练版本视图', ['预测表现','关联账户','版本配置'],
+                   kind='radio', label_visibility='collapsed', host=nav)
+    if model and not archive:
+        rename_button(manage, '训练版本', mid, model['name'], partial(store.rename_model, mid))
+    show_training(catalog, summary_host, model=model, archive=archive, cell=cell, details=panel=='版本配置')
+    if panel == '版本配置':
+        if archive:
+            st.caption('冻结模型 · 归档登记 ' + local_date(archive.registered_at))
+        else:
+            st.caption(finance_label(m['release'])+' · '+model['clock']+' '+local_date(model['created'],True))
+            coverage = disclosure(store,scope,'coverage_open','评分样本覆盖')
+            if coverage.open:
+                with coverage:
+                    show_coverage(m['coverage'])
+        return
+    if panel == '关联账户':
+        if study in FROZEN:
+            contract = archive.plan.backtest
+            labels = {account_link:f'持仓 {contract.max_positions} 只 · {contract.initial_cash/10000:g} 万元 · 基础成本'}
+        else:
+            labels = catalog.account_labels(study,mid)
+        keys=list(labels)
+        st.caption(f'此实验中使用该训练版本的回测账户 · {len(keys)} 个')
+        if len(keys)>8:
+            from ui.research_lab import page_rows
+            query=st.text_input('查找此版本的回测账户',key='find_account_'+mid).strip().casefold()
+            keys=page_rows([k for k in keys if query in labels[k].casefold()],'accounts_'+mid,query)
+        if not keys:
+            st.info('没有匹配的回测账户。')
+        for link in keys:
+            if st.button(labels[link],key='model_account_'+link,width='stretch'):
+                goto('历史回测',link)
+        return
     if archive:
         stages = ['diagnostic', 'validation'] if frozen_group(cell) == 'price_volume_v1' else ['diagnostic']
-        stage = select(store, scope + '/' + mid, 'stage', '冻结模型评价阶段', stages,
+        stage = select(store, scope, 'stage', '冻结模型评价阶段', stages,
                        labeler=lambda s: '验证段' if s == 'validation' else '历史评价段')
         df = archive.model_results(stage)
         if not df.empty:
-            data_table(df.loc[df.model.eq(cell), ['model','rank_ic','pairs','valid','q1','q2','q3','q4','q5']].rename(
-                columns=dict(model='模型',rank_ic='平均 RankIC',pairs='有效配对',valid='有效日',**{f'q{i}':f'第{i}组报价收益' for i in range(1,6)})))
-        st.caption('冻结模型 · 预测 20 个交易日 · 归档登记 ' + local_date(archive.registered_at))
-        scores = disclosure(store, scope+'/'+mid, 'scores_open', '逐日预测分数')
+            performance_table(df.loc[df.model.eq(cell), ['ic','rank_ic','pairs','valid','q1','q2','q3','q4','q5']].rename(
+                columns=dict(ic='平均 IC',rank_ic='平均 RankIC',pairs='有效配对',valid='有效日',**{f'q{i}':f'第{i}组报价收益' for i in range(1,6)})))
+        else:
+            st.info('所选阶段没有已发布的评价记录。')
+        scores = disclosure(store, scope, 'scores_open', '逐日预测分数')
         if scores.open:
             with scores:
                 run, prefix, digest = archive.cells[cell]
@@ -115,53 +163,39 @@ def model_view(settings):
                 frozen = dict(id=digest, factors=list(feature_model.feature_names), horizon=20, parts=parts)
                 account = (catalog.accounts[account_link]['item']['account'] if account_link in catalog.accounts
                            else {'outputs': {'orders': run['outputs'][prefix+'orders.parquet']}})
-                daily_scores(store, scope+'/'+mid, archive.reader, frozen, account,
+                daily_scores(store, scope, archive.reader, frozen, account,
                              (archive.plan.inputs, run['feature_audit']), frozen_contract=archive.plan.backtest.record())
-        if st.button('查看此模型的回测', key='lab_model_account'):
-            goto('历史回测', account_link)
         return
-    st.caption(f"{model['name']} · {m['algorithm']} · 预测 {m['horizon']} 个交易日 · {finance_label(m['release'])} · {model['clock']} {local_date(model['created'], True)}")
-    processing=m.get('preprocessing',{})
-    st.caption('因子处理：'+FEATURE_LABELS[processing.get('feature_transform','raw')]+' · 训练标签：'+
-               TARGET_LABELS[processing.get('target_transform','raw')])
-    scope += '/' + mid
     reader=PublicationReader(settings)
     metrics=parquet(reader.file(m['evaluation']))
-    summary=metrics.groupby('stage',sort=False).agg(RankIC=('rank_ic','mean'),有效日=('rank_ic','count'),有效配对=('pairs','sum'),
+    summary=metrics.groupby('stage',sort=False).agg(**({'IC':('ic','mean')} if 'ic' in metrics else {}),RankIC=('rank_ic','mean'),有效日=('rank_ic','count'),有效配对=('pairs','sum'),
         **{f'第{i}组报价收益':(f'q{i}','mean') for i in range(1,6)}).reset_index()
     summary['stage']=summary.stage.map({'validation':'验证段','diagnostic':'历史评价段'})
-    data_table(summary.rename(columns={'stage':'阶段'}))
-    with disclosure(store,scope,'coverage_open','训练批次与覆盖'):
-        st.caption('训练版本编号 '+mid)
-        if m.get('algorithm')=='IdentityHash':
-            st.caption('按登记的日期、证券身份及固定盐值计算哈希顺序。')
-        else:
-            data_table(pd.DataFrame([{k:v[k] for k in ('version','cutoff','valid_from','rows')} for v in m['versions']]).rename(
-                columns=dict(version='批次',cutoff='训练截止',valid_from='首次预测开盘日',rows='训练样本')))
-        show_coverage(m['coverage'])
+    st.caption('逐日比较股票分数与后续报价收益，再按阶段取平均。')
+    performance_table(summary.rename(columns={'stage':'阶段'}))
     scores=disclosure(store,scope,'scores_open','逐日预测分数')
     if scores.open:
         with scores:
             from quant_core.security_day import local_sources
             from ui.report_sources import SOURCE_ERRORS, source_issue
             source = catalog.accounts.get(model['source'])
-            sources, windows = None, None
+            sources, windows, formulas, mining = None, None, None, None
             if source is not None:
                 try:
                     record = store.result(source['run'])
                     sources = local_sources(reader, record)
                     windows = record.get('window_index')
+                    formulas = record['sources'].get('market_formulas')
+                    mining = record['sources'].get('factor_mining')
                 except SOURCE_ERRORS as exc:
                     st.warning('个股输入来源待核 · ' + source_issue(exc))
             else:
                 st.warning('原训练登记缺档，个股输入来源待核。')
             daily_scores(store, scope, reader, m, catalog.accounts[account_link]['item']['account'],
-                         sources, windows=windows)
-    if st.button('查看此模型的回测',key='lab_model_account'):
-        goto('历史回测',account_link)
+                         sources, windows=windows, formulas=formulas,mining=mining)
 
 
-def daily_scores(store,scope,reader,model,account,sources,*,windows=None,frozen_contract=None):
+def daily_scores(store,scope,reader,model,account,sources,*,windows=None,frozen_contract=None,formulas=None,mining=None):
     from ui.security_day import frozen_daily_ranks, score_days, score_table
     month=select(store,scope,'month','预测月份',model['parts'])
     files=tuple((str(reader.file(ref)),ref['sha256']) for ref in model['parts'][month])
@@ -190,7 +224,8 @@ def daily_scores(store,scope,reader,model,account,sources,*,windows=None,frozen_
     data_table(table.rename(columns=dict(stock_code='股票',rank='排名',score='预测分数')))
     if code and sources is not None:
         from ui.security_day import render_security_day
-        render_security_day(reader, model, account, day, code, *sources, windows=windows, replayed_rank=replayed_rank)
+        render_security_day(reader, model, account, day, code, *sources, windows=windows,
+                            replayed_rank=replayed_rank, formulas=formulas,mining=mining)
     elif not code and sources is not None:
         st.caption('输入完整证券代码可展开证券日透视，核对原始因子、财报披露及所选账户的订单。')
 
@@ -208,13 +243,13 @@ def factor_coverage_preview(store,p):
     if not p['train']<p['validation']<p['evaluation']<=p['end']:
         st.caption('请先按顺序选择训练、验证与评价日期。')
         return
-    if p.get('candidate_policy')=='selected_factors':
+    if p.get('candidate_policy') in ('selected_factors','complete_factors'):
         for row in store.list():
             prior=resolved(row['spec'])
             if (row['state']=='complete' and prior['mode'] in ('train','coverage') and all(prior[k]==p[k]
                     for k in ('factors','candidate_policy','release','train','validation','evaluation','end','horizon'))):
                 record=store.result(row['id'])
-                if record['sources']==source_pins():
+                if record['sources']==store.input_pins(prior):
                     for item in record['results']:
                         published=item.get('prediction',item)
                         if published.get('release')==p['release'] and 'coverage' in published:
@@ -258,7 +293,7 @@ def factor_coverage_preview(store,p):
                     any(prior[k]!=p[k] for k in ('train','validation','evaluation','end','horizon'))):
                 continue
             record=store.result(row['id'])
-            if record['sources']!=source_pins():
+            if record['sources']!=source_pins(prior['factors']) or prior.get('candidate_policy','frozen_momentum')!='frozen_momentum':
                 continue
             for item in record['results']:
                 published=item.get('prediction',item)

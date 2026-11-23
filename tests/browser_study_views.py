@@ -13,12 +13,7 @@ from ui.study_catalog import Catalog
 
 def open_page(page, origin, title, link):
     page.goto(origin + '/?' + urlencode({'page':title, 'result':link}))
-    expect(page.get_by_role('heading', name=title, exact=True)).to_be_visible()
-
-
-def go(page, title):
-    page.locator('.st-key-workbench_page').get_by_text(title, exact=True).click()
-    expect(page.get_by_role('heading', name=title, exact=True)).to_be_visible()
+    expect(page.locator('.report-header h1')).to_be_visible()
 
 
 def run(port, run_id, other_id, screenshots=None):
@@ -30,7 +25,8 @@ def run(port, run_id, other_id, screenshots=None):
     study,mid = first['study'],first['model']
     assert study == second['study'] and mid != second['model']
     labels = catalog.account_labels(study,mid)
-    models = catalog.model_entries(study)
+    account_name = first['name'] or labels[link]
+    other_version = catalog.models[second['model']]['name']
     item = first['item']
     phase = 2
     records,_,_,issues = account(LabArchive(load_settings(),item),item['account']['model'],phase)
@@ -48,8 +44,8 @@ def run(port, run_id, other_id, screenshots=None):
             page.on('pageerror',lambda exc: errors.append(str(exc)))
             page.set_default_timeout(25000)
             open_page(page,origin,'模型研究',other)
-            model_box = page.locator('.st-key-page_2').get_by_role('combobox',name='训练版本',exact=True)
-            expect(model_box).to_have_value(models[second['model']])
+            expect(page.locator('.report-header h1')).to_have_text(other_version)
+            page.get_by_text('预测表现',exact=True).click()
             score_month = page.get_by_role('combobox',name='预测月份',exact=True)
             summary=page.locator('summary').filter(has_text='逐日预测分数')
             summary.wait_for()
@@ -60,12 +56,8 @@ def run(port, run_id, other_id, screenshots=None):
             choose(page,'预测月份',month)
             choose(page,'信号日',target['date'])
             open_page(page,origin,'历史回测',link)
-            account_box = page.get_by_role('combobox',name='模型账户',exact=True)
-            expect(account_box).to_have_value(labels[link])
-            account_box.click()
-            expect(page.get_by_role('option')).to_have_count(len(labels))
-            account_box.press('Escape')
-            choose(page,'相位',str(phase))
+            expect(page.locator('.report-header h1')).to_have_text(account_name)
+            choose(page,'调仓起点',str(phase))
             choose(page,'价格指数基准','中证500')
             curve = page.locator('canvas.curve')
             expect(curve).to_have_attribute('data-account',item['account']['outputs']['nav']['sha256']+':'+item['account']['model']+':base:2')
@@ -95,17 +87,17 @@ def run(port, run_id, other_id, screenshots=None):
             page.mouse.up()
             expect(curve).not_to_have_attribute('data-right',str(len(records)-1))
             span = curve.get_attribute('data-right')
-            go(page,'模型研究')
-            expect(model_box).to_have_value(models[second['model']])
+            open_page(page,origin,'模型研究',other)
+            expect(page.locator('.report-header h1')).to_have_text(other_version)
             expect(score_month).to_have_value(month)
             expect(page.get_by_role('combobox',name='信号日',exact=True)).to_have_value(target['date'])
-            go(page,'历史回测')
+            open_page(page,origin,'历史回测',link)
             for reload in (False,True):
                 if reload:
                     page.reload()
-                expect(account_box).to_have_value(labels[link])
-                expect(page.locator('.st-key-account_controls').get_by_role('combobox',name='训练版本',exact=True)).to_have_value(models[mid])
-                expect(page.get_by_role('combobox',name='相位',exact=True)).to_have_value(str(phase))
+                expect(page.locator('.report-header h1')).to_have_text(account_name)
+                expect(page.get_by_role('button',name=catalog.models[mid]['name'],exact=True)).to_be_visible()
+                expect(page.get_by_role('combobox',name='调仓起点',exact=True)).to_have_value(str(phase))
                 expect(page.get_by_role('combobox',name='价格指数基准')).to_have_value('中证500')
                 expect(curve).to_have_attribute('data-date',target['date'])
                 expect(curve).to_have_attribute('data-right',span)
@@ -117,14 +109,13 @@ def run(port, run_id, other_id, screenshots=None):
                 page.screenshot(path=str(screenshots/('ledger-mobile.png' if mobile else 'ledger-desktop.png')))
             context.close()
             context = browser.new_context(viewport=size)
-            # A restored tab with an old deep link must not reset the global last active page.
+            # Reopening the other model in a passive tab preserves this account's ledger state.
             passive=context.new_page()
             open_page(passive,origin,'模型研究',other)
-            expect(passive.get_by_role('combobox',name='训练版本',exact=True)).to_have_value(models[second['model']])
+            expect(passive.locator('.report-header h1')).to_have_text(other_version)
             passive.close()
             page = context.new_page()
-            page.goto(origin)
-            expect(page.get_by_role('heading',name='历史回测',exact=True)).to_be_visible()
+            open_page(page,origin,'历史回测',link)
             expect(page.locator('canvas.curve')).to_have_attribute('data-date',target['date'])
             expect(page.locator('canvas.curve')).to_have_attribute('data-right',span)
             assert not errors,errors

@@ -79,6 +79,8 @@ class QualityIndex:
         self.digest = ''
         self.changes = {}
         self.endpoint_gaps = None
+        self.residual_ref = None
+        self.book_ref = None
         try:
             if version == RECOVERY_VERSION:
                 release = local_json('config/target_recovery_release_v1.json')
@@ -111,6 +113,8 @@ class QualityIndex:
                     raise ValueError('覆盖汇总版本不一致')
                 self.changes = {r['factor']: r for r in summary['coverage'] if r['pool'] == 'price_volume'}
                 self.endpoint_gaps = self.reader.json(root['audit_summary'])['only_roe_roa_endpoints']
+                self.residual_ref = audit['outputs'].get('residual')
+                self.book_ref = panel['dependencies'].get('sources', {}).get('book')
             self.digest = ref['sha256']
             self.compatible = {f.key for f in self.items if root['series'].get(f.key) == asdict(f)}
             for month, part_ref in root['months'].items():
@@ -132,22 +136,25 @@ class QualityIndex:
         all_stats = [p['statistics'] for p in self.parts.values()]
         return sum(m['total'] for m in all_stats), sum(m['joint'] for m in all_stats)
 
-    def rows(self):
+    def rows(self, months=None):
+        months = self.months if months is None else months
+        total = (sum(self.parts[m]['statistics']['total'] for m in months)
+                 if all(m in self.parts and m not in self.issues for m in months) else None)
         result = []
         for f in self.items:
-            cells = [self.cell(month, f.key) for month in self.months]
-            total, _ = self.overview()
+            cells = [self.cell(month, f.key) for month in months]
             valid = sum(c['ok'] for c in cells) if all(c is not None for c in cells) else None
             result.append(
                 dict(key=f.key, name=f.name, group=f.group, cells=cells, valid=valid, total=total)
             )
         return result
 
-    def timeline(self):
+    def timeline(self, months=None):
+        months = self.months if months is None else months
         return dict(
-            months=self.months,
-            totals=[self.parts[m]['statistics']['total'] if m in self.parts else None for m in self.months],
-            rows=self.rows(),
+            months=months,
+            totals=[self.parts[m]['statistics']['total'] if m in self.parts else None for m in months],
+            rows=self.rows(months),
             reasons=REASONS,
             issues=self.issues,
         )
@@ -166,6 +173,33 @@ class QualityIndex:
         ):
             raise ValueError('逐日统计与月度不一致')
         return [dict(day=d, total=n, **v) for d, n, v in zip(day['dates'], day['totals'], values)]
+
+    def missing_securities(self, key, daily):
+        """Reconcile the pinned security ledger with the selected day's published reason counts."""
+        if not self.residual_ref or key not in self.compatible:
+            raise ValueError('本版缺少证券级缺失索引')
+        day = daily['day']
+        join, reason, params = '', 'g.reason', []
+        if key == 'bp':
+            if not self.book_ref:
+                raise ValueError('本版缺少 BP 缺失原因底稿')
+            book = self.reader.json(self.book_ref)
+            params.append(str(self.reader.file(book['outputs']['remaining'])))
+            join = """LEFT JOIN read_parquet(?) b
+                ON g.reason='ordinary_equity_scope_or_version' AND
+                (g.month_key,g.ord,g.security_id,g.trade_date)=(b.month_key,b.ord,b.security_id,b.trade_date) """
+            reason = 'coalesce(b.remaining_reason,g.reason)'
+        table = parquet(
+            self.reader.file(self.residual_ref),
+            select=f'g.stock_code,g.security_id,g.report_period::VARCHAR AS report_period,{reason} AS reason',
+            where='g ' + join + 'WHERE g.price_volume_valid AND g.month_key=? AND g.trade_date::DATE=?::DATE AND g.factor=?',
+            params=[*params, day[:7], day, key], order='ORDER BY g.stock_code,g.security_id',
+        )
+        if (table.security_id.isna().any() or table.security_id.duplicated().any()
+                or len(table) != daily['total'] - daily['ok']
+                or table.reason.value_counts().to_dict() != {k: n for k, n in daily['why'].items() if n}):
+            raise ValueError('证券级缺失数量或原因与所选交易日汇总不符')
+        return table
 
 
 def parquet(path, select='*', where='', params=(), order=''):

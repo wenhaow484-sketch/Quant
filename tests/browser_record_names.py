@@ -23,7 +23,8 @@ from ui.study_catalog import CATEGORIES, Catalog
 
 
 def edit(page, kind, new_name, *, host=None, cancel=False, invalid=False):
-    (host or page).get_by_role('button', name='修改'+kind+'名称', exact=True).click()
+    (host or page).get_by_role('button', name='管理'+kind, exact=True).click()
+    page.get_by_role('button', name='修改'+kind+'名称', exact=True).click()
     dialog = page.get_by_role('dialog')
     dialog.get_by_role('textbox', name=kind+'名称', exact=True).fill(new_name)
     if invalid:
@@ -71,28 +72,25 @@ def check_page(origin, store):
         edit(page,'运行','验收运行')
         assert store.get(run)['name']=='验收运行', '运行新名未写入隔离工作区'
         expect(page.get_by_role('heading',name='验收运行',exact=True)).to_be_visible()
-        expect(box(page,'运行记录')).to_have_value(re.compile('^验收运行 ·'), timeout=12000)
+        expect(page.get_by_text('选择运行记录',exact=True)).to_be_visible()
         page.get_by_text('实验概览',exact=True).click()
         model_row = page.locator('.st-key-model_row_'+digest(mid)[:12])
-        edit(page,'训练版本','概览改名',host=model_row)
-        expect(model_row.get_by_text('概览改名',exact=True)).to_be_visible()
-        page.goto(url('模型研究',links[0]))
-        expect(box(page,'训练版本')).to_have_value(Catalog(store).model_entries(study)[mid])
+        model_row.get_by_role('button',name='打开训练版本').click()
         edit(page,'训练版本','验收训练版本')
-        expect(box(page,'训练版本')).to_have_value(Catalog(store).model_entries(study)[mid])
+        expect(page.get_by_role('heading',name='验收训练版本',level=1)).to_be_visible()
         for i,link in enumerate(links[:3]):
             page.goto(url('历史回测',link))
             labels = Catalog(store).account_labels(study,mid)
-            expect(box(page,'模型账户')).to_have_value(labels[link])
+            expect(page.locator('.report-header h1')).to_have_text(Catalog(store).accounts[link]['name'] or labels[link])
             expect(page.get_by_text('所属运行 · 验收运行',exact=True)).to_be_visible()
             edit(page,'回测账户',['集中账户','基准账户','对照账户'][i])
-            expect(box(page,'模型账户')).to_have_value(Catalog(store).account_labels(study,mid)[link])
+            expect(page.locator('.report-header h1')).to_have_text(Catalog(store).accounts[link]['name'])
             assert parse_qs(urlsplit(page.url).query)['result']==[link]
             if i==0:
                 after = Catalog(store).account_labels(study,mid)
                 assert all(after[k]==labels[k] for k in links[1:])
         page.reload()
-        expect(box(page,'模型账户')).to_have_value(Catalog(store).account_labels(study,mid)[links[2]])
+        expect(page.locator('.report-header h1')).to_have_text('对照账户')
         page.goto(history)
         expect(page.get_by_role('heading',name='验收运行',exact=True)).to_be_visible()
         expect(box(page,'打开结果')).to_have_value(re.compile('集中账户|基准账户|对照账户'))
@@ -118,7 +116,7 @@ def check_page(origin, store):
         page.close()
         page = browser.new_page()
         page.goto(url('历史回测',links[0]))
-        expect(box(page,'模型账户')).to_have_value(Catalog(store).account_labels(study,mid)[links[0]])
+        expect(page.locator('.report-header h1')).to_have_text('集中账户')
         curve = page.locator('canvas.curve')
         ref = first['item']['account']['outputs']['nav']['sha256']
         expect(curve).to_have_attribute('data-account',re.compile('^'+ref+':'))
@@ -126,9 +124,9 @@ def check_page(origin, store):
         if local_frozen:
             page.goto(url('历史回测',local_frozen))
             edit(page,'回测账户','复用 M0 的本地账户')
-            expect(box(page,'模型账户')).to_have_value(re.compile('^复用 M0 的本地账户'))
+            expect(page.locator('.report-header h1')).to_have_text('复用 M0 的本地账户')
         page.goto(url('历史回测','frozen/price_volume_v1/M0'))
-        expect(box(page,'训练版本')).to_have_value(re.compile('^M0 ·'))
+        expect(page.get_by_role('button',name='M0',exact=True)).to_be_visible()
         expect(page.get_by_role('button',name='修改回测账户名称')).to_have_count(0)
         assert not errors,errors
         browser.close()

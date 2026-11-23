@@ -6,7 +6,7 @@ from pathlib import Path
 import streamlit as st
 
 ASSETS = Path(__file__).resolve().parent / 'assets'
-PAGES = ('数据质量', '因子库', '模型研究', '研究实验', '历史回测')
+PAGES = ('数据质量', '因子库', '研究实验')
 
 
 def esc(value):
@@ -22,9 +22,11 @@ def count(value):
 
 
 def heading(name, description, period=''):
+    stamp = f'<span class="period">{esc(period)}</span>' if period else ''
+    detail = f'<p>{esc(description)}</p>' if description else ''
     st.html(
-        f'<header class="report-header"><div><h1>{esc(name)}</h1><p>{esc(description)}</p></div>'
-        f'<span class="period">{esc(period)}</span></header>'
+        f'<header class="report-header"><div><h1>{esc(name)}</h1>{detail}</div>'
+        f'{stamp}</header>'
     )
 
 
@@ -37,6 +39,12 @@ def statistics(items):
 
 def section(title, caption=''):
     st.html(f'<div class="section-line"><h2>{esc(title)}</h2><span>{esc(caption)}</span></div>')
+
+
+def facts(items):
+    """Short labelled values, with the same reading order on narrow screens."""
+    cells = ''.join(f'<div><dt>{esc(label)}</dt><dd>{esc(value)}</dd></div>' for label, value in items)
+    st.html('<dl class="study-facts">' + cells + '</dl>')
 
 
 def grid_table(rows, columns):

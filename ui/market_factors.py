@@ -7,9 +7,9 @@ from quant_core.market_factor_store import current_market
 from quant_core.market_formula_store import formula_catalog
 from quant_core.published_experiments import PublicationReader
 from ui.market_factor_sources import MARKET_FACTORS, REASON_LABELS, MarketFactorView, release_refs
-from ui.report_layout import component, count, grid_table, heading, pct, section, statistics
+from ui.report_layout import component, count, grid_table, pct, section, statistics
 from ui.report_sources import SOURCE_ERRORS, source_issue
-from ui.view_state import saved, user_change
+from ui.view_state import saved, select, user_change
 
 
 FOLLOW_LATEST = "latest"
@@ -29,7 +29,7 @@ def watch_market_quality(settings, view=None, progress=None):
         st.warning("行情覆盖自动更新待核 · " + source_issue(exc))
 
 
-def selected_market(settings, page):
+def selected_market(settings, page, *, controls=None):
     reference, manifest = current_market(settings)
     if not reference:
         st.info("历史行情因子尚无已发布版本。")
@@ -42,12 +42,14 @@ def selected_market(settings, page):
         labels = {FOLLOW_LATEST: "自动跟随最新发布", **{key: "固定版本 · " + key[:12] for key in refs}}
     else:
         labels = {key: ("最新已发布 · " if key == latest else "历史版本 · ") + key[:12] for key in refs}
-    selection = st.selectbox("行情数据版本", labels, format_func=labels.get, key=page + "_market_release")
+    host = controls if controls is not None else st
+    selection = host.selectbox("行情数据版本", labels, format_func=labels.get, key=page + "_market_release")
     version = latest if selection == FOLLOW_LATEST else selection
     if version != latest:
         reference = refs[version]
         manifest = PublicationReader(settings).json(reference)
-    st.caption("行情发布 SHA-256 · " + reference["sha256"])
+    provenance = host if controls is not None else st.expander("行情版本凭据")
+    provenance.caption("行情发布 SHA-256 · " + reference["sha256"])
     view = MarketFactorView(settings, reference, manifest, formula_catalog(settings, reference))
     if selection == FOLLOW_LATEST:
         progress = None
@@ -55,7 +57,7 @@ def selected_market(settings, page):
             previous = set(view.cores)
             progress = view.update_pending_cores()
             if view.cores - previous:
-                st.caption("待发布月份的 Core 验收进度 SHA-256 · " + progress["sha256"])
+                provenance.caption("待发布月份的 Core 验收进度 SHA-256 · " + progress["sha256"])
         except SOURCE_ERRORS as exc:
             st.warning("最新 Core 进度待核 · " + source_issue(exc))
         watch_market_quality(settings, view, progress)
@@ -123,15 +125,16 @@ def show_drill(view, key, month, selection):
                 ("池内覆盖率", pct(cell["ok"] / part["eligible"] if part["eligible"] else None))])
     if cell["why"]:
         st.caption("池内缺失原因 · " + why_text(cell["why"]))
-    if key == 'mom_20':
-        show_momentum_seam(view, month)
-        show_return_window(view, month)
     days = view.days(key, month)
     grid_table([dict(date=row["date"], eligible=count(row["eligible"]), valid=count(row["ok"]),
                      coverage=pct(row["ok"] / row["eligible"] if row["eligible"] else None),
                      missing=why_text(row["why"]) or "—") for row in days],
                [("date", "交易日"), ("eligible", "可入池"), ("valid", "因子有效"),
                 ("coverage", "池内覆盖率"), ("missing", "缺失原因及数量")])
+    if key == 'mom_20':
+        with st.expander('月份来源与核验'):
+            show_momentum_seam(view, month)
+            show_return_window(view, month)
     if not days:
         return
     section("证券日明细")
@@ -163,36 +166,51 @@ def show_drill(view, key, month, selection):
         st.caption("公式分区 SHA-256 · " + view.formula_part(key, month)["data"]["sha256"])
 
 
+def visible_months(store, scope, periods):
+    years = sorted({m[:4] for m in periods}, reverse=True)
+    if not years:
+        return []
+    previous = saved(store, scope).get("cell") or {}
+    last_year = str(previous.get("month", ""))[:4]
+    year = select(store, scope, "year", "时间轴年份", [*years, "全部年份"],
+                  default=last_year if last_year in years else years[0],
+                  labeler=lambda value: "全部历史" if value == "全部年份" else value)
+    return [m for m in periods if year == "全部年份" or m.startswith(year)]
+
+
 def market_quality(settings):
-    heading("数据质量", "按月查看历史行情、当日候选和因子覆盖，可下钻至证券原始行情。")
-    view = selected_market(settings, "quality")
+    overview = st.container()
+    sources = st.expander("版本与口径")
+    view = selected_market(settings, "quality", controls=sources)
     if view is None:
         return
     periods = view.months
-    section("行情因子覆盖时间轴", f"{periods[0]} 至 {periods[-1]} · 已发布 {len(view.parts)} / {len(periods)} 个月")
-    st.caption(f"行情底表（Core）待验收 {len(periods) - len(view.cores)} 个月 · "
-               f"底表已验收、行情因子待发布 {len(view.cores) - len(view.parts)} 个月")
-    statistics([("已发布月份的全部证券日", count(sum(p["rows"] for p in view.parts.values()))),
-                ("当日可入池证券日", count(sum(p["eligible"] for p in view.parts.values()))),
-                ("可查看的行情因子", count(len(view.names)))])
     store = LabStore(settings)
     selection = st.session_state.quality_market_release
     scope = "quality/market/" + selection
+    with overview:
+        section("行情因子覆盖时间轴", f"{periods[0]} 至 {periods[-1]}")
+        mode = '跟随最新发布' if selection == FOLLOW_LATEST else '固定版本'
+        missing_core, waiting = len(periods) - len(view.cores), len(view.cores) - len(view.parts)
+        st.markdown(f"**月份发布进度 {len(view.parts)} / {len(periods)}**　·　底表待验收 {missing_core} 个月"
+                    f"　·　因子待发布 {waiting} 个月　·　{mode} {view.reference['sha256'][:8]}")
+    sources.caption(f"已发布月份共 {sum(p['rows'] for p in view.parts.values()):,} 个证券日，"
+                    f"其中当日可入池 {sum(p['eligible'] for p in view.parts.values()):,} 个证券日。"
+                    f"矩阵内 {len(view.names)} 项因子均按当月可入池证券日计算覆盖率。")
     selected = saved(store, scope).get("cell")
-    year = st.selectbox("时间轴年份", ["全部年份", *sorted({m[:4] for m in periods})],
-                        key="market_year_" + selection)
-    months = [m for m in periods if year == "全部年份" or m.startswith(year)]
+    months = visible_months(store, scope, periods)
     widget = "market_matrix_" + selection
-    if selected and (selected["factor"] not in view.names or selected["month"] not in months):
+    if selected and (selected["factor"] not in view.names or selected["month"] and selected["month"] not in months):
         selected = None
 
     def choose():
         cell = st.session_state[widget].cell
-        if isinstance(cell, dict) and cell.get("month") in months and cell.get("factor") in view.names:
+        if (isinstance(cell, dict) and cell.get("factor") in view.names
+                and "month" in cell and (cell["month"] is None or cell["month"] in months)):
             user_change(store, scope, cell={"month": cell["month"], "factor": cell["factor"]})
 
     component("timeline")(data=view.timeline(months, selected), key=widget, on_cell_change=choose)
-    if selected:
+    if selected and selected["month"]:
         show_drill(view, selected["factor"], selected["month"], selection)
 
 

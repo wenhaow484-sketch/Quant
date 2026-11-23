@@ -33,7 +33,7 @@ def check_page(origin,store):
         expect(page.get_by_role('combobox',name='暴露估值日')).to_have_count(0)
         page.goto(ledger(pilot['prefix_checks']['full_cash']['run']))
         expect(page.get_by_text('选股、成交和仓位归因',exact=True)).to_be_visible(timeout=60000)
-        choose(page,'相位','19')
+        choose(page,'调仓起点','19')
         expect(page.get_by_text('持股及成交差异 +0.00',exact=False)).to_be_visible()
         expect(page.get_by_text('现金 +8.35',exact=False)).to_be_visible()
         page.get_by_text('候选分母与期末未退出持仓',exact=True).click()

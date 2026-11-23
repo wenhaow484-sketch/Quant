@@ -1,15 +1,16 @@
 """Historical, cost-inclusive accounts. Index choice only affects the comparator."""
 
 from functools import partial
+from math import isfinite
 
 import streamlit as st
 
-from ui.report_layout import component, grid_table, heading, pct, section, statistics
+from ui.report_layout import component, facts, grid_table, heading, pct, section, statistics
 from ui.record_names import rename_button
 from ui.report_sources import Archive, BENCHMARKS, SOURCE_ERRORS, account, benchmark, source_issue
 from quant_core.lab_store import LabStore
 from ui.lab_results import LabArchive
-from ui.study_catalog import Catalog, FROZEN, study_meta, study_picker
+from ui.study_catalog import Catalog, FROZEN, study_issues, study_meta, study_picker
 from ui.view_state import disclosure, saved, select, user_change, widget_key
 
 
@@ -26,15 +27,19 @@ def ledger_curve(store,scope,data):
         data=data|dict(viewKey=key,selection=saved(store,scope).get('selection')))
 
 
-def backtest_page(settings):
-    heading('历史回测', '在成本后净值曲线上选一天，查看该账户的收盘持仓和成交。')
+def backtest_page(settings,*,context=None,catalog=None):
+    if not context:
+        heading('历史回测', '在成本后净值曲线上选一天，查看该账户的收盘持仓和成交。')
     store = LabStore(settings)
-    catalog = Catalog(store)
-    target = catalog.target(st.session_state.pop('_open_result', None))
+    catalog = catalog or Catalog(store)
+    target = context or catalog.target(st.session_state.pop('_open_result', None))
     with st.container(key='account_controls'):
-        groups = st.container()
-        a,b,c,d = st.columns([1.2,1.3,1.4,.55])
-        study = study_picker(catalog, 'backtest', target, host=a, group_host=groups)
+        if context:
+            study = target['study']
+        else:
+            groups = st.container()
+            a,b,c = st.columns([1.2,1.3,1.4])
+            study = study_picker(catalog, 'backtest', target, host=a, group_host=groups)
         if not study:
             return
         scope = 'backtest/' + study
@@ -45,7 +50,7 @@ def backtest_page(settings):
             study_meta(catalog, study)
             st.info('此实验还没有已发布的回测账户。')
             return
-        mid = select(store, scope, 'model', '训练版本', models, labeler=models.get, force=target.get('model'),
+        mid = target['model'] if context else select(store, scope, 'model', '训练版本', models, labeler=models.get, force=target.get('model'),
                      host=b, mutable_labels=True)
         scope += '/' + mid
         item = None
@@ -56,21 +61,27 @@ def backtest_page(settings):
             labels = {key:f'持仓 {contract.max_positions} 只 · {contract.initial_cash/10000:g} 万元 · 基础成本'}
         else:
             labels = catalog.account_labels(study, mid)
-        key = select(store, scope, 'account', '模型账户', labels, labeler=labels.get, force=target.get('link'),
-                     host=c, mutable_labels=True)
+        if context:
+            key = target['link']
+            custom = catalog.accounts.get(key,{}).get('name')
+            heading(custom or labels[key], '回测账户')
+        else:
+            key = select(store,scope,'account','模型账户',labels,labeler=labels.get,force=target.get('link'),
+                         host=c,mutable_labels=True)
         if not archive:
             entry = catalog.accounts[key]
             item = entry['item']
-            rename_button(c, '回测账户', key, entry['name'], partial(store.rename_account, entry['run'], entry['case_index']))
             archive = LabArchive(settings,item)
             cell = item['account']['model']
-        phase = select(store, scope + '/' + key, 'phase', '相位', archive.plan.phases, host=d)
-        meta, bench = st.columns([2,1],vertical_alignment='center')
-        with meta:
-            study_meta(catalog, study, mid)
+        phase_col, bench, manage = st.columns([2,2,1],vertical_alignment='bottom')
+        phase = select(store, scope + '/' + key, 'phase', '调仓起点', archive.plan.phases, host=phase_col,
+                       help='0 代表从第一个可调仓日开始，1 代表推迟一个交易日。净值、持仓和费用随起点切换。')
         choice = select(store, scope + '/' + key, 'benchmark', '价格指数基准', BENCHMARKS, host=bench)
+        if item:
+            rename_button(manage, '回测账户', key, entry['name'], partial(store.rename_account, entry['run'], entry['case_index']))
+        study_issues(catalog,study)
         if st.query_params.get('result') and st.query_params['result'] != key:
-            st.query_params.from_dict({'page':'历史回测','result':key})
+            st.query_params.from_dict({'page':'研究实验','view':'account','result':key})
     rows, stats, phases, issues = account(archive, cell, phase)
     index = None
     if BENCHMARKS[choice]:
@@ -80,30 +91,35 @@ def backtest_page(settings):
             st.warning('基准曲线待核 · ' + source_issue(exc))
     gap = stats['total_return'] - (index[-1] - 1) if index is not None else None
     period = rows[0]['date'] + ' — ' + rows[-1]['date']
-    costs='基础成本'
-    if item:
-        p=item['spec']
-        costs='分段费率' if p['segments'] else '固定费率'
-        st.caption('所属运行 · '+catalog.runs[entry['run']]['name'])
-        st.caption(f"期初资金 {p['initial_cash']:,.2f} 元 · 最多 {p['positions']} 只 · 持有 {p['hold']} 日 · 间隔 {p['interval']} 日")
-        with disclosure(store,scope+'/'+key,'costs_open','查看本账户费用'):
-            for r in [dict(date='基础费率',**p['fees']),*p['segments']]:
-                st.write(f"{r['date']} · 佣金万分之 {r['commission']*10000:g}，最低 {r['minimum']:g} 元 · 卖出印花税万分之 {r['stamp']*10000:g} · 滑点 {r['slippage']*10000:g} 基点")
-    section('净值与持仓', period + ' · '+costs+' · ' + str(len(rows)) + ' 个交易日')
+    returns = phases.total_return
+    complete = returns.notna().all() and all(isfinite(v) for v in returns)
+    section('净值与持仓', f'{period} · {len(rows)} 个交易日 · 本账户登记 {len(phases)} 个调仓起点')
     statistics(
         [
-            ('累计收益', pct(stats['total_return'])),
-            ('年化收益', pct(stats['annualized_return'])),
-            ('最大回撤', pct(stats['max_drawdown'])),
-            ('相对基准收益差（百分点）', f'{gap*100:+.2f}' if gap is not None else '—'),
+            (f'起点 {phase} · 扣费后累计收益', pct(stats['total_return'])),
+            ('全部起点 · 扣费收益中位数', pct(returns.median()) if complete else '待核'),
+            ('本起点最大回撤', pct(stats['max_drawdown'])),
+            ('本起点相对基准收益差（百分点）', f'{gap*100:+.2f}' if gap is not None else '—'),
         ]
     )
     account_id = archive.cells[cell][2] + ':' + cell + ':base:' + str(phase)
     chart_scope = scope + '/' + key + '/' + str(phase)
-    ledger_curve(store,chart_scope,dict(account=account_id,name=cell+' · 成本后净值',
+    if not complete:
+        st.warning('部分调仓起点缺少完整的累计收益，无法计算全部起点的中位数。')
+    ledger_curve(store,chart_scope,dict(account=account_id,name=f'起点 {phase} · 成本后净值',
                                        rows=rows,index=index,benchmark=choice,issues=issues))
     st.caption('净值以期初资金为 1。价格指数以账户首日开盘为 1，按各交易日收盘估值，不含红利再投资。')
+    contract = archive.plan.backtest
+    horizon = catalog.models[mid]['prediction']['horizon'] if item else archive.plan.label['horizon']
+    facts([('预测未来收益', f'{horizon} 个交易日'), ('账户持有', f'{contract.hold_market_days} 个交易日'),
+           ('选股间隔', f'{contract.rebalance_interval} 个交易日'), ('持仓上限', f'{contract.max_positions} 只'),
+           ('期初资金', f'{contract.initial_cash:,.0f} 元')])
     if item:
+        st.caption('所属运行 · '+catalog.runs[entry['run']]['name'])
+        p = item['spec']
+        with disclosure(store,scope+'/'+key,'costs_open','查看本账户费用'):
+            for r in [dict(date='基础费率',**p['fees']),*p['segments']]:
+                st.write(f"{r['date']} · 佣金万分之 {r['commission']*10000:g}，最低 {r['minimum']:g} 元 · 卖出印花税万分之 {r['stamp']*10000:g} · 滑点 {r['slippage']*10000:g} 基点")
         from ui.selection_attribution import show_attribution,show_study_comparison
         show_attribution(archive.reader,item['account'],phase,key)
         show_study_comparison(archive.reader,study,key,item['account']['end'])
@@ -111,6 +127,7 @@ def backtest_page(settings):
     grid_table(
         [
             dict(
+                annual=pct(stats['annualized_return']),
                 vol=pct(stats['volatility']),
                 sharpe=f"{stats['sharpe']:.3f}" if stats['sharpe'] is not None and stats['sharpe']==stats['sharpe'] else '—',
                 turn=f"{stats['turnover']:.2f} 倍",
@@ -122,6 +139,7 @@ def backtest_page(settings):
             )
         ],
         [
+            ('annual', '扣费后年化收益'),
             ('vol', '年化波动'),
             ('sharpe', '夏普'),
             ('turn', '期间换手'),
@@ -132,7 +150,7 @@ def backtest_page(settings):
             ('empty', '空仓天数'),
         ],
     )
-    with disclosure(store,scope+'/'+key,'phases_open','查看全部 ' + str(len(phases)) + ' 个相位'):
+    with disclosure(store,scope+'/'+key,'phases_open','查看全部 ' + str(len(phases)) + ' 个调仓起点'):
         grid_table(
             [
                 dict(
@@ -147,7 +165,7 @@ def backtest_page(settings):
                 for r in phases.itertuples()
             ],
             [
-                ('phase', '相位'),
+                ('phase', '调仓起点'),
                 ('ret', '累计收益'),
                 ('ann', '年化收益'),
                 ('mdd', '最大回撤'),

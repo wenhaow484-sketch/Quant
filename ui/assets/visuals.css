@@ -14,3 +14,15 @@
 .detail{margin-top:10px;font-size:13px;color:#3c5545;white-space:pre-line}.curve{display:block;width:100%;height:325px;cursor:crosshair;touch-action:pan-y}.curve:focus-visible{outline:2px solid #2e6551}.caption{font-size:12px;color:#586a5d}.chart-key{display:inline-flex;align-items:center;gap:6px;margin-right:18px;font-weight:600}.line{display:inline-block;width:21px;border-top:3px solid #176452}.line.index{border-color:#ac7340;border-top-style:dashed}
 .book{margin-top:15px;border-top:1px solid #d9dfd3;padding-top:12px}.book h3{font:600 21px Georgia,"SimSun",serif;margin:0;color:#204a38}.book h4{font-size:14px;margin:10px 0 4px}.book p{margin:4px 0;color:#46604e}.book .twocol{display:grid;grid-template-columns:1fr 1fr;gap:24px}.book table{width:100%;border-collapse:collapse;font-size:12px}.book th,.book td{text-align:right;white-space:nowrap;padding:6px 5px;border-bottom:1px solid #dee3d9}.book th{font-weight:600;color:#556b59;background:#f1f4eb}.book th:first-child,.book td:first-child{text-align:left}.book-scroll{overflow-x:auto}.quality-help{font-size:12px;color:#536c59;margin:8px 0 0}
 @media(max-width:650px){.surface{padding:12px 8px}.heat .label{width:115px;font-size:12px}.heat{min-width:940px}.legend{gap:4px 10px}.book .twocol{grid-template-columns:1fr;gap:5px}.curve{height:265px}}
+.month-list-view{display:none}
+@media(max-width:650px){
+  .timeline-surface>.scroller,.timeline-surface>.legend,.timeline-surface>.tip{display:none}
+  .month-list-view{display:block}
+  .month-factor-label{display:grid;gap:4px;color:#41574b;font-size:13px}
+  .month-factor{min-height:44px;width:100%;font:inherit;color:#203a30;background:#fffef9;border:1px solid #afbcaf;border-radius:5px;padding:4px 8px}
+  .month-options{margin-top:8px;overflow-y:auto;max-height:245px;overscroll-behavior-y:auto}
+  .month-item{width:100%;min-height:46px;display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:10px;text-align:left;padding:7px 9px;border:0;border-bottom:1px solid #dce3d9;background:transparent;color:#243d31;font:inherit;font-variant-numeric:tabular-nums;cursor:pointer}
+  .month-status{width:10px;height:10px;border-radius:2px}.month-value{text-align:right}
+  .month-item[aria-pressed=true]{background:#e7efe8;box-shadow:inset 3px 0 #176452}
+  .month-item:focus-visible,.month-factor:focus-visible{outline:2px solid #176452;outline-offset:-2px}
+}

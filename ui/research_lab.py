@@ -16,7 +16,8 @@ from quant_core.ml_finance_panel import FEATURE_NAMES
 from ui.lab_results import compare,show_coverage,data_table,factor_coverage_preview,goto
 from ui.report_layout import esc,heading,section
 from ui.record_names import rename_button
-from ui.study_catalog import Catalog,CATEGORIES,FROZEN,dated_labels,local_date,study_meta,study_picker
+from ui.report_sources import SOURCE_ERRORS, source_issue
+from ui.study_catalog import Catalog,CATEGORIES,FROZEN,dated_labels,local_date,study_meta
 from ui.view_state import activate_page,disclosure,named_widget_key,remember,saved,select,text_field,user_change
 from ui.lab_methods import (method_controls, task_details, diagnostic_view, FEATURE_LABELS, TARGET_LABELS,
                             STAMP_LABELS, BENCHMARK_LABELS)
@@ -115,11 +116,19 @@ def model_form(p,store):
     a,b=st.columns(2)
     p['release']=a.selectbox('财务数据版本',FINANCE,index=FINANCE.index(p['release']),format_func=finance_label,**editor_input('le_release'))
     p['algorithm']=b.selectbox('算法',ALGORITHMS,index=ALGORITHMS.index(p['algorithm']),**editor_input('le_algo'))
-    st.caption('量价版本 · 已冻结的 70 个月日线、历史股票池及五项量价因子')
+    st.caption('训练使用已冻结的 70 个月日线与历史股票池。登记公式按同月行情和证券身份关联。')
     catalog={f.key:f for f in factors_for_version(p['release'])}
-    old_windows=[f[4:] for f in p['factors'] if f not in catalog]
-    p['factors']=list(st.multiselect('输入因子',list(catalog),default=[f for f in p['factors'] if f in catalog],
-        format_func=lambda k:catalog[k].name,**editor_input('le_factors')))
+    from quant_core.lab_market_formulas import catalog as formula_catalog
+    formulas = formula_catalog()['factors']
+    from quant_core.factor_mining import release
+    from quant_core.mining_catalog import versions
+    for pin in reversed(versions(store.settings)):
+        _,mining=release(store.settings,pin)
+        formulas |= {k:mining['factors'][k]|{'definition_sha256':pin['sha256']} for k in mining['admitted']}
+    names = {k:f.name for k,f in catalog.items()} | {k:f['name'] for k,f in formulas.items()}
+    old_windows=[f[4:] for f in p['factors'] if f not in names and f.startswith('mom_')]
+    p['factors']=list(st.multiselect('输入因子',list(names),default=[f for f in p['factors'] if f in names],
+        format_func=names.get,**editor_input('le_factors')))
     a,b=st.columns(2)
     p['horizon']=a.number_input('预测未来多少个交易日',1,1389,p['horizon'],**editor_input('le_horizon'))
     windows=b.text_input('额外动量窗口（回看交易日）',','.join(old_windows),placeholder='例如 40 或 40,60',**editor_input('le_mom'))
@@ -131,11 +140,17 @@ def model_form(p,store):
             if f not in p['factors']:
                 p['factors'].append(f)
     st.caption('5、10、20 日收益标签已发布。其他期限和新增动量可先生成核验，训练时也可自动复用。')
-    policies=['selected_factors','frozen_momentum']
-    p['candidate_policy']=st.selectbox('评分候选口径',policies,index=policies.index(p['candidate_policy']),
-        format_func=lambda k:'所选因子至少一项可用' if k=='selected_factors' else '冻结共同样本 · 三动量历史完整',
-        **editor_input('le_candidate_policy'))
-    method_controls(p,editor_input)
+    policies={'selected_factors':'所选因子至少一项可用','frozen_momentum':'冻结共同样本 · 三动量历史完整',
+              'complete_factors':'所选因子全部可用'}
+    fixed=p['algorithm'] in ('SingleFactor','EqualRank')
+    if fixed:
+        p.update(candidate_policy='complete_factors',feature_transform='raw',target_transform='raw',missing_flags=False,
+                 schedule='static')
+        st.caption('固定评分规则使用全部所选因子均有效的股票；单因子规则按列表第一项排序，等权规则按同日分位数均值排序。')
+    else:
+        p['candidate_policy']=st.selectbox('评分候选口径',policies,index=list(policies).index(p['candidate_policy']),
+            format_func=policies.get,**editor_input('le_candidate_policy'))
+        method_controls(p,editor_input)
     a,b=st.columns(2)
     p['train']=input_date_in(a,'训练开始','train',p)
     p['validation']=input_date_in(b,'验证开始','validation',p)
@@ -148,13 +163,19 @@ def model_form(p,store):
     if details.open:
         with details:
             for f in p['factors']:
+                if f in formulas:
+                    st.write(f"{names[f]} · {formulas[f]['expression']} · {formulas[f]['definition_sha256'][:12]}")
+                    continue
                 it=catalog.get(f)
                 st.write(f'{it.name} · {it.formula} · {it.version}' if it else f'{f[4:]} 日动量 · 今日后复权收盘价 ÷ 窗口起点收盘价 − 1')
             factor_coverage_preview(store,p)
-    p['schedule']=st.selectbox('模型更新',['static','quarterly'],index=int(p['schedule']=='quarterly'),
-        format_func=lambda k:'一次训练' if k=='static' else '按季度扩展重训',**editor_input('le_schedule'))
+    if not fixed:
+        p['schedule']=st.selectbox('模型更新',['static','quarterly'],index=int(p['schedule']=='quarterly'),
+            format_func=lambda k:'一次训练' if k=='static' else '按季度扩展重训',**editor_input('le_schedule'))
     with disclosure(editor_store,scope,'algorithm_open','算法参数'):
-        if p['algorithm']=='IdentityHash':
+        if fixed:
+            st.caption('此规则无需拟合参数。')
+        elif p['algorithm']=='IdentityHash':
             st.caption('同池对照按固定盐、信号日与证券身份的 SHA-256 顺序选股。')
         elif p['algorithm']=='Ridge':
             p['alpha']=st.number_input('正则强度',0.000001,1e8,float(p['alpha']),format='%.6f',**editor_input('le_alpha'))
@@ -372,12 +393,13 @@ def edit(store,catalog,study):
             if st.button('保存草稿',width='stretch'):
                 submit(store,study,p,'draft')
             if p['mode']=='train':
-                if st.button('核对区间覆盖',width='stretch'):
-                    submit(store,study,p,'coverage')
-                if st.button('生成并核验窗口',width='stretch'):
-                    submit(store,study,p,'prepare')
-                if st.button('运行因子诊断',width='stretch'):
-                    submit(store,study,p,'diagnose')
+                with st.expander('数据检查'):
+                    if st.button('核对区间覆盖',width='stretch'):
+                        submit(store,study,p,'coverage')
+                    if st.button('生成并核验窗口',width='stretch'):
+                        submit(store,study,p,'prepare')
+                    if st.button('运行因子诊断',width='stretch'):
+                        submit(store,study,p,'diagnose')
             st.caption('已暂存 · 返回此实验可继续编辑')
 
 
@@ -397,8 +419,18 @@ def history(store,catalog,study):
         return
     by={r['id']:r for r in rows}
     labels=dated_labels((r['id'],r['name']+' · '+STATE[r['state']],r['created']) for r in rows)
-    key=select(store,'lab/'+study,'run','运行记录',by,labeler=labels.get,
-               force=st.session_state.pop('lab_selected',None),mutable_labels=True)
+    scope='lab/'+study
+    linked=st.session_state.pop('lab_selected',None)
+    key=linked or st.query_params.get('experiment') or saved(store,scope).get('run')
+    if key not in by:
+        key=next(iter(by))
+    remember(store,scope,run=key)
+    with st.expander('选择运行记录'):
+        query=st.text_input('查找本实验的运行',key='find_run_'+study).strip().casefold()
+        records=[r for r in rows if query in labels[r['id']].casefold()]
+        for r in page_rows(records,'runs_'+study,query):
+            if st.button(labels[r['id']],key='run_record_'+r['id'],width='stretch'):
+                open_study(store,study,'history',r['id'])
     if st.query_params.get('experiment')!=key:
         st.query_params.from_dict({'page':'研究实验','experiment':key})
     row=by[key]
@@ -480,6 +512,7 @@ def history(store,catalog,study):
 
 
 def open_study(store,study,tab=None,run=None,*,opened_link=False):
+    st.session_state.pop('lab_detail',None)
     if not opened_link:
         activate_page(store)
     remember(store,'lab',active=study)
@@ -487,43 +520,105 @@ def open_study(store,study,tab=None,run=None,*,opened_link=False):
         st.session_state.lab_pending_tab=tab
     if run:
         st.session_state.lab_selected=run
-    st.query_params.from_dict({'page':'研究实验',**({'experiment':run} if run else {})})
+    st.query_params.from_dict({'page':'研究实验',**({'study':study} if study else {}),**({'experiment':run} if run else {})})
     st.rerun()
 
 
+def return_to_directory(catalog,study):
+    category = 'example' if study in FROZEN else catalog.studies[study]['category']
+    st.session_state['lab_directory_category'] = category
+    open_study(catalog.store,None)
+
+
+def page_rows(rows,scope,query=''):
+    limit=12
+    if len(rows)<=limit:
+        return rows
+    pages=(len(rows)+limit-1)//limit
+    page=st.number_input('页码',min_value=1,max_value=pages,value=1,step=1,key=scope+'_'+digest(query)[:10])
+    return rows[(page-1)*limit:page*limit]
+
+
 def directory(store,catalog):
-    a,b=st.columns([3,1])
+    a,b=st.columns([3,1],vertical_alignment='center')
     with a:
-        section('实验目录')
+        heading('研究实验','按活动日期查找实验，打开训练版本和回测账户。')
     with b.popover('新建实验',width='stretch'):
         with st.form('new_study',clear_on_submit=True):
             name=st.text_input('实验名称',max_chars=100,placeholder='例如：短周期动量研究')
             if st.form_submit_button('创建并打开',type='primary'):
                 open_study(store,store.new_study(name),'overview')
     category=select(store,'directory','category','实验目录',CATEGORIES,labeler=CATEGORIES.get,
-                    kind='radio',label_visibility='collapsed')
-    query=text_field(store,'directory/'+category,'query','查找实验',placeholder='输入实验名称',label_visibility='collapsed').strip().casefold()
-    studies=[s for s in catalog.studies.values() if s['category']==category and query in s['name'].casefold()]
+                    kind='radio',label_visibility='collapsed',force=st.session_state.pop('lab_directory_category',None))
+    items=[s for s in catalog.studies.values() if s['category']==category]
+    groups=list(FROZEN) if category=='example' else []
+    events={s['id']:catalog.event_dates(s['id']) for s in items}
+    unavailable={}
+    for group in groups:
+        try:
+            events[group]=catalog.event_dates(group)
+        except SOURCE_ERRORS as exc:
+            unavailable[group]=source_issue(exc)
+    dates=sorted({d for values in events.values() for d in values},reverse=True)
+    left,right=st.columns([1,2])
+    chosen=select(store,'directory/'+category,'event_date','实验活动日期',['全部日期',*dates],host=left)
+    with right:
+        query=text_field(store,'directory/'+category,'query','查找实验',placeholder='输入实验名称').strip().casefold()
+    st.caption('按实验创建、模型训练或账户发布的本地日期查找。')
+    studies=[s for s in items if query in s['name'].casefold() and (chosen=='全部日期' or chosen in events[s['id']])]
     dated=dated_labels((s['id'],s['name'],s['created']) for s in studies)
-    if not studies:
+    if studies:
+        st.caption(f'匹配 {len(studies)} 个实验 · {chosen}')
+    if not studies and category=='mine':
         st.caption('没有匹配的实验。' if query else '这里还没有实验。')
-    for s in studies:
+    for s in page_rows(studies,'directory_'+category,chosen+query):
         study=s['id']
         n,m=catalog.counts(study)
         with st.container(key='study_row_'+study):
             title,meta=st.columns([1.5,1],vertical_alignment='center')
             if title.button(s['name'],key='open_'+study,width='stretch'):
-                open_study(store,study)
+                open_study(store,study,'overview')
             created=dated[study].removeprefix(s['name']+' · ')
             meta.html(f'<div class="study-meta"><time>创建 {esc(created)}</time><span>{n} 个版本 · {m} 个账户</span></div>')
     if category=='example':
         section('冻结研究档案')
         for group,name in FROZEN.items():
-            if query in name.casefold() and st.button(name+' · 归档登记 '+local_date(catalog.frozen_date(group)),key='archive_'+group):
-                goto('模型研究',f'frozen/{group}/'+('M0' if group=='price_volume_v1' else 'M0_static'))
+            if query not in name.casefold():
+                continue
+            if group in unavailable:
+                st.warning(name+' · 归档来源待核 · '+unavailable[group])
+            elif ((chosen=='全部日期' or chosen in events[group])
+                  and st.button(name+' · 归档登记 '+local_date(catalog.frozen_date(group)),key='archive_'+group)):
+                open_study(store,group)
+        topics = disclosure(store,'directory/example','topics','历史研究专题')
+        if topics.open:
+            with topics:
+                from ui.market_factor_research import research_page
+                from ui.report_models import archived_research
+                research_page(store.settings)
+                archived_research(store.settings)
 
 
 def overview(store,catalog,study):
+    models=catalog.model_entries(study)
+    section('训练版本与账户', f'{len(models)} 个版本')
+    if not models:
+        st.caption('训练完成或首次引用预测后，模型和账户会列在这里。')
+    keys=list(models)
+    if len(keys)>6:
+        query=st.text_input('查找训练版本',key='find_model_'+study).strip().casefold()
+        keys=page_rows([k for k in keys if query in models[k].casefold()],'versions_'+study,query)
+    for mid in keys:
+        model=catalog.models[mid]
+        accounts=catalog.by_study[study][mid]
+        stamp=model['created'] or (catalog.frozen_date(model['owner']) if model['owner'] in FROZEN else None)
+        with st.container(key='model_row_'+digest(mid)[:12]):
+            a,b,c=st.columns([2,1,1],vertical_alignment='center')
+            pred=model['prediction']
+            a.html(f'<div class="model-row"><strong>{esc(model["name"])}</strong><small>{esc(pred.get("algorithm","XGBoost"))} · 预测 {int(pred["horizon"])} 日 · {esc(model["clock"])} {esc(local_date(stamp))}</small></div>')
+            if b.button('打开训练版本',key='eval_'+mid,width='stretch'):
+                goto('模型研究',accounts[0])
+            c.caption(f'{len(accounts)} 个回测账户')
     train,replay=st.columns(2)
     if train.button('新增训练配置',width='stretch'):
         seed(store,study,defaults()|{'mode':'train','name':'新训练'})
@@ -532,61 +627,83 @@ def overview(store,catalog,study):
         source=next((catalog.models[k]['source'] for k in catalog.by_study[study] if catalog.models[k]['source']), 'M0')
         seed(store,study,defaults()|{'source':source})
         open_study(store,study,'edit')
-    models=catalog.model_entries(study)
-    section('训练版本与账户')
-    if not models:
-        st.caption('训练完成或首次引用预测后，模型和账户会列在这里。')
-    for mid in models:
-        model=catalog.models[mid]
-        accounts=catalog.by_study[study][mid]
-        stamp=model['created'] or (catalog.frozen_date(model['owner']) if model['owner'] in FROZEN else None)
-        with st.container(key='model_row_'+digest(mid)[:12]):
-            a,b,c=st.columns([2,1,1],vertical_alignment='center')
-            pred=model['prediction']
-            a.html(f'<div class="model-row"><strong>{esc(model["name"])}</strong><small>{esc(pred.get("algorithm","XGBoost"))} · 预测 {int(pred["horizon"])} 日 · {esc(model["clock"])} {esc(local_date(stamp))}</small></div>')
-            if not pred.get('frozen_cell'):
-                rename_button(a, '训练版本', mid, model['name'], partial(store.rename_model, mid))
-            if b.button('模型评价',key='eval_'+mid,width='stretch'):
-                goto('模型研究',accounts[0])
-            if c.button(f'{len(accounts)} 个回测账户',key='accounts_'+mid,width='stretch'):
-                previous=saved(store,'backtest/'+study+'/'+mid).get('account')
-                goto('历史回测',previous if previous in accounts else accounts[0])
 
 
 def lab_page(settings):
-    heading('研究实验','选择研究数据源，查看因子诊断或比较模型与账户。')
-    if st.session_state.get('_open_result'):
-        st.session_state['lab_source'] = '冻结模型与账户'
-    source = st.radio('研究数据源', ['冻结模型与账户','历史行情因子'], horizontal=True, key='lab_source')
-    if source == '历史行情因子':
-        from ui.market_factor_research import research_page
-        research_page(settings)
-        return
     store=LabStore(settings)
     catalog=Catalog(store)
+    detail=st.session_state.get('lab_detail')
+    if detail:
+        view,link=detail
+        if not link:
+            # A saved five-tab navigation may contain only the page, without a URL selection.
+            scope='models' if view=='模型研究' else 'backtest'
+            group=saved(store,scope).get('group','mine')
+            owner=saved(store,scope+'/'+group).get('study')
+            mid=saved(store,scope+'/'+str(owner)).get('model')
+            accounts=catalog.by_study.get(owner,{}).get(mid,[])
+            previous=saved(store,scope+'/'+str(owner)+'/'+str(mid)).get('account')
+            link=(previous if previous in accounts else (accounts[0] if accounts else None))
+            if owner in FROZEN and mid:
+                link=f'frozen/{owner}/{mid}'
+        if link:
+            context=catalog.target(link)
+            owner,mid=context['study'],context['model']
+            title=FROZEN.get(owner) or catalog.studies[owner]['name']
+            version=mid if owner in FROZEN else catalog.models[mid]['name']
+            with st.container(key='lab_breadcrumb',horizontal=True,gap='small',vertical_alignment='center'):
+                if st.button('实验目录',key='crumb_root'):
+                    return_to_directory(catalog,owner)
+                divider='<span class="crumb-sep" aria-hidden="true">›</span>'
+                st.html(divider,width='content')
+                if st.button(title,key='crumb_study'):
+                    open_study(store,owner,'overview')
+                if view=='历史回测':
+                    st.html(divider,width='content')
+                    if st.button(version,key='crumb_version'):
+                        goto('模型研究',link)
+            if view=='模型研究':
+                from ui.lab_results import model_view
+                heading(version,'训练版本')
+                model_view(settings,context=context,catalog=catalog)
+            else:
+                from ui.report_backtest import backtest_page
+                backtest_page(settings,context=context,catalog=catalog)
+            return
+        st.session_state.pop('lab_detail',None)
     target=st.session_state.pop('_open_result',None)
     if target:
         if target not in catalog.runs:
             st.warning('链接中的运行未找到。')
         else:
             open_study(store,catalog.runs[target]['study_id'],'history',run=target,opened_link=True)
-    study=saved(store,'lab').get('active')
+    study=st.query_params.get('study') or saved(store,'lab').get('active')
     try:
+        if study in FROZEN:
+            from ui.report_sources import Archive
+            heading(FROZEN[study],'冻结研究档案')
+            if st.button('返回实验目录'):
+                return_to_directory(catalog,study)
+            archive=Archive(settings,study)
+            for cell in archive.cells:
+                if st.button(cell+' · XGBoost · 20 日',key='frozen_'+cell,width='stretch'):
+                    goto('模型研究',f'frozen/{study}/{cell}')
+            return
         if study not in catalog.studies:
             directory(store,catalog)
             return
         name,edit_col,back=st.columns([3,1,1],vertical_alignment='center')
         with name:
-            section(catalog.studies[study]['name'])
+            heading(catalog.studies[study]['name'],'研究实验')
         rename_button(edit_col, '实验', study, catalog.studies[study]['name'], partial(store.rename_study, study))
         if back.button('返回实验目录',width='stretch'):
-            open_study(store,None)
+            return_to_directory(catalog,study)
         study_meta(catalog,study)
         labels={'overview':'实验概览','edit':'配置运行','history':'运行记录'}
         tab=select(store,'lab/'+study,'tab','实验视图',labels,labeler=labels.get,kind='radio',
                    force=st.session_state.pop('lab_pending_tab',None),label_visibility='collapsed')
         if tab!='history' and 'experiment' in st.query_params:
-            st.query_params.from_dict({'page':'研究实验'})
+            st.query_params.from_dict({'page':'研究实验','study':study})
         if tab=='edit':
             try:
                 with st.container(key='lab_editor'):

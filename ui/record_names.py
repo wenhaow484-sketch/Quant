@@ -21,6 +21,7 @@ def _edit(kind, identity, current, save):
 
 
 def rename_button(host, kind, identity, current, save):
-    if host.button('修改' + kind + '名称', key='rename_btn_' + kind + '_' + identity,
-                   icon=':material/edit:', type='tertiary'):
-        _edit(kind, kind + '_' + identity, current, save)
+    with host.popover('管理' + kind, icon=':material/more_horiz:', key='manage_' + kind + '_' + identity):
+        if st.button('修改' + kind + '名称', key='rename_btn_' + kind + '_' + identity,
+                     icon=':material/edit:', type='tertiary'):
+            _edit(kind, kind + '_' + identity, current, save)

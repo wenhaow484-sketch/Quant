@@ -110,25 +110,24 @@ def run(port, screenshots, require_finance_version=None):
 
             page.goto(origin+'/?'+urlencode({'page':'数据质量'}))
             select('质量视图','财务与估值')
-            expect(page.get_by_role('radio')).to_have_count(5)
+            expect(page.get_by_role('radiogroup', name='工作台导航').get_by_role('radio')).to_have_count(3)
+            select('时间轴年份','全部历史')
             cells = page.locator('button[data-factor]')
             expect(cells).to_have_count(13 * 70)
             jan_roe=page.locator('button[data-factor="parent_roe_ttm"][data-month="2022-01"]')
             assert f'{jan_count:,} / {jan_total:,}' in jan_roe.get_attribute('aria-label')
-            expect(page.get_by_text(f'{joint:,}', exact=True)).to_be_visible()
-            expect(page.get_by_text(f'{total:,}', exact=True)).to_be_visible()
+            page.get_by_text('版本与口径',exact=True).click()
+            expect(page.get_by_text(f'八项均有效 {joint:,} 个证券日 / 量价合格 {total:,} 个证券日。')).to_be_visible()
+            page.get_by_text('版本与口径',exact=True).click()
             jan = page.locator('button[data-factor="size"][data-month="2021-01"]')
             expect(jan).to_have_class('empty')
             assert '无合格样本' in jan.get_attribute('aria-label')
             fit()
             capture('quality')
             if mobile:
-                scroll = page.locator('.scroller')
-                before = page.locator('.heat tbody .label').first.bounding_box()['x']
-                scroll.evaluate('(e)=>e.scrollLeft=e.scrollWidth')
-                after = page.locator('.heat tbody .label').first.bounding_box()['x']
-                assert abs(before - after) < 2 and scroll.evaluate('e=>e.scrollLeft') > 0
-                cell = page.locator('button[data-factor="bp"][data-month="2026-10"]')
+                page.get_by_label('查看因子月份').select_option('bp')
+                expect(page.locator('.scroller')).to_be_hidden()
+                cell = page.locator('button[data-pick-month="2026-10"]')
                 cell.tap()
                 expect(page.get_by_text('账面市值比 BP · 2026-10', exact=True).last).to_be_visible()
             else:
@@ -164,7 +163,16 @@ def run(port, screenshots, require_finance_version=None):
                 expect(bp.locator('details')).to_contain_text(f"新增 {quality.changes['bp']['added']:,}")
                 expect(bp.locator('details')).to_contain_text('永续债')
             fit()
-            go('模型研究')
+            page.locator('.st-key-workbench_page').get_by_text('研究实验',exact=True).click()
+            directory=page.get_by_role('button',name=re.compile('^(返回)?实验目录$'))
+            history=page.get_by_text('历史档案',exact=True)
+            directory.or_(history).first.wait_for()
+            if directory.is_visible():
+                directory.click()
+            history.click()
+            topics=page.locator('summary').filter(has_text='历史研究专题')
+            if not topics.evaluate("e=>e.closest('details').open"):
+                topics.click()
             summary=page.locator('summary').filter(has_text='单因子评价与冻结多模型对照')
             summary.wait_for()
             if not summary.evaluate("e=>e.closest('details').open"):
@@ -182,7 +190,7 @@ def run(port, screenshots, require_finance_version=None):
             expect(page.get_by_text('参照档案中的模型共用同一批证券日。')).to_be_visible()
             fit()
             page.goto(origin+'/?'+urlencode({'page':'历史回测','result':'frozen/price_volume_v1/M0'}))
-            select('相位','0')
+            select('调仓起点','0')
             select('价格指数基准','沪深300')
             curve = page.locator('canvas.curve')
             expect(curve).to_be_visible()
@@ -241,13 +249,13 @@ def run(port, screenshots, require_finance_version=None):
                 assert page.locator('.report-stats').inner_text() == full_scores
                 curve.dblclick()
                 expect(curve).to_have_attribute('data-left','0')
-                select('相位', '1')
+                select('调仓起点', '1')
                 expect(curve).to_have_attribute('data-account', archive.cells['M0'][2] + ':M0:base:1')
-                select('训练版本', 'M1 · XGBoost · 20 日')
+                page.goto(origin+'/?'+urlencode({'page':'历史回测','result':'frozen/price_volume_v1/M1'}))
                 expect(curve).to_have_attribute('data-account',re.compile('^'+archive.cells['M1'][2]+':M1:base:'))
-                select('相位','1')
+                select('调仓起点','1')
                 expect(curve).to_have_attribute('data-account', archive.cells['M1'][2] + ':M1:base:1')
-                exp = page.get_by_text('查看全部 21 个相位', exact=True)
+                exp = page.get_by_text('查看全部 21 个调仓起点', exact=True)
                 if not exp.evaluate("e=>e.closest('details').open"):
                     exp.click()
                 expect(page.get_by_role('cell', name='20', exact=True).last).to_be_visible()

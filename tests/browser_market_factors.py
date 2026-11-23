@@ -24,13 +24,14 @@ def check_new_publication(browser, page, store, ref, previous):
     fixed = browser.new_page()
     try:
         fixed.goto(url)
+        fixed.get_by_text("版本与口径", exact=True).click()
         choose(fixed, version, "固定版本 · " + previous["sha256"][:12])
         expect(fixed.get_by_text(stamp(previous["sha256"]), exact=True)).to_be_visible()
         choose(page, "时间轴年份", "2019")
         cell = page.locator('button[data-factor="mom_20"][data-month="2019-07"]')
         expect(cell).to_have_text("待发布")
         cell.click()
-        expect(page.get_by_text("Core 已验收，因子待发布", exact=True)).to_be_visible()
+        expect(page.get_by_role("status").get_by_text("Core 已验收，因子待发布", exact=True)).to_be_visible()
 
         update_pointer(store.settings.reports / KIND / "current.json", ref)
         expect(page.get_by_text(stamp(ref["sha256"]), exact=True)).to_be_visible(timeout=65000)
@@ -64,19 +65,21 @@ def check(origin, store, *, synthetic):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(origin + "/?" + urlencode({"page": "数据质量"}))
         choose(page, "质量视图", "历史行情因子")
+        page.get_by_text("版本与口径", exact=True).click()
         if synthetic:
             expect(page.get_by_role("combobox", name="行情数据版本")).to_have_value("自动跟随最新发布")
             check_new_publication(browser, page, store, ref, previous)
-            choose(page, "时间轴年份", "全部年份")
         else:
             choose(page, "行情数据版本", "固定版本 · " + ref["sha256"][:12])
         expect(page.get_by_text("行情发布 SHA-256 · " + ref["sha256"], exact=True)).to_be_visible()
+        choose(page, "时间轴年份", "全部历史")
         expect(page.locator('button[data-factor="mom_5"][data-month="2012-01"]')).to_have_count(1)
         selection = "latest" if synthetic else ref["sha256"]
-        choose(page, "时间轴年份", month[:4], container=page.locator(".st-key-market_year_" + selection))
+        choose(page, "时间轴年份", month[:4])
         page.locator(f'button[data-factor="mom_20"][data-month="{month}"]').click()
         expect(page.get_by_role("heading", name="20日动量 · "+month, exact=True)).to_be_visible()
         if (seams := body.get("sources", {}).get("market_seams")) and month=="2019-07":
+            page.get_by_text("月份来源与核验", exact=True).click()
             from quant_core.published_experiments import PublicationReader
             proof = PublicationReader(store.settings).json(seams)["seams"].get("2019-06:2019-07")
             if proof:
@@ -98,7 +101,7 @@ def check(origin, store, *, synthetic):
         expect(page.locator('[data-testid="stDataFrame"]').first).to_be_visible()
         choose(page, "质量视图", "财务与估值")
         expect(page.get_by_text("八项财务与估值共同覆盖", exact=True)).to_be_visible()
-        page.get_by_role("radiogroup").get_by_text("因子库", exact=True).click()
+        page.get_by_role("radiogroup",name="工作台导航").get_by_text("因子库", exact=True).click()
         choose(page, "因子库视图", "行情因子与公式")
         choose(page, "公式预览月份", month)
         formula = page.get_by_role("textbox", name="行情因子公式")
@@ -126,7 +129,7 @@ def check(origin, store, *, synthetic):
                 page.get_by_role("button", name="刷新公式任务状态").click()
             record, = formula_catalog(store.settings, ref).values()
             assert record["state"] == "complete" and month in record["months"]
-            page.get_by_role("radiogroup").get_by_text("数据质量", exact=True).click()
+            page.get_by_role("radiogroup",name="工作台导航").get_by_text("数据质量", exact=True).click()
             choose(page, "质量视图", "历史行情因子")
             page.locator(f'button[data-factor="{record["key"]}"][data-month="{month}"]').click()
             expect(page.get_by_text("公式分区 SHA-256 · ", exact=False)).to_be_visible()

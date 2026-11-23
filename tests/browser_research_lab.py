@@ -20,6 +20,11 @@ from ui.study_catalog import Catalog,dated_labels
 
 def choose(page,label,value,*,container=None):
     widget = container if container is not None else page
+    if label in ('因子库视图','质量视图','查看因子证据'):
+        group=widget.get_by_role('radiogroup',name=label,exact=True)
+        group.get_by_text(value,exact=True).click()
+        expect(group.get_by_role('radio',name=value,exact=True)).to_be_checked()
+        return
     box=widget.get_by_role('combobox',name=label,exact=True)
     for _ in range(5):
         try:
@@ -38,7 +43,7 @@ def choose(page,label,value,*,container=None):
 
 
 def inspect_ledger(page):
-    expect(page.get_by_role('heading',name='历史回测',exact=True)).to_be_visible()
+    expect(page.locator('canvas.curve')).to_be_visible()
     page.wait_for_url(lambda url:'result' in parse_qs(urlsplit(url).query),timeout=25000)
     selection=parse_qs(urlsplit(page.url).query)['result'][0]
     _,key,index=selection.split('/')
@@ -93,14 +98,16 @@ def train_in_browser(page,port,template,name):
     result=store.result(key)['results'][0]
     assert result['prediction']['algorithm']=='Ridge' and result['prediction']['horizon']==5
     page.get_by_role('button',name='查看模型评价').click()
+    page.get_by_role('button',name='管理训练版本').click()
     page.get_by_role('button',name='修改训练版本名称').click()
     dialog=page.get_by_role('dialog')
     dialog.get_by_role('textbox',name='训练版本名称').fill('网页重命名 · '+name)
     dialog.get_by_role('button',name='保存名称').click()
-    expect(page.get_by_text('网页重命名 · '+name+' · Ridge',exact=False).last).to_be_visible()
+    expect(page.get_by_role('heading',name='网页重命名 · '+name,exact=True)).to_be_visible()
     page.get_by_text('逐日预测分数',exact=True).click()
     expect(page.get_by_role('combobox',name='信号日',exact=True)).to_be_visible()
-    page.get_by_role('button',name='查看此模型的回测').click()
+    page.get_by_text('关联账户',exact=True).click()
+    page.locator('[class*="st-key-model_account_"] button').first.click()
     inspect_ledger(page)
     return key
 
@@ -117,7 +124,6 @@ def run(port,directory,train_template=None,source_run=None):
         page=ctx.new_page()
         page.set_default_timeout(30000)
         page.goto(origin+'/?'+urlencode({'page':'研究实验'}))
-        expect(page.get_by_role('heading',name='研究实验',exact=True)).to_be_visible()
         back=page.get_by_role('button',name='返回实验目录')
         back.or_(page.get_by_role('button',name='新建实验')).first.wait_for()
         if back.is_visible():
@@ -214,8 +220,10 @@ def run(port,directory,train_template=None,source_run=None):
         if original_model:
             page.goto(origin+'/?'+urlencode({'page':'模型研究','result':f'local/{key}/1'}))
             expect(page.get_by_text('模型来源 · '+catalog.studies[owner]['name'],exact=True)).to_be_visible()
-            page.get_by_role('button',name='查看此模型的回测').click()
-            expect(page.get_by_role('combobox',name='模型账户',exact=True)).to_have_value(Catalog(store).account_labels(study,original_model)[f'local/{key}/1'])
+            page.get_by_text('关联账户',exact=True).click()
+            label = Catalog(store).account_labels(study,original_model)[f'local/{key}/1']
+            page.get_by_role('button',name=label,exact=True).click()
+            expect(page.get_by_role('heading',name=label,level=1,exact=True)).to_be_visible()
             # Move just the draft and follow its original link again.
             link=origin+'/?'+urlencode({'page':'研究实验','experiment':draft})
             page.goto(link)

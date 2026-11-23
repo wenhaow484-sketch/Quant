@@ -6,7 +6,7 @@ from quant_core.published_experiments import PublicationReader
 from ui.view_state import saved, select, user_change
 
 from quant_core.workbench_factors import finance_label
-from ui.report_layout import component, count, esc, grid_table, heading, pct, section, statistics
+from ui.report_layout import component, count, esc, grid_table, heading, pct, section
 from ui.early_history import show_early_history
 from ui.early_financial_inputs import show_early_financial_inputs
 from ui.report_sources import QualityIndex, REASONS, SOURCE_ERRORS, current_finance_version, source_issue
@@ -19,7 +19,10 @@ def why_list(why):
 
 
 def quality_page(settings):
-    view = select(LabStore(settings), "quality", "domain", "质量视图", ["历史行情因子", "财务与估值"])
+    heading('数据质量', '')
+    with st.container(key='quality_views'):
+        view = select(LabStore(settings), "quality", "domain", "质量视图", ["历史行情因子", "财务与估值"],
+                      kind="radio", label_visibility="collapsed")
     if view == "历史行情因子":
         from ui.market_factors import market_quality
         market_quality(settings)
@@ -29,31 +32,44 @@ def quality_page(settings):
             st.warning("早期行情来源待核 · " + source_issue(exc))
         return
     finance_quality(settings)
+    try:
+        show_early_financial_inputs(PublicationReader(settings), 'quality')
+    except SOURCE_ERRORS as exc:
+        st.warning('早期财务来源待核 · ' + source_issue(exc))
 
 
 def finance_quality(settings):
     version=current_finance_version()
     index = QualityIndex(settings, version=version)
     total, joint = index.overview()
-    heading('数据质量', '按交易月份查看每个因子的有效数与缺失原因。', f'财务 {finance_label(version)} · 2021.01 — 2026.10')
-    statistics(
-        [
-            ('八项财务与估值共同覆盖', pct(joint / total if total else None)),
-            ('八项均有效的证券日', count(joint)),
-            ('量价合格证券日', count(total)),
-        ]
-    )
-    if joint is not None and index.changes:
-        change = index.changes['all_eight']
-        st.caption(f"本轮八项共同新增 {change['added']:,} 个证券日，退出 {change['exited']:,} 个。"
-                   f"仍有 {index.endpoint_gaps['eligible_days']:,} 个证券日只缺计算 ROE、ROA 的期末归母权益和总资产。")
-    section('因子覆盖时间轴', f'{len(index.items)} 个因子 · {len(index.months)} 个月')
+    from ui.market_factors import visible_months
+    section('财务与估值覆盖', f'财务 {finance_label(version)} · {index.months[0]} 至 {index.months[-1]}')
+    st.markdown(f"**八项财务与估值共同覆盖**　{pct(joint / total if total else None)}"
+                f"　·　已核验月份 {len(index.parts)} / {len(index.months)}　·　来源待核 {len(index.issues)} 个月")
     if index.issues:
-        st.warning('部分月份来源待核。将鼠标移到纹理格可查看原因。')
+        st.warning('来源待核 · ' + '、'.join(dict.fromkeys(index.issues.values())))
+    elif missing := [f.name for f in index.items if f.key not in index.compatible]:
+        st.warning('尚无匹配本版的覆盖统计 · ' + '、'.join(missing))
+    with st.expander('版本与口径'):
+        st.write(f'八项均有效 {count(joint)} 个证券日 / 量价合格 {count(total)} 个证券日。')
+        if index.digest:
+            st.caption('质量汇总 SHA-256 · ' + index.digest)
+        if index.residual_ref:
+            st.caption('缺失证券台账 SHA-256 · ' + index.residual_ref['sha256'])
+        if index.book_ref:
+            st.caption('BP 缺失原因审查版本 SHA-256 · ' + index.book_ref['sha256'])
+        st.caption(f'共 {len(index.items)} 个因子，{len(index.months)} 个月。')
+        if joint is not None and index.changes:
+            change = index.changes['all_eight']
+            st.caption(f"本轮八项共同新增 {change['added']:,} 个证券日，退出 {change['exited']:,} 个。"
+                       f"仍有 {index.endpoint_gaps['eligible_days']:,} 个证券日只缺计算 ROE、ROA 的期末归母权益和总资产。")
     store = LabStore(settings)
     scope = 'quality/' + version
     selected = saved(store, scope).get('cell')
-    data = index.timeline()
+    months = visible_months(store, scope, index.months)
+    if selected and selected.get('month') and selected['month'] not in months:
+        selected = None
+    data = index.timeline(months)
     data['selected'] = selected
 
     def choose():
@@ -61,17 +77,12 @@ def finance_quality(settings):
         if (
             isinstance(value, dict)
             and value.get('factor') in {f.key for f in index.items}
-            and value.get('month') in index.months
+            and 'month' in value and (value['month'] is None or value['month'] in months)
         ):
             user_change(store, scope, cell={'factor':value['factor'],'month':value['month']})
 
     component('timeline')(data=data, key='coverage_matrix', on_cell_change=choose)
-    reader = PublicationReader(settings)
-    try:
-        show_early_financial_inputs(reader, 'quality')
-    except SOURCE_ERRORS as exc:
-        st.warning('早期财务来源待核 · ' + source_issue(exc))
-    if not selected:
+    if not selected or not selected.get('month'):
         return
     key, month = selected['factor'], selected['month']
     factor = next((f for f in index.items if f.key == key), None)
@@ -113,7 +124,37 @@ def finance_quality(settings):
             ('why', '缺失原因及证券日数'),
         ],
     )
-    st.caption('只读汇总 ' + index.digest[:12] + ' · 统计单位为证券日。')
+    if days:
+        finance_security_gaps(index, factor, days, f'finance_gaps_{version}_{key}_{month}')
+
+
+def finance_security_gaps(index, factor, days, scope):
+    if factor.source != 'finance' or not index.residual_ref:
+        st.caption('该因子的质量索引只绑定到逐日汇总，本版没有可核对的证券级缺失明细。')
+        return
+    section('缺失证券明细')
+    by_day = {r['day']: r for r in days}
+    dates = list(by_day)
+    first_missing = next((i for i, d in enumerate(dates) if by_day[d]['ok'] < by_day[d]['total']), 0)
+    day = st.selectbox('财务交易日', dates, index=first_missing, key=scope + '_day')
+    try:
+        rows = index.missing_securities(factor.key, by_day[day])
+    except SOURCE_ERRORS as exc:
+        st.warning('证券级缺失明细待核 · ' + source_issue(exc))
+        return
+    if rows.empty:
+        st.caption('该日无合格样本。' if not by_day[day]['total'] else '该日量价合格的证券均有因子值。')
+        return
+    query = st.text_input('筛选证券代码或身份', max_chars=64, placeholder='输入代码或身份前缀',
+                          key=scope + '_query').strip()
+    matches = rows[rows.stock_code.str.startswith(query) | rows.security_id.str.startswith(query)] if query else rows
+    st.caption(f'{day} 共 {len(rows):,} 只证券缺失。当前匹配 {len(matches):,} 只，最多显示 100 只。')
+    if matches.empty:
+        st.info('该交易日没有匹配的缺失证券。')
+        return
+    grid_table([dict(stock=r.stock_code, sid=r.security_id, period=r.report_period or '—',
+                     reason=REASONS.get(r.reason, r.reason)) for r in matches.head(100).itertuples()],
+               [('stock', '证券代码'), ('sid', '证券身份'), ('period', '报告期'), ('reason', '缺失原因')])
 
 
 def factor_cards(factors, rows, changes=None, opened=None):
@@ -143,7 +184,14 @@ def factor_cards(factors, rows, changes=None, opened=None):
 
 
 def library_page(settings):
-    view = select(LabStore(settings), "library", "domain", "因子库视图", ["行情因子与公式", "财务与冻结因子目录"])
+    heading('因子库', '')
+    with st.container(key='library_views'):
+        view = select(LabStore(settings), "library", "domain", "因子库视图", ["单因子准入", "行情因子与公式", "财务与冻结因子目录"],
+                      kind="radio", label_visibility="collapsed", force=st.session_state.pop('_factor_view',None))
+    if view == "单因子准入":
+        from ui.mining_library import library
+        library(settings)
+        return
     if view == "行情因子与公式":
         from ui.market_formula_library import market_library
         market_library(settings)
@@ -157,9 +205,7 @@ def finance_library(settings):
     store = LabStore(settings)
     scope = 'library/' + version
     opened = saved(store, scope)
-    heading(
-        '因子库', '查看计算公式、全期覆盖率，以及每项因子的使用条件。', f'{len(index.items)} 个活跃因子'
-    )
+    section('财务与冻结因子目录', f'{len(index.items)} 个活跃因子 · 量价合格池覆盖率')
     for label, cards in factor_cards(index.items, index.rows(), index.changes, opened).items():
         section(label)
         st.html('<div class="factor-cards">' + ''.join(cards) + '</div>')

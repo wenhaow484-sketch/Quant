@@ -5,7 +5,7 @@ import streamlit as st
 from quant_core.market_formula import FIELDS, FUNCTIONS, compile_formula
 from quant_core.market_formula_store import load_draft, preview_formula, publish_formula, save_draft
 from ui.market_factors import market_cards, selected_market
-from ui.report_layout import count, grid_table, heading, section
+from ui.report_layout import count, grid_table, section
 from ui.report_sources import SOURCE_ERRORS
 
 
@@ -60,7 +60,7 @@ def formula_editor(settings, view):
 
 
 def market_library(settings):
-    heading("因子库", "查阅行情因子的计算口径，使用同一批历史行情预览和登记研究公式。")
+    section("行情因子与公式", "按所选行情版本预览和登记")
     view = selected_market(settings, "library")
     if view:
         section("已发布行情因子", f"{len(view.parts)} 个交易月")

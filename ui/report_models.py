@@ -98,6 +98,10 @@ def model_page(settings):
     heading('模型研究', '按实验查看训练版本、预测期限和逐日股票分数。')
     from ui.lab_results import model_view
     model_view(settings)
+    archived_research(settings)
+
+
+def archived_research(settings):
     financial=disclosure(LabStore(settings),'financial-review','open','财务因子增量实验')
     if financial.open:
         from ui.financial_review import render

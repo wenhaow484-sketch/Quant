@@ -1,0 +1,32 @@
+.mount {
+  --ink:#203932; --quiet:#53685e; --green:#155b49; --amber:#855510; --rule:#d8dfd5;
+  color:var(--ink); font-family:var(--st-font,system-ui,sans-serif); font-variant-numeric:tabular-nums;
+}
+.sortbar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:3px 0 9px; }
+.sortbar strong { font-size:1.05rem; }
+button { font:inherit; color:inherit; cursor:pointer; background:transparent; border:0; }
+.floor-sort { font-size:.83rem; color:var(--quiet); padding:6px 10px; border:1px solid var(--rule); border-radius:5px; }
+.floor-sort[aria-pressed=true] { color:var(--green); background:#e9f0e9; }
+.scroll { max-height:min(61vh,620px); overflow:auto; scrollbar-width:thin; border-block:1px solid var(--rule); }
+.factor-compare { width:100%; border-collapse:separate; border-spacing:0; font-size:.94rem; line-height:1.35; }
+thead th { position:sticky; top:0; z-index:1; background:#eef1eb; }
+th,td { padding:9px 12px; text-align:right; border-bottom:1px solid var(--rule); }
+thead th { font-weight:600; color:var(--quiet); font-size:.84rem; }
+thead button { width:100%; text-align:inherit; padding:5px 0; }
+thead th[aria-sort=ascending],thead th[aria-sort=descending] { color:var(--green); }
+.col-name,.col-result { text-align:left; }
+.col-result { padding-left:24px; }
+tbody tr { cursor:pointer; }
+tbody tr:hover,tbody tr:focus-within { background:#ecf2eb; }
+.factor-link { text-align:left; font-weight:650; padding:2px 0; }
+small { display:block; font-size:.75rem; line-height:1.4; color:var(--quiet); font-weight:400; }
+.col-result.pass span { color:var(--green); font-weight:650; }
+.col-result.miss span { color:var(--amber); font-weight:650; }
+.col-result.unknown span { color:var(--quiet); }
+button:focus-visible { outline:2px solid #23745c; outline-offset:2px; border-radius:2px; }
+@media(max-width:650px) {
+  th,td { padding:8px 4px; } .col-result { padding-left:5px; }
+  .factor-compare { font-size:.83rem; } thead th,small { font-size:.72rem; }
+  .factor-compare .col-name { width:27%; } .col-horizon { width:13%; }
+  .col-result { width:21%; } .col-result small { overflow-wrap:anywhere; }
+}
