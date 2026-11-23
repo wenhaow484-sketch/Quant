@@ -12,6 +12,9 @@ from .lake import sha256
 def source_files(root):
     paths = list((root / "src/quant_core").rglob("*.py"))
     paths += [root / "scripts/research_lab.py", root / "scripts/_bootstrap.py"]
+    catalog = root / "config/market_formula_inputs_v1.json"
+    if catalog.is_file():
+        paths.append(catalog)
     return {path.relative_to(root).as_posix(): path for path in sorted(paths)}
 
 
@@ -19,7 +22,7 @@ def capture_source(folder, root=PROJECT_ROOT):
     root = Path(root)
     files = source_files(root)
     hashes = {name: sha256(path) for name, path in files.items()}
-    scope = ["src/quant_core", "scripts/research_lab.py", "scripts/_bootstrap.py"]
+    scope = ["src/quant_core", "scripts/research_lab.py", "scripts/_bootstrap.py", "config/market_formula_inputs_v1.json"]
 
     def git(*args):
         return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout

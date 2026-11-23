@@ -84,7 +84,8 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(self.store.get(self.key)['pid'], 123)
 
     def test_source_snapshot_keeps_indirect_dependencies_and_dirty_changes(self):
-        for name in ('src/quant_core/lake.py','src/quant_core/nested/extra.py','scripts/research_lab.py','scripts/_bootstrap.py'):
+        for name in ('src/quant_core/lake.py','src/quant_core/nested/extra.py','scripts/research_lab.py',
+                     'scripts/_bootstrap.py','config/market_formula_inputs_v1.json'):
             path = self.root/name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('# synthetic\n', encoding='utf8')
@@ -93,6 +94,7 @@ class TaskTests(unittest.TestCase):
             record = capture_source(output, root=self.root)
         self.assertTrue(record['dirty'])
         self.assertTrue((output/'implementation/src/quant_core/nested/extra.py').is_file())
+        self.assertTrue((output/'implementation/config/market_formula_inputs_v1.json').is_file())
         confirm_source(record, root=self.root)
         (self.root/'src/quant_core/lake.py').write_text('# changed\n', encoding='utf8')
         with self.assertRaises(ValueError):

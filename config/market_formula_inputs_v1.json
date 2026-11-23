@@ -1,0 +1,44 @@
+{
+  "market": {
+    "path": "reports/market_factor_history_v1/releases/bf608a3fbe8cc500475cfc392a8bac71a81bd8b859a34d64499ece8cdad244a9.json",
+    "sha256": "bf608a3fbe8cc500475cfc392a8bac71a81bd8b859a34d64499ece8cdad244a9"
+  },
+  "factors": {
+    "amount_stability_20": {
+      "name": "20日成交额稳定度",
+      "expression": "-rolling_std(amount_cny, 20) / rolling_mean(amount_cny, 20)",
+      "definition_sha256": "ddeac97e964696a5e94b560f3b0058d7e2af85acb690892d552b9c9a50954a67",
+      "job": {
+        "path": "state/market_formula_v1/jobs/7e6b1f27b558a5b72121c9fe0f5723ad72de924cb063fa48220d893666a57846.json",
+        "sha256": "767010a1576166d004c570c8d4a65977699d1a339aa33babd180a4d55bb45137"
+      }
+    },
+    "volume_stability_20": {
+      "name": "20日成交量稳定度",
+      "expression": "-rolling_std(volume_shares, 20) / rolling_mean(volume_shares, 20)",
+      "definition_sha256": "73e8b690ab0362b1c8805ef39f5b388e4767f4fd9bf50c68e37360568893e86b",
+      "job": {
+        "path": "state/market_formula_v1/jobs/44d865e3f4b76060bb8b6efb23af16bf366dee7ed63c2d8744cbdd31b6a9cb35.json",
+        "sha256": "218f30e3c05153334d8aba4601a298a61dd9e17bb01a82296fa8827f22339b4a"
+      }
+    },
+    "low_max_20": {
+      "name": "20日低最大涨幅",
+      "expression": "-rolling_max(close_post / lag(close_post, 1) - 1, 20)",
+      "definition_sha256": "67364cc0acf7dd7d61560605d25ac621dcb4d4788f3747de7f17b730a7ff2dac",
+      "job": {
+        "path": "state/market_formula_v1/jobs/a59b533f9d5d229d513035675e88b5f1e5fadcedd4e00d6bc5713542fe9fef9d.json",
+        "sha256": "62bca97cd763a88c2b764551616a811d850d356d0002732b5845506d5e2bf198"
+      }
+    },
+    "overnight_trend_120": {
+      "name": "120日隔夜趋势",
+      "expression": "rolling_mean(log(open_post / lag(close_post, 1)), 120)",
+      "definition_sha256": "44d174cd3dabf77992a0160ff7df8fb51489534d60f7d85fa87405a636d388ef",
+      "job": {
+        "path": "state/market_formula_v1/jobs/e31ee7f49693f1266122c5939f71a5f68db03fef59b8c732d875de91e4ef929c.json",
+        "sha256": "655ddb64707257ca4d3c8eec227be879c5576d3fe81e0914062d726222e860dd"
+      }
+    }
+  }
+}
