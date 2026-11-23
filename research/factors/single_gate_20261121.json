@@ -1,0 +1,22 @@
+{
+  "market_sha256": "bf608a3fbe8cc500475cfc392a8bac71a81bd8b859a34d64499ece8cdad244a9",
+  "screen": ["2013-01-01", "2023-12-29"],
+  "evaluation": ["2024-01-01", "2026-10-30"],
+  "horizons": [5, 10, 20],
+  "primary_horizon": 20,
+  "threshold": 0.03,
+  "min_pairs": 20,
+  "minimum_components": 2,
+  "directions": "方向预先确定。逐日截面 Pearson 与 Spearman 的等权均值均严格大于门槛才入选；只用筛选期内已成熟的主标签。",
+  "comparison": "入选至少两项后，同一信号日所有入选项完整的候选上取等权平均百分位。对照是筛选期 RankIC 最高的入选单因子，在相同候选上评分。历史验证结果不参与筛选，报价组合另比较最高五分位相对同池收益。",
+  "factors": {
+    "reversal_5": {"name": "5日反转", "negative_builtin": "mom_5"},
+    "reversal_20": {"name": "20日反转", "negative_builtin": "mom_20"},
+    "low_volatility_20": {"name": "20日低波动", "negative_builtin": "realized_vol_20"},
+    "amount_stability_20": {"name": "20日成交额稳定度", "published": true},
+    "overnight_trend_120": {"name": "120日隔夜趋势", "published": true},
+    "volume_stability_20": {"name": "20日成交量稳定度", "expression": "-rolling_std(volume_shares, 20) / rolling_mean(volume_shares, 20)"},
+    "overnight_mean_20": {"name": "20日平均隔夜收益", "expression": "rolling_mean(open_post / lag(close_post, 1) - 1, 20)"},
+    "low_max_20": {"name": "20日低最大涨幅", "expression": "-rolling_max(close_post / lag(close_post, 1) - 1, 20)"}
+  }
+}

@@ -1,9 +1,11 @@
 """研究实验中独立的历史行情报价诊断。"""
+import json
 import duckdb
 import pandas as pd
 import streamlit as st
 
 from quant_core.market_factor_diagnostics import BUILTINS, run_diagnostic, saved_diagnostics
+from quant_core.config import PROJECT_ROOT
 from quant_core.published_experiments import PublicationReader
 from ui.report_layout import section
 
@@ -68,6 +70,52 @@ def _report_history(settings, selected=None):
     show_result(settings, records[chosen])
 
 
+def _single_gate(settings, market_ref):
+    pointer = PROJECT_ROOT / 'research/factors/single_gate_release_20261121.json'
+    if not pointer.is_file():
+        return
+    binding = json.loads(pointer.read_bytes())
+    if market_ref['sha256'] != binding['market']:
+        return
+    reader = PublicationReader(settings)
+    with st.expander('单因子准入实验 · IC 和 RankIC 双门槛'):
+        try:
+            report = reader.json(binding['report'])
+            plan = reader.json(report['outputs']['single_gate_20261121.json'])
+            if plan['market_sha256'] != report['market'] or report['market'] != binding['market']:
+                raise ValueError('实验与所选行情版本不匹配')
+        except (ValueError, OSError, KeyError) as exc:
+            st.warning(f'单因子准入实验来源待核 · {exc}')
+            return
+        names = {k: v['name'] for k, v in plan['factors'].items()}
+        passed = report['admitted']
+        st.write(f"8 项单因子中 {len(passed)} 项通过 20 日筛选" +
+                 (' · ' + '、'.join(names[key] for key in passed) if passed else ''))
+        st.caption('2013–2023 年逐日等权 IC、RankIC 均须严格大于 0.03。2024 年起单独验证，5 日和 10 日仅供比较。')
+        horizon = st.radio('观察收益期限', [5, 10, 20], index=2, horizontal=True,
+                           format_func=lambda h:f'{h} 个交易日', key='gate_study_horizon')
+        frames = []
+        for stage, title in [('screen', '筛选'), ('evaluation', '验证')]:
+            rows = pd.DataFrame(report['stages'][stage])
+            rows = rows.loc[rows.horizon.eq(horizon) & rows.factor.isin(names)].set_index('factor')
+            frames.append(rows[['ic', 'rank_ic']].set_axis([title+' IC', title+' RankIC'], axis=1))
+        table = pd.concat(frames, axis=1).reindex(names)
+        table.insert(0, '20日准入', ['通过' if key in passed else '未通过' for key in table.index])
+        st.dataframe(table.rename(index=names).rename_axis('因子').reset_index(), hide_index=True)
+        if report['accounts']:
+            model_names = {'equal_rank':'合格因子等权排名', 'best_single':names[passed[0]] + '（共同池）'}
+            comparison = []
+            for key, account in report['accounts'].items():
+                item = next(row for row in report['stages']['evaluation'] if row['factor'] == key)
+                comparison.append({'方法':model_names[key], '验证 IC':item['ic'], '验证 RankIC':item['rank_ic'],
+                                   '扣费累计收益中位数':f"{account['median_return']:.2%}",
+                                   '盈利起点':f"{account['positive']}/21"})
+            st.write('同池对照与 Top4 扣费账户')
+            st.dataframe(pd.DataFrame(comparison), hide_index=True)
+            st.caption('报价验证从 2024 年开始，账户从 2025 年首个开盘运行至 2026-10-30，覆盖 21 个调仓起点。')
+        st.caption('实验报告 SHA-256 · ' + binding['report']['sha256'])
+
+
 def research_page(settings):
     from ui.market_factors import selected_market
 
@@ -77,6 +125,7 @@ def research_page(settings):
         _report_history(settings)
         return
     ref, market, formulas = view.reference, view.manifest, view.formulas
+    _single_gate(settings, ref)
     names = dict(BUILTINS)
     names.update({k:f"{f['name']} · {f['definition']['sha256'][:12]}" for k,f in formulas.items() if f['months']})
     key = st.selectbox('研究因子及公式版本', list(names), format_func=names.get)

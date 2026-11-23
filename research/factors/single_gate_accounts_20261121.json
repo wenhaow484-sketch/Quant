@@ -1,0 +1,15 @@
+{
+  "start": "2025-01-02",
+  "stop": "2026-10-30",
+  "initial_cash": 1000000,
+  "positions": 4,
+  "hold": 20,
+  "interval": 21,
+  "phase": -1,
+  "stamp_policy": "dated_cn_v1",
+  "benchmark": "none",
+  "comparison": "仅当单因子准入至少两项时回放。共同完整候选，分数降序，同分按稳定身份升序。使用项目 C 撮合和全部 21 起点，主要比较同日起点配对后的日均扣费收益差。",
+  "block_lengths": [21, 42],
+  "repeats": 4000,
+  "seed": 20261103
+}

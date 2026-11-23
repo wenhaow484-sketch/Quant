@@ -85,7 +85,7 @@ def selected_days(data,model,signal_days,cfg,progress,p):
     return pd.concat(chunks,ignore_index=True),pd.DataFrame(diagnostics),pd.concat(coverage,ignore_index=True)
 
 
-def account_run(data,p,model,out,progress):
+def account_run(data,p,model,out,progress,*,ranked=None):
     cfg=replace(contract(p,model['horizon']),phase=max(0,p['phase']))
     days=data.dates(p['start'],p['stop'])
     i=data.calendar.get_loc(days[0])
@@ -93,7 +93,15 @@ def account_run(data,p,model,out,progress):
         raise ValueError('首个开盘日前缺少信号')
     prior=data.calendar[i-1]
     signal_days=data.calendar[i-1:i-1+len(days)]
-    picks,ranking,coverage=selected_days(data,model,signal_days,cfg,progress,p)
+    if ranked is None:
+        picks,ranking,coverage=selected_days(data,model,signal_days,cfg,progress,p)
+    else:
+        picks,ranking,coverage=ranked
+        if (not pd.DatetimeIndex(sorted(picks.trade_date.unique())).equals(signal_days)
+                or picks.duplicated(['trade_date','security_id']).any()
+                or not picks.groupby('trade_date')['rank'].apply(
+                    lambda r: sorted(r.tolist())==list(range(1,len(r)+1)) and len(r)<=cfg.max_positions).all()):
+            raise ValueError('外部排名必须逐信号日覆盖、身份唯一且名次连续')
     rate=fee_calendar(p,data.sessions)
     bars,retired,scope=load_execution_bars(data.reader,data.history,data.baseline['partitions'],data.calendar,
         set(picks.security_id),prior,days[-1],lambda m:progress('核验执行行情 · '+m['period']))
