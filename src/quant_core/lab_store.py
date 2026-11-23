@@ -26,10 +26,17 @@ def digest(obj):
     return hashlib.sha256(encoded(obj).encode()).hexdigest()
 
 
-def source_pins():
-    return dict(price=research_sources(),finance={key:json.loads((PROJECT_ROOT/'config'/name).read_text(encoding='utf8'))
+def source_pins(factors=()):
+    pins = dict(price=research_sources(),finance={key:json.loads((PROJECT_ROOT/'config'/name).read_text(encoding='utf8'))
         for key,name in [('v9','ml_complete_release_v9.json'),('target_recovery_v1','target_recovery_release_v1.json')]},
         benchmark=json.loads((PROJECT_ROOT/'docs/research_reference_summary.json').read_text(encoding='utf8'))['dataset'])
+    from .lab_market_formulas import TRAINING_FORMULAS, catalog
+    if set(factors).intersection(TRAINING_FORMULAS):
+        published = catalog()
+        selected = {key:published['factors'][key] for key in factors if key in published['factors']}
+        if selected:
+            pins['market_formulas'] = dict(market=published['market'], factors=selected)
+    return pins
 
 
 def now():
@@ -89,14 +96,33 @@ class LabStore(Studies):
             raise ValueError('未找到实验')
         return dict(r)|{k:json.loads(r[k]) if r[k] else None for k in ('spec','pins','published')}
 
-    def register(self,spec,token,*,draft=False,parent=None,study=None):
+    def input_pins(self, spec, *, mining_release=None):
+        if spec['mode'] != 'replay':
+            pins = source_pins(spec['factors'])
+            selected = [f for f in spec['factors'] if f.startswith('mine_')]
+            if selected:
+                from .mining_catalog import containing
+                ref,_ = containing(self.settings,selected,mining_release)
+                pins['factor_mining'] = dict(release=ref,factors=selected)
+            return pins
+        pins = source_pins()
+        if spec['source'].startswith('local/'):
+            _, run_id, _ = spec['source'].split('/')
+            source = self.get(run_id)['pins']
+            if 'market_formulas' in source:
+                pins['market_formulas'] = source['market_formulas']
+            if 'factor_mining' in source:
+                pins['factor_mining'] = source['factor_mining']
+        return pins
+
+    def register(self,spec,token,*,draft=False,parent=None,study=None,mining_release=None):
         variants(spec)
         if not re.fullmatch('[0-9a-f]{32}',token):
             raise ValueError('请求编号无效')
         if parent:
             self.get(parent)
         key=uuid4().hex
-        pins=source_pins()
+        pins=self.input_pins(spec,mining_release=mining_release) if mining_release else self.input_pins(spec)
         with self.connection(True) as c:
             if study and not c.execute('SELECT 1 FROM lab_studies WHERE id=?',(study,)).fetchone():
                 raise ValueError('实验不存在')

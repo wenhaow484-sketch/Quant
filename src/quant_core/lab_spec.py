@@ -9,11 +9,13 @@ import re
 from .backtest_contract import Execution, comparison_contracts
 from .cross_section import FEATURE_METHODS, TARGET_METHODS
 from .workbench_factors import active_factors
+from .lab_market_formulas import TRAINING_FORMULAS
 
 FINANCE = ('v9','target_recovery_v1')
-ALGORITHMS = ('XGBoost','LightGBM','Ridge','IdentityHash')
+FIXED_ALGORITHMS = ('IdentityHash','SingleFactor','EqualRank')
+ALGORITHMS = ('XGBoost','LightGBM','Ridge',*FIXED_ALGORITHMS)
 ARCHIVES = ('M0','M1','M2','M3','M0_static','M1_static','M0_expanding_quarterly','M1_expanding_quarterly')
-KNOWN = {f.key for f in active_factors()}
+KNOWN = {f.key for f in active_factors()} | set(TRAINING_FORMULAS)
 FEES = ('commission','minimum','stamp','slippage')
 BOUNDS = {'initial_cash': (0.01,1e12), 'positions': (1,1000), 'hold': (1,1389),
           'interval': (1,1389), 'horizon': (1,1389), 'depth': (1,16), 'rounds': (1,2000),
@@ -82,7 +84,7 @@ def verify(p):
     if not isinstance(fs,list) or not 1<=len(fs)<=32 or len(fs)!=len(set(fs)):
         raise ValueError('请选择不重复的因子')
     for f in fs:
-        if f not in KNOWN and not (re.fullmatch(r'mom_[1-9][0-9]{0,3}',f) and int(f[4:])<=1389):
+        if f not in KNOWN and not re.fullmatch(r'mine_[a-z][a-z0-9_]{0,54}',f) and not (re.fullmatch(r'mom_[1-9][0-9]{0,3}',f) and int(f[4:])<=1389):
             raise ValueError('未登记的因子或动量窗口')
     for key,(lo,hi) in BOUNDS.items():
         if not number(p[key],lo,hi,key in INTEGER):
@@ -104,8 +106,11 @@ def verify(p):
         raise ValueError('印花税规则或基准无效')
     if p['incomplete_cycle_policy'] not in ('do_not_start','continuous'):
         raise ValueError('未知期末开仓口径')
-    if p['candidate_policy'] not in ('selected_factors','frozen_momentum'):
+    if p['candidate_policy'] not in ('selected_factors','frozen_momentum','complete_factors'):
         raise ValueError('未知评分候选口径')
+    if p['algorithm'] in ('SingleFactor','EqualRank') and (p['candidate_policy']!='complete_factors'
+            or p['feature_transform']!='raw' or p['missing_flags'] or p['schedule']!='static'):
+        raise ValueError('固定因子评分使用完整候选、原始因子和静态规则')
     if p['stamp_policy']=='dated_cn_v1' and (p['start']<'2008-09-19' or p['stop']>'2026-10-30'):
         raise ValueError('日期印花税 v1 仅覆盖已核实的 2008-09-19 至 2026-10-30 历史区间')
     horizons=p['diagnostic_horizons']
@@ -138,7 +143,7 @@ def variants(spec):
         raise ValueError('修改模型设置需要训练模式')
     if k in FEES and spec['segments']:
         raise ValueError('比较单项费率请使用整段固定费用')
-    if spec['algorithm']=='IdentityHash' and k in ('rounds','depth','leaves','learning_rate','alpha'):
+    if spec['algorithm'] in FIXED_ALGORITHMS and k in ('rounds','depth','leaves','learning_rate','alpha'):
         raise ValueError('同池哈希对照没有可拟合参数')
     if k=='stamp' and spec['stamp_policy']!='custom':
         raise ValueError('比较固定印花税请先选择自定义费率')

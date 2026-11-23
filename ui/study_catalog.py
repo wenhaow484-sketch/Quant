@@ -8,7 +8,7 @@ from quant_core.published_experiments import PublicationReader, research_sources
 from ui.report_sources import SOURCE_ERRORS, source_issue
 
 FROZEN = {'price_volume_v1': '静态量价', 'quarterly_v1': '静态与季度更新'}
-CATEGORIES = {'mine': '我的实验', 'example': '示例与历史档案'}
+CATEGORIES = {'mine': '我的实验', 'example': '历史档案'}
 
 
 def local_date(value, clock=False):
@@ -70,8 +70,9 @@ class Catalog:
                 own = row['spec']['mode'] == 'train'
                 self.models[mid] = dict(name=store.model_name(mid, pred['name']), prediction=pred,
                     owner=study if own else (frozen_group(frozen) if frozen else None),
-                    source=link if own else frozen, created=pred.get('trained_at') or (record['created'] if own else None),
-                    clock='训练' if pred.get('trained_at') else ('归档登记' if frozen else '发布'))
+                    source=link if own else frozen, created=pred.get('trained_at') or pred.get('registered_at') or (record['created'] if own else None),
+                    clock=('规则登记' if pred.get('algorithm') in ('IdentityHash','SingleFactor','EqualRank')
+                           else '训练' if pred.get('trained_at') else ('归档登记' if frozen else '发布')))
 
     def frozen_date(self, group):
         if group not in self._archives:
@@ -143,6 +144,18 @@ class Catalog:
         models = self.by_study[study]
         return len(models), sum(map(len, models.values()))
 
+    def event_dates(self,study):
+        if study in FROZEN:
+            return {local_date(self.frozen_date(study))}
+        dates = {local_date(self.studies[study]['created'])}
+        for mid,accounts in self.by_study[study].items():
+            model = self.models[mid]
+            if model['owner']==study:
+                dates.add(local_date(model['created']))
+            dates.update(local_date(self.accounts[key]['created']) for key in accounts)
+        dates.discard('日期未记录')
+        return dates
+
 
 def study_picker(catalog, scope, target=None, *, include_frozen=True, host=None, group_host=None):
     import streamlit as st
@@ -182,5 +195,10 @@ def study_meta(catalog, study, model=None):
         date = entry['created'] or (catalog.frozen_date(entry['owner']) if entry['owner'] in FROZEN else None)
         tags += f'<time>模型{esc(entry["clock"])} {esc(local_date(date))}</time>'
     st.html(f'<div class="study-meta">{tags}<span>{esc(detail)}</span></div>')
+    study_issues(catalog, study)
+
+
+def study_issues(catalog, study):
+    import streamlit as st
     for issue in catalog.issues.get(study, []):
         st.warning('运行档案待核 · ' + issue)

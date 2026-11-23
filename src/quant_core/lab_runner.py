@@ -9,7 +9,7 @@ from .config import within_root
 from .lab_account import account_run
 from .lab_data import LabInputs, frozen_scores,save_json
 from .lab_spec import variants, resolved
-from .lab_store import LabStore, digest, now, source_pins
+from .lab_store import LabStore, digest, now
 from .lab_tasks import JobCancelled, append_log, log_failure, report_progress
 from .lab_implementation import capture_source, confirm_source
 from .ml_finance_panel import FEATURE_NAMES
@@ -76,7 +76,9 @@ def run_job(settings,key):
                     model=frozen_scores(data,p['source'])|{'frozen_cell':p['source']}
                 account=account_run(data,p,model,out,progress)
                 results.append(dict(spec=p,prediction=model,account=account))
-        if source_pins()!=row['pins']:
+        registered=row['pins'].get('factor_mining',{}).get('release')
+        verified=store.input_pins(spec,mining_release=registered) if registered else store.input_pins(spec)
+        if verified!=row['pins']:
             raise ValueError('运行期间输入发布发生变化')
         confirm_source(impl)
         for used in tuple(data.reader.inputs.values()):

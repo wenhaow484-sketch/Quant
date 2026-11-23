@@ -17,7 +17,8 @@ from .target_recovery_panel import load_month as recovery_month
 
 class LabInputs(DiagnosticInputs):
     def __init__(self,settings,pins):
-        if pins!=source_pins():
+        selected = pins.get('market_formulas', {}).get('factors', {})
+        if {k:v for k,v in pins.items() if k!='factor_mining'}!=source_pins(selected):
             raise ValueError('登记的输入版本已变化，请从原配置复制新实验')
         super().__init__(settings,pins['price']['price_volume_v1']['comparison'])
         self.settings=settings
@@ -28,6 +29,18 @@ class LabInputs(DiagnosticInputs):
         self.sessions=self.calendar[self.calendar.strftime('%Y-%m').isin(self.marts)]
         self.prepared={}
         self.components=None
+        self.formula_jobs = {}
+        self.mining = {}
+        if 'factor_mining' in pins:
+            from .factor_mining import release
+            pin = pins['factor_mining']
+            _,self.mining = release(settings,pin['release'])
+            if (not pin['factors'] or not set(pin['factors'])<=set(self.mining['admitted'])
+                    or self.reader.json(self.mining['protocol']['market'])['sources']['frozen']!=self.plan.inputs['acceptance']):
+                raise ValueError('单因子准入或行情来源与训练登记不同')
+        if selected:
+            from .lab_market_formulas import published_jobs
+            self.formula_market, self.formula_jobs = published_jobs(self.reader, pins['market_formulas'], self.plan.inputs['acceptance'])
 
     def month_path(self,month):
         return self.reader.file(self.reader.json(self.marts[month])['partition'])
@@ -53,10 +66,32 @@ class LabInputs(DiagnosticInputs):
                 part=self.extras[month][1]
                 df=con.read_parquet(str(self.reader.file(part['partition']))).project(','.join(KEYS+extra+['feature_available_at'])).df()
                 frame=join(frame,df,clocks=('feature_available_at',))
-            if custom or h not in (5,10,20):
+            for name in p['factors']:
+                if name in self.formula_jobs:
+                    from .lab_market_formulas import monthly_values
+                    job, lookback = self.formula_jobs[name]
+                    values = monthly_values(self.reader, con, self.formula_market, job, lookback, month,
+                                            self.reader.json(self.marts[month]), name)
+                    frame = join(frame, values)
+                    if not frame.pop('formula_candidate').eq(frame.entry_candidate).all():
+                        raise ValueError('公式与原始训练样本的入池资格不一致')
+            mined = [k for k in p['factors'] if k.startswith('mine_')]
+            if mined:
+                if not set(mined)<=set(self.pins.get('factor_mining',{}).get('factors',[])):
+                    raise ValueError('训练登记缺少单因子发布')
+                part = self.mining['panels'][month]
+                values = con.read_parquet(str(self.reader.file(part))).select(*KEYS,'entry_candidate',*mined).df()
+                frame = join(frame,values.rename(columns={'entry_candidate':'mining_candidate'}))
+                if not frame.pop('mining_candidate').eq(frame.entry_candidate).all():
+                    raise ValueError('单因子候选与训练 Mart 不同')
+            mining_label = bool(mined and h not in (5,10,20) and h in self.mining['protocol']['horizons'])
+            if mining_label:
+                label_data = con.read_parquet(str(self.reader.file(self.mining['labels'][month]))).select(*KEYS,*labels).df()
+                frame = join(frame,label_data)
+            if custom or (h not in (5,10,20) and not mining_label):
                 from .lab_windows import prepare_month
                 ref=prepare_month(self,month,h,custom)
-                out=con.read_parquet(str(self.reader.file(ref['data']))).project(','.join(KEYS+[f'mom_{v}' for v in custom]+(labels if h not in (5,10,20) else []))).df()
+                out=con.read_parquet(str(self.reader.file(ref['data']))).project(','.join(KEYS+[f'mom_{v}' for v in custom]+(labels if h not in (5,10,20) and not mining_label else []))).df()
                 frame=join(frame,out)
         factors=[f for f in p['factors'] if f in FEATURE_NAMES]
         if factors:
@@ -86,6 +121,8 @@ def scoring_mask(frame,p):
         return entry & frame.features_valid
     # 可处理部分缺值的算法保留至少一项已选输入有效的行，纯 BP 只依赖 BP。
     available=np.isfinite(frame[p['factors']]).fillna(False)
+    if p['candidate_policy']=='complete_factors':
+        return entry & available.all(axis=1)
     return entry & available.any(axis=1)
 
 

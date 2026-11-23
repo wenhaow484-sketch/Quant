@@ -1,0 +1,18 @@
+{
+  "market": {
+    "path": "reports/market_factor_history_v1/releases/bf608a3fbe8cc500475cfc392a8bac71a81bd8b859a34d64499ece8cdad244a9.json",
+    "sha256": "bf608a3fbe8cc500475cfc392a8bac71a81bd8b859a34d64499ece8cdad244a9"
+  },
+  "admission": {
+    "path": "reports/factor_mining_v1/e22cf21a9db9ca0ecda2306d5a6b8603a0ffd8caba89087d0cbb825b14aadff9/release.json",
+    "sha256": "a7f9d4db08a0d3e0bff1c497369dcba87c26dca1e3123ab80519d176ed8fb5e4"
+  },
+  "post_admission": {
+    "path": "reports/factor_mining_v1/e22cf21a9db9ca0ecda2306d5a6b8603a0ffd8caba89087d0cbb825b14aadff9/post_admission/report.json",
+    "sha256": "7390c214d2b84b1142128a225db0178ed663b3e5bf8ef50a5a3e5686479fd148"
+  },
+  "comparison": {
+    "path": "reports/factor_mining_v1/e22cf21a9db9ca0ecda2306d5a6b8603a0ffd8caba89087d0cbb825b14aadff9/comparison.json",
+    "sha256": "3090f085f49c8d1039fbccaf1da2a8d154fc7c5d5b6a11207026a601e60b7978"
+  }
+}

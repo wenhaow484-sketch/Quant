@@ -7,7 +7,7 @@ import pandas as pd
 from .experiment_samples import KEYS
 from .cross_section import METHOD_VERSION, transform_features, transform_target
 from .lab_data import save_frame
-from .lab_spec import contract, resolved
+from .lab_spec import FIXED_ALGORITHMS, contract, resolved
 from .lab_store import now
 from .market_month import file_reference
 from .ml_finance_panel import FEATURE_NAMES
@@ -54,13 +54,14 @@ def samples(data,p,progress,keep):
                 tally[2]+=len(part)
                 tally[3]+=int(part[factor].notna().sum())
         f=f.loc[f.scorable].drop(columns='scorable')
-        if p['algorithm']=='IdentityHash':
+        if p['algorithm'] in FIXED_ALGORITHMS:
             f=f.loc[f.decision.ge(limits[1])]
         if keep and not f.empty:
             settings=resolved(p)
             f,names=transform_features(f,p['factors'],settings['feature_transform'],settings['mad_scale'],settings['missing_flags'])
-            for k in names:
-                f[k]=f[k].astype('float32')
+            if p['algorithm'] not in ('SingleFactor','EqualRank'):
+                for k in names:
+                    f[k]=f[k].astype('float32')
             chunks.append(f)
     rows=[dict(stage=k[0],factor=k[1],candidates=n,valid=v,entry_candidates=e,entry_factor_valid=a)
           for k,(n,v,e,a) in counts.items()]
@@ -81,6 +82,11 @@ def prepare(data,p,progress):
     return results
 
 
+def xgboost_options(p):
+    return dict(objective='reg:squarederror',tree_method='hist',device='cpu',max_depth=p['depth'],
+        eta=p['learning_rate'],min_child_weight=100,subsample=1.,colsample_bytree=1.,seed=20261103,nthread=4,max_bin=128)
+
+
 def fit(p,x,y,folder):
     algo=p['algorithm']
     if not len(y) or not np.isfinite(y).all() or np.isinf(x).any():
@@ -89,8 +95,7 @@ def fit(p,x,y,folder):
         raise ValueError('训练期内至少一个所选因子全部缺失')
     if algo=='XGBoost':
         import xgboost as xgb
-        options=dict(objective='reg:squarederror',tree_method='hist',device='cpu',max_depth=p['depth'],
-            eta=p['learning_rate'],min_child_weight=100,subsample=1.,colsample_bytree=1.,seed=20261103,nthread=4,max_bin=128)
+        options=xgboost_options(p)
         matrix=xgb.QuantileDMatrix(x,label=y,feature_names=p.get('model_features',p['factors']),nthread=4,max_bin=128)
         model=xgb.train(options,matrix,num_boost_round=p['rounds'])
         file=folder/'model.ubj'
@@ -137,7 +142,8 @@ def day_stats(part,h,stage,cfg):
     scores=ranked.score.loc[labels.notna()].rank()
     values=labels.dropna().rank()
     rank=scores.corr(values) if len(values)>=3 and values.nunique()>1 and scores.nunique()>1 else np.nan
-    result=dict(trade_date=ranked.trade_date.iloc[0],stage=stage,horizon=h,candidates=len(part),pairs=len(values),rank_ic=rank)
+    ic=ranked.score.loc[values.index].corr(labels.loc[values.index]) if np.isfinite(rank) else np.nan
+    result=dict(trade_date=ranked.trade_date.iloc[0],stage=stage,horizon=h,candidates=len(part),pairs=len(values),ic=ic,rank_ic=rank)
     for q,g in labels.groupby(np.arange(len(labels))*5//len(labels)):
         result['q'+str(q+1)]=g.mean()
     return result,ranked['rank']
@@ -164,6 +170,12 @@ def train(data,p,out,progress):
         for _,day in scoring.groupby('trade_date',sort=False):
             scores=control_scores(day)
             scoring.loc[scores.index,'score']=scores
+        fits=()
+    elif p['algorithm'] in ('SingleFactor','EqualRank'):
+        if p['algorithm']=='SingleFactor':
+            scoring['score']=scoring[p['factors'][0]]
+        else:
+            scoring['score']=scoring.groupby('trade_date')[p['factors']].rank(pct=True).mean(axis=1)
         fits=()
     for name,group_frame in fits:
         first=group_frame.decision.min().normalize()
@@ -193,9 +205,12 @@ def train(data,p,out,progress):
             ranks.append(r)
         output=part[KEYS+['stage','score']].assign(rank=pd.concat(ranks))
         parts[month]=[save_frame(data.settings,out,'predictions_'+month,output)]
-    return dict(id=pred_id,name=p['model_name'],trained_at=trained_at,horizon=p['horizon'],parts=parts,versions=versions,coverage=coverage,
+    return dict(id=pred_id,name=p['model_name'],registered_at=trained_at,trained_at=trained_at if versions else None,
+        fit_parameters=xgboost_options(p)|{'rounds':p['rounds']} if p['algorithm']=='XGBoost' else {},
+        horizon=p['horizon'],parts=parts,versions=versions,coverage=coverage,
         evaluation=save_frame(data.settings,out,'evaluation',pd.DataFrame(metrics)),algorithm=p['algorithm'],
         factors=p['factors'],release=p['release'],schedule=p['schedule'],model_features=model_features,
+        score_factors=(p['factors'][:1] if p['algorithm']=='SingleFactor' else ([] if p['algorithm']=='IdentityHash' else p['factors'])),
         candidate_policy=p.get('candidate_policy','frozen_momentum'),
         control_salt=HASH_SALT if p['algorithm']=='IdentityHash' else None,
         preprocessing=dict(version=METHOD_VERSION,feature_transform=p['feature_transform'],mad_scale=p['mad_scale'],
