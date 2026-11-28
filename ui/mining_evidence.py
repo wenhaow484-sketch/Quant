@@ -53,6 +53,8 @@ def decision(rec, follow, key, status_label, compared, comparison_issue=''):
     st.html(f'<article class="factor-focus"><header><h3>{esc(item["name"])}</h3>'
             f'<span class="verdict {kind}">{esc(status_label)}</span></header>'
             f'<p>{horizon_label} {h} 个交易日 · 原始收益率<br>收盘算分，从下一交易日开盘到再过 {h} 个交易日的开盘。</p></article>')
+    from ui.factor_explanation import show_explanation
+    show_explanation(key,item)
     spans = {stage: protocol[stage] for stage in ('screen', 'confirm')} | follow.get('periods', {})
     records = {stage: item[stage] for stage in ('screen', 'confirm')}
     records.update({s: values.get(key) for s, values in follow.get('summary', {}).items()})

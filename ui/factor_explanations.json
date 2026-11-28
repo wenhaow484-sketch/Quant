@@ -1,0 +1,262 @@
+{
+  "mine_traded_money": {
+    "expression": "-log(rolling_mean(amount_cny,20))",
+    "calculation": "把最近 20 个交易日的成交额（元）取算术平均，再取自然对数并加负号。日均成交额越低，分数越高。",
+    "example": "若甲股近 20 日日均成交 1,000 万元，乙股为 1 亿元，甲股的评分比乙股高 ln(10)，约 2.30 分。",
+    "theory": "买卖清淡的股票较难及时成交，投资者可能要求更高的预期回报。本项目用日均成交额衡量交易活跃程度，再用后续收益检验这种补偿。",
+    "reference_title": "Amihud（2002）· 流动性与预期收益",
+    "reference_url": "https://doi.org/10.1016/S1386-4181(01)00024-6"
+  },
+  "mine_share_volume": {
+    "theory": "日均成交股数少，可能意味着买卖双方较难迅速找到对手。这里检验持有人是否获得相应的流动性补偿。不同股票每股价格不同，相同股数对应的交易金额也会不同。",
+    "expression": "-log(rolling_mean(volume_shares,20))",
+    "calculation": "计算最近 20 个交易日平均每天成交多少股。取自然对数后加负号，平均成交股数越少，分数越高。",
+    "example": "若甲、乙近 20 日日均分别成交 100 万股和 200 万股，甲的分数高约 0.69。"
+  },
+  "mine_range_impact": {
+    "theory": "同样成交一亿元，股价却在更宽的范围内波动，可能说明这只股票较难大量成交。这里检验承担这种流动性风险是否伴随较高的后续收益。",
+    "expression": "log(rolling_mean(((high-low)/open)*100000000/amount_cny,20))",
+    "calculation": "先算每天的振幅（最高价减最低价，再除以开盘价），再除以当日成交额（亿元）。最近 20 日这个比值的均值越大，分数越高。",
+    "example": "若近 20 日振幅都为 4%，甲每天成交 1 亿元、乙成交 2 亿元，甲每亿元对应的振幅是乙的两倍，排名更靠前。"
+  },
+  "mine_volume_return": {
+    "expression": "-rolling_mean((close_post/lag(close_post,1)-1)*amount_cny,20)/rolling_mean(amount_cny,20)",
+    "calculation": "计算近 20 日每一天的后复权收盘涨跌幅，用当天成交额作权重求平均。成交活跃日的下跌对分数的提升更大。",
+    "example": "假设近 20 日中，10 个交易日各成交 2 亿元、收益 −1%，另外 10 日各成交 1 亿元、收益 +1%。成交额加权收益约 −0.33%，取负后的评分约 +0.0033。"
+  },
+  "mine_quiet_liquidity": {
+    "theory": "平时的成交均值可能被少数放量日抬高。最冷清的一天可用来观察交易需求减弱时还有多少人愿意成交，再检验这种风险是否伴随收益补偿。",
+    "expression": "-log(rolling_min(amount_cny,20))",
+    "calculation": "找出近 20 日中成交额最低的那一天，取其成交额的自然对数并加负号。最低单日成交额越小，分数越高。",
+    "example": "甲近 20 日最低单日成交 500 万元，乙为 1,000 万元，甲的分数高约 0.69。"
+  },
+  "mine_price_impact": {
+    "expression": "log(rolling_mean(abs((close_post/lag(close_post,1)-1))*100000000/amount_cny,20))",
+    "calculation": "每天用后复权收盘价算出涨跌幅，取绝对值，再除以当天成交额（以亿元计）。对这 20 个日比值取平均、取自然对数。每亿元成交伴随的价格波动越大，分数越高。",
+    "example": "若连续 20 天，两只股票每天的绝对涨跌幅都为 2%，甲每天成交 1 亿元，乙每天成交 5 亿元，则甲的评分比乙高 ln(5)，约 1.61 分。",
+    "theory": "Amihud 用绝对收益除以成交额，近似衡量流动性。相同成交额伴随更大价格变化，可能意味着交易成本更高，持有者可能要求补偿。本项目用 20 日窗口计算。",
+    "reference_title": "Amihud（2002）· 价格冲击的日频度量",
+    "reference_url": "https://doi.org/10.1016/S1386-4181(01)00024-6"
+  },
+  "mine_day_reversal": {
+    "expression": "-rolling_mean(log(close/open),20)",
+    "calculation": "每天比较开盘价和收盘价，计算收盘价除以开盘价的自然对数。近 20 日这个数的平均值越低，分数越高。",
+    "example": "假设近 20 日甲每天收盘都比开盘低 1%，乙每天平收。甲得分约 0.010，乙得 0 分。"
+  },
+  "mine_range_dispersion": {
+    "expression": "-rolling_std(((high-low)/open),20)",
+    "calculation": "用近 20 日的每日振幅算标准差。振幅按高低价差除以开盘价计算，每天的振幅越稳定，分数越高。",
+    "example": "若甲每天振幅都是 3%，乙在 1% 和 5% 间交替，甲的振幅标准差为 0，分数高于乙。"
+  },
+  "mine_intraday_lottery": {
+    "expression": "-rolling_max(log(close/open),20)",
+    "calculation": "从最近 20 个交易日中找出最大的日内对数涨幅（收盘价相对开盘价）。这个最大值越小，分数越高。",
+    "example": "若甲过去 20 日最大日内涨幅为 3%，乙为 8%，甲的分数约 −0.030，乙约 −0.077，甲更高。"
+  },
+  "mine_volume_cost": {
+    "expression": "-rolling_mean((close*volume_shares/amount_cny-1)*volume_shares,20)/rolling_mean(volume_shares,20)",
+    "calculation": "先用成交额除以成交股数得到当日成交均价，计算收盘价比均价高出的比例，再按成交股数对近 20 日加权。加权溢价越低，分数越高。",
+    "example": "假设 20 天中每天收盘都比成交均价低 1%，无论各日成交股数如何变化，加权后取负的分数都是 0.01。"
+  },
+  "mine_close_vwap": {
+    "expression": "-rolling_mean((close*volume_shares/amount_cny-1),20)",
+    "calculation": "成交额除以成交股数得到当日成交均价。每天算收盘价相对均价的溢价，近 20 日的平均溢价越低，分数越高。",
+    "example": "若近 20 日甲每天收盘都比当天成交均价低 2%，乙都高 1%，甲得 0.02 分，乙得 −0.01 分。"
+  },
+  "mine_distance_low": {
+    "expression": "-log(close_post/rolling_min(close_post,60))",
+    "calculation": "用今天的后复权收盘价，除以含今天在内的最近 60 个交易日最低后复权收盘价，再取自然对数并加负号。越接近最低收盘价，分数越高。",
+    "example": "若两只股票近 60 日最低收盘价都是 10 元，今天甲收 10 元、乙收 11 元，甲得 0 分，乙约 −0.095 分，甲排在前面。",
+    "theory": "过去的高低点可能成为交易者判断价格的参照。已有研究考察了 52 周高低点附近的量价行为。本项目单独检验离 60 日低点较近的股票，随后是否有更高收益。",
+    "reference_title": "Huddart 等（2009）· 52 周高低点与交易行为",
+    "reference_url": "https://doi.org/10.1287/mnsc.1080.0920"
+  },
+  "mine_lower_shadow": {
+    "expression": "-rolling_mean(((open+close-2*low-abs(close-open))/(2*open)),20)",
+    "calculation": "用开盘价和收盘价中较低的一项减去最低价，再除以开盘价，得到每日下影线的相对长度。近 20 日平均下影线越短，分数越高。",
+    "example": "若近 20 日平均下影线占开盘价的比例，甲为 0.5%，乙为 2%，甲的分数 −0.005 高于乙的 −0.02。"
+  },
+  "mine_range_level": {
+    "theory": "振幅长期偏大的股票可能更受追求大涨机会的买方关注。若买价因此偏高，随后回报就可能偏低，这给出了偏好小振幅的待验理由。",
+    "expression": "-rolling_mean(((high-low)/open),20)",
+    "calculation": "每天用最高价减最低价，再除以开盘价。近 20 日的平均振幅越小，分数越高。",
+    "example": "若甲、乙近 20 日平均振幅分别为 2% 和 5%，分数为 −0.02 和 −0.05，甲排在前面。"
+  },
+  "mine_vwap_discount": {
+    "expression": "-rolling_mean(log(amount_cny/(volume_shares*open)),20)",
+    "calculation": "先算每天的成交均价（成交额除以股数），再算它相对开盘价的对数比值。近 20 日平均比值越低，分数越高。",
+    "example": "若甲每天开盘 10 元、当日成交均价 9.90 元，连续 20 日如此，分数约 0.010。每天均价等于开盘价的乙得 0 分。"
+  },
+  "mine_night_gap_risk": {
+    "expression": "-rolling_mean(abs(log(open_post/lag(close_post,1))),20)",
+    "calculation": "每天用后复权开盘价与上一交易日后复权收盘价算隔夜对数涨跌幅，取绝对值。近 20 日平均跳空幅度越小，分数越高。",
+    "example": "若甲每天按昨收开盘，乙每天比昨收高开 2%，连续 20 日后甲得 0 分，乙约 −0.020 分。"
+  },
+  "mine_amount_surge": {
+    "expression": "-log(rolling_mean(amount_cny,5)/lag(rolling_mean(amount_cny,60),5))",
+    "calculation": "用最近 5 日平均成交额除以前面不重叠的 60 日平均成交额。比值越小，近期交易相对过去越清淡，分数越高。",
+    "example": "若两股此前 60 日日均都成交 1 亿元，最近 5 日甲日均 5,000 万、乙日均 2 亿，甲约得 0.69 分，乙约得 −0.69 分。"
+  },
+  "mine_overnight_downside": {
+    "theory": "反复低开可能意味着隔夜消息或积累的卖单在开盘时压低价格。这个因子检验较少遭受这类开盘抛压的股票随后是否表现更好。",
+    "expression": "-rolling_mean(abs(log(open_post/lag(close_post,1)))-log(open_post/lag(close_post,1)),20)",
+    "calculation": "计算隔夜对数涨跌幅，上涨或持平记零，下跌取跌幅绝对值的两倍。近 20 日这个数的均值越小，分数越高。",
+    "example": "若甲 20 天都平开，乙只有一天相对昨收低开 5%、其余平开，甲得 0 分，乙约得 −0.0051 分。"
+  },
+  "mine_vwap_overhang": {
+    "theory": "放量时的价格可作为市场持仓成本的粗略参照。现价落到参照下方，若先前的卖压逐渐缓解，可能出现反弹。真实持仓成本无法从这些日线数据中直接观测。",
+    "expression": "-log(close_post*rolling_mean(volume_shares,20)/rolling_mean(close_post*volume_shares,20))",
+    "calculation": "用成交股数对近 20 日后复权收盘价加权平均，再比较今天的后复权收盘价。今天的价格相对这个成本近似值越低，分数越高。",
+    "example": "若按成交股数加权的近 20 日平均收盘价为 10 元，今天收在 9 元的股票得分约 0.105，收在 10 元的得 0 分。"
+  },
+  "mine_day_night_gap": {
+    "expression": "rolling_mean(log(open_post/lag(close_post,1))-log(close/open),20)",
+    "calculation": "每天把隔夜对数收益减去日内对数收益，再取近 20 日平均。隔夜表现相对日内越强，分数越高。",
+    "example": "若近 20 日平均隔夜对数收益为 0.6%，日内为 −0.2%，分数为 0.008。"
+  },
+  "mine_overnight_lottery": {
+    "expression": "-rolling_max(log(open_post/lag(close_post,1)),20)",
+    "calculation": "找出近 20 日最大的隔夜对数涨幅，即当日后复权开盘价相对上日后复权收盘价的变化。这个最大值越小，分数越高。",
+    "example": "若近 20 天最大的向上跳空，甲为 1%、乙为 5%，甲得分约 −0.010，乙约 −0.049。"
+  },
+  "mine_body_size": {
+    "theory": "开盘到收盘经常大涨大跌，可能吸引偏好高波动的资金。这里检验日内价格移动较温和的股票，随后是否相对占优。",
+    "expression": "-rolling_mean(abs(log(close/open)),20)",
+    "calculation": "对每天收盘相对开盘的对数收益取绝对值，再求近 20 日平均。平均日内移动幅度越小，分数越高。",
+    "example": "若每天开盘到收盘的绝对对数收益均值是 0.5%，评分为 −0.005，高于均值为 2% 时的 −0.02。"
+  },
+  "mine_day_risk": {
+    "theory": "日内收益忽高忽低，可能反映资产更容易受盘中消息或资金冲击。这个因子检验交易时段内收益更稳定的股票，随后是否表现更好。",
+    "expression": "-rolling_std(log(close/open),20)",
+    "calculation": "用近 20 日每日开盘到收盘的对数收益计算标准差。日内收益的波动越小，分数越高。",
+    "example": "若近 20 日日内对数收益标准差是 1%，分数为 −0.01，高于标准差为 3% 时的 −0.03。"
+  },
+  "mine_turnover_trend": {
+    "expression": "-log(rolling_mean(amount_cny,20)/lag(rolling_mean(amount_cny,20),20))",
+    "calculation": "比较最近 20 日与此前 20 日的平均成交额。最近一段相对此前一段越低，分数越高。",
+    "example": "若日均成交额由前 20 日的 2 亿元降到最近 20 日的 1 亿元，分数约为 0.69。两段持平则为 0。"
+  },
+  "mine_upper_shadow": {
+    "expression": "-rolling_mean(((2*high-open-close-abs(close-open))/(2*open)),20)",
+    "calculation": "用最高价减去开盘价和收盘价中较高的一项，再除以开盘价，得到每日上影线的相对长度。近 20 日平均上影线越短，分数越高。",
+    "example": "若近 20 日上影线平均占开盘价的 1%，分数为 −0.01，高于平均占 3% 时的 −0.03。"
+  },
+  "mine_range_close_ratio": {
+    "theory": "若全天高低价相距很远，收盘却在开盘价之下，买卖压力可能暂时偏向卖方。若这种卖压消退，较弱的日内表现就可能反转。",
+    "expression": "-rolling_mean(log(close/open),20)/rolling_mean(((high-low)/open),20)",
+    "calculation": "用近 20 日平均日内对数收益除以平均振幅，再加负号。相同平均振幅下，日内收益越低，分数越高。",
+    "example": "若平均日内对数收益为 −1%、平均振幅为 4%，得分为 0.25。平均日内收益为零时得 0 分。"
+  },
+  "mine_nominal_price": {
+    "theory": "按手交易时，每股价格越低，买入一手所需的金额越少，这可能影响参与者和交易需求。这里检验低价股是否随后更强，每股价格本身不能衡量公司估值。",
+    "expression": "-log(close)",
+    "calculation": "对当天未复权收盘价取自然对数，再加负号。每股价格越低，分数越高。",
+    "example": "未复权收盘价 5 元的股票得分约 −1.61，10 元的约 −2.30，所以 5 元的排在前面。"
+  },
+  "mine_close_location": {
+    "expression": "-rolling_mean((2*close-high-low)/(high-low),20)",
+    "calculation": "把每天的收盘位置换算成 −1 至 1，收在最低价为 −1，收在最高价为 1。近 20 日越常收在区间下端，分数越高。高低价相等时当日比值缺失。",
+    "example": "若每天最高 12 元、最低 10 元，收在 10 元对应位置 −1，取负后为 1。连续 20 日收在区间中点时得 0 分。"
+  },
+  "mine_shadow_asymmetry": {
+    "theory": "下探后价格能收回，而上冲后回落幅度较小，可能说明低位有买盘承接。这里检验这种形态反复出现后，承接力量是否延续。",
+    "expression": "rolling_mean(((open+close-2*low-abs(close-open))/(2*open))-((2*high-open-close-abs(close-open))/(2*open)),20)",
+    "calculation": "每天用相对下影线长度减去相对上影线长度，两者都按开盘价归一化。近 20 日平均差值越大，分数越高。",
+    "example": "若近 20 日下影线平均占开盘价的 2%，上影线占 0.5%，分数为 0.015。"
+  },
+  "mine_volume_roughness": {
+    "theory": "成交量突然暴增又缩回，可能源于短暂关注。若这类关注带来的需求难以持续，成交较平稳的股票随后可能相对占优。",
+    "expression": "-rolling_mean(abs(log(volume_shares/lag(volume_shares,1))),20)",
+    "calculation": "计算每日成交股数相对上一日的对数变化，取绝对值。近 20 日平均变化幅度越小，分数越高。",
+    "example": "若甲的成交股数日复一日相同，分数为 0。乙若每天都波动，其平均绝对对数变化大于零，取负后排名低于甲。"
+  },
+  "mine_lottery_shape": {
+    "expression": "-rolling_max((close_post/lag(close_post,1)-1),20)/rolling_std((close_post/lag(close_post,1)-1),20)",
+    "calculation": "将近 20 日中最大的后复权收盘涨幅除以同期日收益标准差。这个比值越小，分数越高。",
+    "example": "若两股最大日涨幅都是 6%，近 20 日收益标准差分别为 2% 和 3%，得分为 −3 和 −2，后者更高。"
+  },
+  "mine_loss_tail": {
+    "expression": "rolling_min((close_post/lag(close_post,1)-1),20)",
+    "calculation": "找出近 20 日最差的单日后复权收盘收益。最差那天的收益越高，分数越高。",
+    "example": "近 20 日最差的一天，若甲跌 3%、乙跌 8%，甲得 −0.03 分，乙得 −0.08 分。"
+  },
+  "mine_direction_efficiency": {
+    "expression": "-rolling_mean((close_post/lag(close_post,1)-1),20)/rolling_mean(abs((close_post/lag(close_post,1)-1)),20)",
+    "calculation": "计算近 20 日后复权收盘涨跌幅均值，再除以同期绝对涨跌幅均值。这个带方向的比值越低，分数越高。",
+    "example": "若近 20 日平均收益为 −1%，平均绝对收益为 2%，得分为 0.5。平均收益转为 +1% 时得 −0.5。"
+  },
+  "mine_distance_high": {
+    "expression": "-log(close_post/rolling_max(close_post,60))",
+    "calculation": "用当前后复权收盘价除以近 60 日最高后复权收盘价，再取自然对数并加负号。离近期最高收盘价越远，分数越高。",
+    "example": "若近 60 日最高收盘价都是 10 元，当天收在 8 元约得 0.223 分，收在 9 元约得 0.105 分。"
+  },
+  "mine_traded_price_corr": {
+    "expression": "-(rolling_mean(close_post*volume_shares,20)-rolling_mean(close_post,20)*rolling_mean(volume_shares,20))/(rolling_std(close_post,20)*rolling_std(volume_shares,20))",
+    "calculation": "在近 20 日内，用后复权收盘价和成交股数的乘积均值减去两者均值的乘积，再按两者标准差归一化并取负。价格与成交股数越倾向反向变化，分数越高。",
+    "example": "若甲的价格高时成交股数往往少，且公式算出的归一化联动值为 −0.6，取负后得 0.6 分。联动值为 +0.6 的乙得 −0.6 分。"
+  },
+  "mine_relative_strength": {
+    "expression": "-rolling_mean(rank((close_post/lag(close_post,1)-1)),20)",
+    "calculation": "每天按后复权收盘涨跌幅给当日股票排百分位，然后对一只股票近 20 日的百分位取平均并加负号。经常排名靠后的股票分数较高。",
+    "example": "若甲近 20 日收益排名的平均百分位为 20%，乙为 80%，甲得 −0.20 分，乙得 −0.80 分。"
+  },
+  "mine_volatility_surge": {
+    "expression": "-rolling_mean(abs((close_post/lag(close_post,1)-1)),5)/rolling_mean(abs((close_post/lag(close_post,1)-1)),60)",
+    "calculation": "用近 5 日的平均绝对涨跌幅除以近 60 日的平均绝对涨跌幅，收益按后复权收盘价计算。短期相对长期波动越小，分数越高。",
+    "example": "若近 60 日平均绝对涨跌幅为 2%，近 5 日为 1%，得分 −0.5。若近 5 日为 3%，得分 −1.5。"
+  },
+  "mine_night_day_risk": {
+    "theory": "收盘后的消息只能等到次日开盘集中反映。这里检验隔夜波动相对日内较小、较少受到集中重新定价的股票，随后是否表现更好。",
+    "expression": "-rolling_std(log(open_post/lag(close_post,1)),20)/rolling_std(log(close/open),20)",
+    "calculation": "用近 20 日隔夜对数收益的标准差除以日内对数收益的标准差。隔夜波动相对日内波动越小，分数越高。",
+    "example": "若隔夜收益标准差为 1%，日内为 2%，得分为 −0.5。两者均为 2% 时得 −1 分。"
+  },
+  "mine_large_loss_days": {
+    "expression": "-rolling_mean(abs((close_post/lag(close_post,1)-1))-(close_post/lag(close_post,1)-1),20)",
+    "calculation": "每天上涨或持平记零，下跌记为绝对跌幅的两倍，按后复权收盘价求收益。近 20 日平均下跌负担越轻，分数越高。",
+    "example": "假设 20 日中只有一天跌 5%，其余都上涨或持平，平均下跌度量为 0.005，最终得分 −0.005。"
+  },
+  "mine_activity_spike": {
+    "theory": "总成交量相近时，交易集中在一天可能源于临时消息或短暂追捧。若额外需求随后消退，交易较均匀的股票可能相对占优。",
+    "expression": "-rolling_max(volume_shares,20)/rolling_mean(volume_shares,20)",
+    "calculation": "将近 20 日最高单日成交股数除以同期日均成交股数。峰值相对均值越小，分数越高。",
+    "example": "若两股日均都成交 100 万股，甲最高日成交 200 万股，乙为 500 万股，得分为 −2 和 −5。"
+  },
+  "mine_amplitude_turnover": {
+    "expression": "-rolling_mean(((high-low)/open)*volume_shares,20)/(rolling_mean(((high-low)/open),20)*rolling_mean(volume_shares,20))",
+    "calculation": "比较近 20 日振幅与成交股数的乘积均值和两者均值的乘积。两者比值越小，大振幅与放量同现的程度越低，分数越高。",
+    "example": "若振幅与成交股数的乘积均值正好等于两者均值的乘积，得 −1 分。若前者是后者的 1.5 倍，则得 −1.5 分。"
+  },
+  "mine_trend_acceleration": {
+    "theory": "最近一周相对此前一个月突然走强，可能包含短暂追涨。这里比较两段累计涨跌，检验近期相对涨得少的股票是否随后反弹。",
+    "expression": "-log((close_post/lag(close_post,5))/(lag(close_post,5)/lag(close_post,25)))",
+    "calculation": "将近 5 日价格倍数和此前 20 日的价格倍数相除，两段均使用后复权收盘价。短段倍数相对长段越低，分数越高。",
+    "example": "若近 5 日涨 2%，此前 20 日涨 10%，得分为 −ln(1.02÷1.10)，约 0.076。"
+  },
+  "mine_high_volume_share": {
+    "expression": "-rolling_mean(((close_post/lag(close_post,1)-1)/abs((close_post/lag(close_post,1)-1)))*volume_shares,20)/rolling_mean(volume_shares,20)",
+    "calculation": "近 20 日上涨日的成交股数记正，下跌日记负，按总成交股数归一化后取负。下跌日的成交占比越高，分数越高。零收益使当日方向缺失。",
+    "example": "若 20 天没有平盘日，上涨日成交占 40%，下跌日成交占 60%，最终得分为 0.2。"
+  },
+  "mine_slow_reversal": {
+    "expression": "-log(lag(close_post,20)/lag(close_post,120))",
+    "calculation": "比较 20 个交易日前与 120 个交易日前的后复权收盘价。这个区间的涨幅越小，分数越高，最近 20 日不计入这段涨幅。",
+    "example": "若 120 个交易日前收 10 元，20 个交易日前收 8 元，得分约为 0.223。两次都收 10 元时得 0 分。"
+  },
+  "mine_return_autocov": {
+    "expression": "-rolling_mean((close_post/lag(close_post,1)-1)*lag((close_post/lag(close_post,1)-1),1),20)",
+    "calculation": "每天将后复权收盘涨跌幅与前一日涨跌幅相乘，取近 20 日平均并加负号。乘积均值越负，分数越高。",
+    "example": "若每天的 +1% 和 −1% 收益交替出现，相邻日乘积都是 −0.0001，取平均并加负号后得 0.0001。"
+  },
+  "mine_overnight_rank": {
+    "theory": "用同日其他股票作参照，可减弱全市场一起跳空的影响。若反复相对强势的开盘反映持续买盘，这种强势可能延续到后续收益中。",
+    "expression": "rolling_mean(rank(log(open_post/lag(close_post,1))),20)",
+    "calculation": "每天按隔夜对数收益在当日候选股中排百分位，再对近 20 日取平均。隔夜表现经常居前的股票分数较高。",
+    "example": "若甲在近 20 日的隔夜收益平均排在第 80 百分位，乙平均在第 40 百分位，分数约为 0.8 和 0.4。"
+  },
+  "mine_price_path_drawdown": {
+    "expression": "-rolling_mean(log(close_post/rolling_max(close_post,20)),20)",
+    "calculation": "每天比较后复权收盘价和截至当天的近 20 日最高收盘价，再将这个对数比值取近 20 日平均并加负号。持续远离近期高点的股票分数较高。",
+    "example": "若 20 次观察中，每次收盘都等于当时近 20 日最高收盘价的 90%，最终得分约 0.105。一直等于各自窗口最高价时得 0 分。"
+  }
+}

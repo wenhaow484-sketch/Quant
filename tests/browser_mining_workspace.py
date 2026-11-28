@@ -51,6 +51,9 @@ def factor_flow(page, rec, capture):
         name = rec['factors'][expected[index]]['name']
         button.click()
         expect(page.locator('.factor-focus h3')).to_have_text(name)
+        explanation = page.get_by_role('region', name='因子说明')
+        expect(explanation.locator('code')).to_have_text(rec['factors'][expected[index]]['expression'])
+        expect(explanation.get_by_text('理论依据与研究假设', exact=True)).to_be_visible()
         periods = page.locator('table.evidence-table').nth(1)
         expect(periods.locator('tbody tr')).to_have_count(len(rec['protocol']['horizons']))
         expect(periods.locator('tr.chosen')).to_contain_text('锁定')
@@ -163,6 +166,8 @@ def quality_flow(page, capture):
 def check(origin, store, screenshots):
     ref, rec = release(store.settings)
     compared = published_comparison(store.settings, PublicationReader(store.settings), rec, ref)
+    # Exercise first-open defaults even when the copied workspace has a saved comparison.
+    store.save_view('mining_compare/' + ref['sha256'], {'stage': None, 'category': None, 'query': ''})
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', headless=True)
         page = browser.new_page(viewport={'width':1440, 'height':980}, reduced_motion='reduce')

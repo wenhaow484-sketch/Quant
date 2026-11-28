@@ -171,14 +171,11 @@ def library(settings):
         st.button('返回因子比较', key='return_'+scope, on_click=back_to_list)
         item = rec['factors'][key]
         spans, records = decision(rec, follow, key, STATUS[item['status']], compared, comparison_issue)
-        with st.expander('因子公式、去重与原始研究'):
-            st.write(item['rationale'])
-            st.code(item['expression'], language=None)
-            if item['nearest']:
+        if item['nearest']:
+            with st.expander('相近因子与去重'):
                 peer_key, similarity = item['nearest']
                 peer = rec['factors'].get(peer_key, {}).get('name') or rec['protocol']['prior'].get(peer_key, peer_key)
                 st.write(f'最相近的因子为 {peer}，平均绝对排名相关为 {similarity:.4f}，去重线为 {rec["protocol"]["similarity"]:g}。')
-            st.link_button('查看原始研究', item['source'])
         with st.expander('IC 和 RankIC 怎么读'):
             st.write('IC 看同一天的股票中，因子分数和未来实际收益率的数值相关性。RankIC 看两份排名的一致程度。页面显示每日相关系数的等权平均。')
             st.write('单因子使用原始开盘收益率。模型训练可另用当天收益排名，账户收益还会计入费用与滑点。')

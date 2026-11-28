@@ -107,6 +107,9 @@ def model_view(settings,*,context=None,catalog=None):
     from ui.training_details import show_training
     scope += '/' + mid
     summary_host = st.container()
+    if model and model['prediction'].get('algorithm')=='SingleFactor':
+        from ui.factor_explanation import show_model_explanation
+        show_model_explanation(catalog,model)
     with st.container(key='training_views'):
         nav, manage = st.columns([4,1], vertical_alignment='center')
     panel = select(store, scope, 'panel', '训练版本视图', ['预测表现','关联账户','版本配置'],
