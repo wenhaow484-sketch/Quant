@@ -3,7 +3,7 @@
 import streamlit as st
 from quant_core.lab_store import LabStore
 from quant_core.published_experiments import PublicationReader
-from ui.view_state import saved, select, user_change
+from ui.view_state import saved, select, user_change, widget_key
 
 from quant_core.workbench_factors import finance_label
 from ui.report_layout import component, count, esc, grid_table, heading, pct, section
@@ -20,9 +20,24 @@ def why_list(why):
 
 def quality_page(settings):
     heading('数据质量', '')
+    views = ["历史行情因子", "最新收盘数据", "财务与估值"]
+    store = LabStore(settings)
     with st.container(key='quality_views'):
-        view = select(LabStore(settings), "quality", "domain", "质量视图", ["历史行情因子", "财务与估值"],
-                      kind="radio", label_visibility="collapsed")
+        if st.query_params.get('view') == 'closing':
+            # Following the daily report link should not replace the user's preferred quality view.
+            def choose_from_link():
+                selected = st.session_state['closing_link_view']
+                st.query_params.pop('view', None)
+                st.session_state[widget_key('quality', 'domain')] = selected
+                user_change(store, 'quality', domain=selected)
+            view = st.radio("质量视图", views, index=views.index("最新收盘数据"), horizontal=True,
+                            label_visibility="collapsed", key='closing_link_view', on_change=choose_from_link)
+        else:
+            view = select(store, "quality", "domain", "质量视图", views, kind="radio", label_visibility="collapsed")
+    if view == "最新收盘数据":
+        from ui.closing_quality import closing_quality
+        closing_quality(settings)
+        return
     if view == "历史行情因子":
         from ui.market_factors import market_quality
         market_quality(settings)

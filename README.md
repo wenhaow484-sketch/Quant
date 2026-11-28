@@ -31,6 +31,8 @@ python scripts/run_tests.py
 
 ## 本地研究工作台
 
+「数据质量 → 最新收盘数据」按交易日展示行情、市值、财报检查及估值指标的有效数，可查看缺失证券和原因。月内更新和历史整月验收分别发布。[盘后更新与补采](docs/closing_update.md)
+
 已有工作台环境时可使用桌面的 **Quant Research Workbench** 或执行下面的启动命令。首次安装时在独立环境安装前端依赖。
 
 ```powershell

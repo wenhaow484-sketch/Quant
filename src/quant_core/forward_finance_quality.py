@@ -71,7 +71,7 @@ def validate_caps(day, original, ranged, repeat, audit_codes):
                                      last_range_date=None if pd.isna(last) else str(last.date()))
 
 
-def dated_values(population, filings, disclosures, anchor, day, statements=None):
+def dated_values(population, filings, disclosures, anchor, day, statements=None, *, confirm_ep_annual_date=False):
     """公告次日起用。保留逐科目冲突、已核准普通权益与归母 TTM 的组成版本。"""
     day = pd.Timestamp(day)
     reports = filings.rename(columns={'symbol':'stock_code',FIELDS[-2]:'profit',FIELDS[-1]:'equity'}).copy()
@@ -88,6 +88,8 @@ def dated_values(population, filings, disclosures, anchor, day, statements=None)
         raise ValueError('nonquarter_disclosure_scope')
     dates['quarter'] = endpoints.dt.to_period('Q').astype(str).str.lower()
     dates['official_day'] = pd.to_datetime(dates.actual_disclosure_date,format='%Y%m%d')
+    if confirm_ep_annual_date:
+        reported_periods = pd.MultiIndex.from_frame(dates[names])
     dates = dates.loc[dates.official_day.lt(day)].groupby(names).official_day.agg(['min','nunique'])
     dates = dates['min'].where(dates['nunique'].eq(1)).rename('official_day')
     group = reports.groupby(names)
@@ -136,6 +138,27 @@ def dated_values(population, filings, disclosures, anchor, day, statements=None)
     for key in ('annual','prior'):
         part = versions[['profit','profit_constant','version','clock_ok']].add_prefix(key+'_')
         base = base.join(part,on=['stock_code',key+'_q'])
+    if confirm_ep_annual_date:
+        # EP 的年报可为主报告或上一年全年。只补没有实际公告日记录的公司年度。
+        annual_period = base.quarter.where(annual, base.annual_q)
+        annual_keys = pd.MultiIndex.from_arrays([base.stock_code, annual_period])
+        first_version = versions['first'].reindex(annual_keys).set_axis(base.index)
+        issuer = base.stock_code.str[:6]
+        statement_keys = pd.MultiIndex.from_arrays([issuer, annual_period])
+        local_day = statements.set_index(['issuer','quarter']).csmar_disclosed.reindex(statement_keys).set_axis(base.index)
+        identity = base.security_id.fillna('')
+        listing = pd.to_datetime(identity.str.extract(r'@(\d{8})$')[0], format='%Y%m%d')
+        year_end = pd.to_datetime(annual_period.str[:4] + '1231', format='%Y%m%d', errors='coerce')
+        listed_identity = identity.str.split('@').str[0].eq(base.stock_code) & listing.le(year_end)
+        same_issuer = (identity.eq(base.stock_code) | listed_identity) & ~issuer.duplicated(keep=False)
+        confirmed = (~annual_keys.isin(reported_periods) & same_issuer & local_day.eq(first_version)
+                     & local_day.ge(year_end) & local_day.lt(day))
+        base['ep_annual_csmar_date'] = local_day.where(confirmed)
+        main_annual = annual & confirmed
+        ep_day = base.official_day.where(~main_annual, local_day)
+        timely |= main_annual & (age >= 0) & (age <= 250)
+        same = timely & base.anchor_period.eq(period_end) & base.first_disclosure.eq(ep_day)
+        base.loc[~annual & confirmed,'annual_clock_ok'] = True
     ttm = base.profit.where(annual,base.profit+base.annual_profit-base.prior_profit)
     clocks = timely & (annual | (base.annual_clock_ok.eq(True) & base.prior_clock_ok.eq(True)))
     unambiguous = base.profit_constant.eq(True) & (annual | (base.annual_profit_constant.eq(True) & base.prior_profit_constant.eq(True)))
