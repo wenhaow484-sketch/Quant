@@ -16,6 +16,24 @@ from quant_core.lake import sha256
 
 
 class StudyTests(unittest.TestCase):
+    def test_hidden_account_fees_reuse_saved_editor_terms(self):
+        from datetime import date
+        from ui.research_lab import fees_from_editor
+
+        config = defaults()
+        raw = config['fees']
+        self.assertEqual(fees_from_editor(config, {})['fees'], raw)
+        segment = dict(date='2025-01-06', **(raw | {'commission': .0003}))
+        config['segments'] = [segment]
+        fields = dict(le_commission=2., le_stamp_policy='custom', le_fee_count=2,
+                      le_seg0_minimum=4., le_segment_1=date(2025,1,7), le_seg1_slippage=5.)
+        terms = fees_from_editor(config, fields)
+        self.assertEqual(terms, dict(fees=raw | {'commission': .0002}, stamp_policy='custom',
+            segments=[segment | {'minimum': 4.},
+                      raw | {'date':'2025-01-07','commission': .0002,'slippage': .0005}]))
+        self.assertEqual(config['fees']['commission'], .0001)
+        self.assertEqual(fees_from_editor(config, {'le_fee_count':0})['segments'], [])
+
     def setUp(self):
         folder=TemporaryDirectory()
         self.addCleanup(folder.cleanup)

@@ -23,7 +23,9 @@ BOUNDS = {'initial_cash': (0.01,1e12), 'positions': (1,1000), 'hold': (1,1389),
 INTEGER = {'positions','hold','interval','horizon','depth','rounds','leaves'}
 SWEEPS = ('positions','initial_cash','hold','interval','release','horizon','algorithm','depth','rounds','learning_rate','leaves','alpha',
           'feature_transform','target_transform','missing_flags','stamp_policy',*FEES)
+# 万三是已登记研究的对照费率，新账户按个人账户费率建档。
 BASE_FEE = dict(commission=.0003,minimum=5.,stamp=.0005,slippage=.001)
+DEFAULT_ACCOUNT_FEES = BASE_FEE | {'commission': .0001}
 STAMP_POLICIES = ('dated_cn_v1', 'custom')
 BENCHMARKS = ('000852.SH', '000905.SH', '000300.SH', 'none')
 # 缺少这些键的旧配置继续使用原计算口径，不借默认值升级历史实验。
@@ -36,13 +38,13 @@ def resolved(spec):
     return deepcopy(LEGACY_OPTIONS) | deepcopy(spec)
 
 
-def defaults():
+def defaults(*, fees=None):
     return dict(mode='replay',name='新回测',model_name='我的选股模型',source='M0',release=FINANCE[-1],
         factors=['mom_5','mom_10','mom_20'],algorithm='XGBoost',schedule='static',horizon=20,
         depth=3,rounds=120,leaves=8,learning_rate=.05,alpha=1.,train='2021-01-04',
         validation='2024-01-01',evaluation='2025-01-01',end='2026-10-30',
         start='2025-01-02',stop='2026-10-30',initial_cash=1000000.,positions=50,
-        hold=20,interval=21,phase=-1,fees=BASE_FEE.copy(),segments=[],sweep='',values=[],
+        hold=20,interval=21,phase=-1,fees=(DEFAULT_ACCOUNT_FEES if fees is None else fees).copy(),segments=[],sweep='',values=[],
         **(deepcopy(LEGACY_OPTIONS) | dict(feature_transform='mad_rank',target_transform='rank',
                                         stamp_policy='dated_cn_v1',benchmark='000852.SH',candidate_policy='selected_factors')))
 

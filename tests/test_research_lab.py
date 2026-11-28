@@ -12,7 +12,7 @@ import pandas as pd
 from test_backtest_contract import bar
 from quant_core.cross_month import has_window_event
 from quant_core.lab_runner import training_key
-from quant_core.lab_spec import defaults,variants,contract,fee_calendar
+from quant_core.lab_spec import BASE_FEE, defaults,variants,contract,fee_calendar
 from quant_core.lab_store import LabStore
 from quant_core.lab_training import train
 from quant_core.top4_portfolio import simulate
@@ -20,6 +20,22 @@ from quant_core.contract_replay import independent_accounts
 
 
 class LabTests(unittest.TestCase):
+    def test_new_accounts_use_one_basis_point_and_keep_saved_fees(self):
+        day = pd.Timestamp('2026-10-30')
+        calendar = pd.DatetimeIndex([day])
+        fresh = defaults()
+        self.assertEqual(fresh['fees'], dict(commission=.0001, minimum=5., stamp=.0005, slippage=.001))
+        rate = fee_calendar(fresh, calendar)(day)
+        self.assertEqual(contract(fresh, 20).execution.commission, .0001)
+        self.assertEqual(rate.fee(100_000., False), 10.)
+        self.assertEqual(rate.fee(100_000., True), 60.)
+        self.assertEqual(rate.fee(10_000., False), 5.)
+        saved = defaults(fees=BASE_FEE)
+        self.assertEqual(variants(saved)[0]['fees']['commission'], .0003)
+        saved['fees']['commission'] = .0002
+        self.assertEqual(defaults()['fees']['commission'], .0001)
+        self.assertEqual(BASE_FEE['commission'], .0003)
+
     def test_inclusive_windows_match_each_security_and_calendar(self):
         mask=np.random.default_rng(2).integers(0,2,size=(5,200)).astype(bool)
         start=np.array([0,0,199,12,67])

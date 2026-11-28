@@ -211,6 +211,26 @@ def describe(key,value):
     return str(value)
 
 
+def fees_from_editor(config, fields):
+    """Retain account terms when their widgets are hidden in training mode."""
+    def rates_for(base, prefix):
+        result = dict(base)
+        for key in FEES:
+            if prefix+key in fields:
+                result[key] = fields[prefix+key] / (1 if key=='minimum' else 10000)
+        return result
+
+    fees = rates_for(config['fees'], 'le_')
+    segments = []
+    for i in range(fields.get('le_fee_count', len(config['segments']))):
+        base = config['segments'][i] if i < len(config['segments']) else fees
+        effective = fields.get(f'le_segment_{i}', base.get('date', config['start']))
+        row = rates_for(base, f'le_seg{i}_')
+        row['date'] = effective.isoformat() if isinstance(effective, date) else effective
+        segments.append(row)
+    return dict(fees=fees, segments=segments, stamp_policy=fields.get('le_stamp_policy', config['stamp_policy']))
+
+
 def account_form(p):
     store,scope=st.session_state['_editor_context']
     section('回测设置')
@@ -229,11 +249,14 @@ def account_form(p):
     p['phase']=st.selectbox('调仓起点',phase_options,index=phase_options.index(p['phase']) if p['phase'] in phase_options else 0,
         format_func=lambda v:'全部起点' if v==-1 else f'起点 {v}',**editor_input('le_phase',phase_options))
     st.caption('到期卖出，按开盘前可用现金和空位买入。未能卖出的持仓继续占用名额。')
+    p['benchmark']=st.selectbox('回测评价基准',list(BENCHMARK_LABELS),index=list(BENCHMARK_LABELS).index(p['benchmark']),
+        format_func=BENCHMARK_LABELS.get,**editor_input('le_benchmark'))
+    if p['mode'] == 'train':
+        p.update(fees_from_editor(p, st.session_state))
+        return
     section('交易费用')
     p['stamp_policy']=st.selectbox('印花税规则',list(STAMP_LABELS),index=list(STAMP_LABELS).index(p['stamp_policy']),
         format_func=STAMP_LABELS.get,**editor_input('le_stamp_policy'))
-    p['benchmark']=st.selectbox('回测评价基准',list(BENCHMARK_LABELS),index=list(BENCHMARK_LABELS).index(p['benchmark']),
-        format_func=BENCHMARK_LABELS.get,**editor_input('le_benchmark'))
     if p['stamp_policy']=='dated_cn_v1':
         st.caption('实际卖出日在 2023-08-28 前按 0.1%，此后按 0.05%；自动日期规则优先于下方固定或分段印花税输入。')
     a,b=st.columns(2)
@@ -268,9 +291,14 @@ def account_form(p):
 
 
 def sweep_form(p):
-    options=['','positions','initial_cash','hold','interval','stamp_policy',
-             *[key for key in FEES if key!='stamp' or p['stamp_policy']=='custom']]
+    options=['','positions','initial_cash','hold','interval']
+    saved_fee_sweep = None
+    widget = 'le_sweep'
     if p['mode']=='train':
+        widget = 'le_train_sweep'
+        if p['sweep'] in (*FEES, 'stamp_policy'):
+            saved_fee_sweep = p['sweep']
+            options.append(saved_fee_sweep)
         options+=['release','horizon','algorithm','feature_transform','target_transform','missing_flags']
         if p['algorithm']=='Ridge':
             options+=['alpha']
@@ -278,8 +306,16 @@ def sweep_form(p):
             options+=['depth','rounds','learning_rate']
         if p['algorithm']=='LightGBM':
             options.append('leaves')
-    var=st.selectbox('对照参数',options,index=options.index(p['sweep']) if p['sweep'] in options else 0,
-        format_func=lambda k:LABEL[k] if k else '单次运行',**editor_input('le_sweep',options))
+    else:
+        options+=['stamp_policy', *[key for key in FEES if key!='stamp' or p['stamp_policy']=='custom']]
+    selected = p['sweep']
+    if p['mode']=='train' and not selected and widget not in st.session_state:
+        selected = st.session_state.get('le_sweep', '')
+    var=st.selectbox('对照参数',options,index=options.index(selected) if selected in options else 0,
+        format_func=lambda k:'沿用已保存的账户对照' if k==saved_fee_sweep else LABEL[k] if k else '单次运行',
+        **editor_input(widget,options))
+    if saved_fee_sweep and var == saved_fee_sweep:
+        return
     if not var:
         p.update(sweep='',values=[])
         return
@@ -376,14 +412,22 @@ def edit(store,catalog,study):
                 st.caption('复用预测 · '+labels[p['source']])
             st.write(f"{p['initial_cash']:,.2f} 元　/　最多 {p['positions']} 只")
             st.caption(f"持有 {p['hold']} 日，每 {p['interval']} 日选股 · "+('全部起点' if p['phase']<0 else f"起点 {p['phase']}"))
-            st.caption(f"{p['start']} 至 {p['stop']} · "+('分段费率' if p['segments'] else '固定费率'))
-            st.caption(describe('fees',p['fees']))
+            period = f"{p['start']} 至 {p['stop']}"
+            if p['mode']=='replay':
+                st.caption(period+' · '+('分段费率' if p['segments'] else '固定费率'))
+                st.caption(describe('fees',p['fees']))
+            else:
+                st.caption(period)
             if p['sweep']:
-                st.write(f"对照 {LABEL[p['sweep']]} · {len(p['values'])} 组")
+                comparison = ('已保存的账户对照' if p['mode']=='train' and p['sweep'] in (*FEES,'stamp_policy')
+                              else '对照 '+LABEL[p['sweep']])
+                st.write(f"{comparison} · {len(p['values'])} 组")
             if parent:
                 original=store.get(parent)
                 before=original['spec']|{'name':original['name'],'model_name':original['model_name']}
-                diffs=[f"{LABEL.get(k,k)}　{describe(k,before[k])} → {describe(k,p[k])}" for k in p if p[k]!=before[k]]
+                hidden = {'fees','segments','stamp_policy'} if p['mode']=='train' else set()
+                diffs=[f"{LABEL.get(k,k)}　{describe(k,before[k])} → {describe(k,p[k])}"
+                       for k in p if k not in hidden and k in before and p[k]!=before[k]]
                 if diffs:
                     with st.expander('相对复制来源的改动',expanded=True):
                         for detail in diffs:

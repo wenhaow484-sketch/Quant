@@ -10,7 +10,7 @@ import pandas as pd
 from .factor_mining import TARGET, frozen_json, release, state_dir
 from .config import PROJECT_ROOT
 from .lab_runner import run_job
-from .lab_spec import defaults
+from .lab_spec import BASE_FEE, defaults
 from .lab_store import LabStore, active_process, digest
 from .locking import exclusive_file_lock
 from .market_formula_store import _replace
@@ -32,7 +32,7 @@ def specs(rec):
             methods+=(('EqualRank','因子排名等权'),('XGBoost','XGBoost'))
         for method,label in methods:
             title=f'{h} 日 · {label}'
-            yield h,method,defaults()|dict(name=title,model_name=title,mode='train',algorithm=method,
+            yield h,method,defaults(fees=BASE_FEE)|dict(name=title,model_name=title,mode='train',algorithm=method,
                 factors=names.copy(),feature_transform='raw',target_transform='rank',candidate_policy='complete_factors',
                 horizon=h,hold=h,interval=h+1,phase=-1,sweep='positions',values=[4,30],positions=4,
                 initial_cash=1000000.,incomplete_cycle_policy='continuous')

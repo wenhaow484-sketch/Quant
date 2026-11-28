@@ -14,7 +14,7 @@ from quant_core.experiment_inputs import json_values
 from quant_core.lab_account import account_run
 from quant_core.lab_data import LabInputs
 from quant_core.lab_market_formulas import catalog
-from quant_core.lab_spec import defaults
+from quant_core.lab_spec import BASE_FEE, defaults
 from quant_core.lab_store import source_pins
 from quant_core.lake import json_new, sha256
 from quant_core.market_month import file_reference
@@ -84,7 +84,8 @@ def publish(folder):
         result['outputs'][path.name] = file_reference(settings, destination)
     result['accounts'] = {}
     if len(selected) >= plan['minimum_components']:
-        spec = defaults() | {k: v for k, v in replay.items() if k in defaults()}
+        baseline = defaults(fees=BASE_FEE)
+        spec = baseline | {k: v for k, v in replay.items() if k in baseline}
         data = LabInputs(settings, source_pins())
         picks = pd.read_parquet(reader.file(result['outputs']['picks.parquet']))
         days = data.dates(spec['start'], spec['stop'])
