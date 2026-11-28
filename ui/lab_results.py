@@ -125,7 +125,22 @@ def model_view(settings,*,context=None,catalog=None):
         del st.query_params['panel']
     if model and not archive:
         rename_button(manage, '训练版本', mid, model['name'], partial(store.rename_model, mid))
-    show_training(catalog, summary_host, model=model, archive=archive, cell=cell, details=panel=='版本配置')
+    rank_version = bool(model and model['prediction'].get('kind')=='rank_exit_scoring_v1')
+    if rank_version:
+        from ui.rank_factor_study import show_config, show_evaluation, show_scores
+        with summary_host:
+            st.caption('单因子排序 · 因子检验期限 20 个交易日 · 收盘评分至 '+m['closing_scores']['through'])
+        if panel=='版本配置':
+            show_config(m)
+            return
+        if panel=='预测表现':
+            show_evaluation(m)
+            return
+        if panel=='盘后选股':
+            show_scores(PublicationReader(settings),m)
+            return
+    else:
+        show_training(catalog, summary_host, model=model, archive=archive, cell=cell, details=panel=='版本配置')
     if panel == '盘后选股':
         from ui.closing_selection import closing_picks
         closing_picks(settings)
@@ -149,7 +164,7 @@ def model_view(settings,*,context=None,catalog=None):
         keys=list(labels)
         linked = catalog.rank_links(study,mid)
         st.caption(f'关联回测账户 · {len(keys)} 个')
-        if linked:
+        if linked and not rank_version:
             st.write('各账户共用每日收盘的低成交金额评分。固定持有账户使用 20 项因子齐全的股票池。'
                      '每日排名退出账户在各自可交易范围内，对有低成交金额分数的股票排名。')
         if len(keys)>8:

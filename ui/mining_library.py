@@ -171,6 +171,13 @@ def library(settings):
         st.button('返回因子比较', key='return_'+scope, on_click=back_to_list)
         item = rec['factors'][key]
         spans, records = decision(rec, follow, key, STATUS[item['status']], compared, comparison_issue)
+        if key in ('mine_price_impact','mine_distance_low'):
+            from ui import rank_factor_study
+            if (rank_factor_study.INDEX.is_file() and rank_factor_study.index()['admission']==ref
+                    and st.button('查看'+item['name']+'评分与四股账户')):
+                from ui.lab_results import goto
+                account = rank_factor_study.index()['versions'][key]['account']
+                goto('模型研究','rank-exit/'+account['sha256'],accounts_panel=True)
         if key=='mine_traded_money':
             from ui import rank_exit_history
             if (rank_exit_history.INDEX.is_file() and rank_exit_history.index()['admission']==ref

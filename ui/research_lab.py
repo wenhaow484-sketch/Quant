@@ -724,7 +724,13 @@ def lab_page(settings):
             open_study(store,catalog.runs[target]['study_id'],'history',run=target,opened_link=True)
     study=st.query_params.get('study') or saved(store,'lab').get('active')
     try:
-        from ui import rank_exit_history
+        from ui import rank_exit_history, rank_factor_study
+        if study==rank_factor_study.STUDY:
+            if st.button('返回实验目录'):
+                st.session_state['lab_directory_category']='mine'
+                open_study(store,None)
+            rank_factor_study.report(settings)
+            return
         if study==rank_exit_history.STUDY:
             if catalog.rank_accounts and st.button('返回版本的关联账户'):
                 anchor = rank_exit_history.index()['related_fixed_account']['account']

@@ -71,8 +71,15 @@ def backtest_page(settings,*,context=None,catalog=None):
             key = select(store,scope,'account','模型账户',labels,labeler=labels.get,force=target.get('link'),
                          host=c,mutable_labels=True)
         if key in catalog.rank_accounts:
-            from ui.rank_exit_history import report
-            report(settings,catalog.rank_accounts[key]['rule'])
+            from ui.rank_exit_history import report, show_ledger
+            entry = catalog.rank_accounts[key]
+            if 'account' in entry:
+                from quant_core.published_experiments import PublicationReader
+                model = catalog.models[mid]
+                show_ledger(PublicationReader(settings),entry['account'],title=model['name']+' · 每日四股账户',
+                            score_label=model['prediction']['name']+'分数')
+            else:
+                report(settings,entry['rule'])
             return
         if context:
             custom = catalog.accounts.get(key,{}).get('name')

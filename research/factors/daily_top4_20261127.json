@@ -1,0 +1,32 @@
+{
+  "published_date": "2026-11-28",
+  "study": "6a950214c6b34a3ea250009c89538358",
+  "admission": {
+    "path": "reports/factor_mining_v1/e22cf21a9db9ca0ecda2306d5a6b8603a0ffd8caba89087d0cbb825b14aadff9/release.json",
+    "sha256": "a7f9d4db08a0d3e0bff1c497369dcba87c26dca1e3123ab80519d176ed8fb5e4"
+  },
+  "versions": {
+    "mine_price_impact": {
+      "name": "单位成交额价格冲击",
+      "model": {
+        "path": "models/rank_exit_scoring_v1/a0681a5245a6f6746765c2beb41ad8ea4c13b172fb7213f653b2d1d4e00db86f.json",
+        "sha256": "a0681a5245a6f6746765c2beb41ad8ea4c13b172fb7213f653b2d1d4e00db86f"
+      },
+      "account": {
+        "path": "reports/rank_exit_history_v1/d21c813a68fe0ffec9ffffbe8af190af7083744c262554ece5a894e76f830abb/release.json",
+        "sha256": "62ea661e83af0e0cd28c4f26b4df4660cee8e07bfd33dcbf9ef13b8a571ec9d3"
+      }
+    },
+    "mine_distance_low": {
+      "name": "离近期低点距离",
+      "model": {
+        "path": "models/rank_exit_scoring_v1/bd910245d5b914db93b483400e5d4862888bf67f9c1803ff2285464fc33895da.json",
+        "sha256": "bd910245d5b914db93b483400e5d4862888bf67f9c1803ff2285464fc33895da"
+      },
+      "account": {
+        "path": "reports/rank_exit_history_v1/740696d432868c98fd10f8df6f02d0b56b7edd59e5b1ca5c070b910d08c9d039/release.json",
+        "sha256": "765c8de3e1f57fb4771fdad9264d86cffcfab5d9edacd9bc87fbe58843bb1531"
+      }
+    }
+  }
+}

@@ -78,6 +78,32 @@ class Catalog:
                     clock=('规则登记' if pred.get('algorithm') in ('IdentityHash','SingleFactor','EqualRank')
                            else '训练' if pred.get('trained_at') else ('归档登记' if frozen else '发布')))
         self._attach_rank_accounts()
+        self._attach_factor_versions()
+
+    def _attach_factor_versions(self):
+        from ui import rank_factor_study
+        if not rank_factor_study.INDEX.is_file():
+            return
+        registry = rank_factor_study.index()
+        study = registry['study']
+        if study not in self.studies:
+            return
+        reader = PublicationReader(self.store.settings)
+        stamp = registry['published_date'] + 'T00:00:00+08:00'
+        for factor, refs in registry['versions'].items():
+            try:
+                model, account = rank_factor_study.read_version(reader,registry,factor)
+            except SOURCE_ERRORS as exc:
+                self.issues[study].append(refs['name']+' · '+source_issue(exc))
+                continue
+            mid = refs['model']['sha256']
+            link = 'rank-exit/'+refs['account']['sha256']
+            self.models[mid] = dict(name=self.store.model_name(mid,model['name']), prediction=model, owner=study,
+                                    source=None, created=stamp, clock='规则登记')
+            self.by_study[study][mid] = []
+            self.rank_accounts[link] = dict(study=study,model=mid,account=account,anchor=link,
+                date=registry['published_date'],label='主板＋创业板 · 每日跌出前四卖出 · 佣金万一 · 初始 100 万元',
+                period=account['start']+' 至 '+account['end'])
 
     def _attach_rank_accounts(self):
         from ui import rank_exit_history
