@@ -654,14 +654,15 @@ def overview(store,catalog,study):
         keys=page_rows([k for k in keys if query in models[k].casefold()],'versions_'+study,query)
     for mid in keys:
         model=catalog.models[mid]
-        accounts=catalog.by_study[study][mid]
+        accounts=catalog.account_labels(study,mid)
         stamp=model['created'] or (catalog.frozen_date(model['owner']) if model['owner'] in FROZEN else None)
         with st.container(key='model_row_'+digest(mid)[:12]):
             a,b,c=st.columns([2,1,1],vertical_alignment='center')
             pred=model['prediction']
-            a.html(f'<div class="model-row"><strong>{esc(model["name"])}</strong><small>{esc(pred.get("algorithm","XGBoost"))} · 预测 {int(pred["horizon"])} 日 · {esc(model["clock"])} {esc(local_date(stamp))}</small></div>')
+            horizon_label = '因子检验期限' if pred.get('algorithm')=='SingleFactor' else '预测'
+            a.html(f'<div class="model-row"><strong>{esc(model["name"])}</strong><small>{esc(pred.get("algorithm","XGBoost"))} · {horizon_label} {int(pred["horizon"])} 日 · {esc(model["clock"])} {esc(local_date(stamp))}</small></div>')
             if b.button('打开训练版本',key='eval_'+mid,width='stretch'):
-                goto('模型研究',accounts[0])
+                goto('模型研究',next(iter(accounts)))
             c.caption(f'{len(accounts)} 个回测账户')
     train,replay=st.columns(2)
     if train.button('新增训练配置',width='stretch'):
@@ -685,7 +686,7 @@ def lab_page(settings):
             group=saved(store,scope).get('group','mine')
             owner=saved(store,scope+'/'+group).get('study')
             mid=saved(store,scope+'/'+str(owner)).get('model')
-            accounts=catalog.by_study.get(owner,{}).get(mid,[])
+            accounts=list(catalog.account_labels(owner,mid)) if mid in catalog.by_study.get(owner,{}) else []
             previous=saved(store,scope+'/'+str(owner)+'/'+str(mid)).get('account')
             link=(previous if previous in accounts else (accounts[0] if accounts else None))
             if owner in FROZEN and mid:
@@ -705,7 +706,7 @@ def lab_page(settings):
                 if view=='历史回测':
                     st.html(divider,width='content')
                     if st.button(version,key='crumb_version'):
-                        goto('模型研究',link)
+                        goto('模型研究',context.get('anchor',link),accounts_panel=True)
             if view=='模型研究':
                 from ui.lab_results import model_view
                 heading(version,'训练版本')
@@ -723,6 +724,16 @@ def lab_page(settings):
             open_study(store,catalog.runs[target]['study_id'],'history',run=target,opened_link=True)
     study=st.query_params.get('study') or saved(store,'lab').get('active')
     try:
+        from ui import rank_exit_history
+        if study==rank_exit_history.STUDY:
+            if catalog.rank_accounts and st.button('返回版本的关联账户'):
+                anchor = rank_exit_history.index()['related_fixed_account']['account']
+                goto('模型研究',anchor,accounts_panel=True)
+            if st.button('返回实验目录',key='rank_exit_back'):
+                st.session_state['lab_directory_category']='mine'
+                open_study(store,None)
+            rank_exit_history.report(settings)
+            return
         if study in FROZEN:
             from ui.report_sources import Archive
             heading(FROZEN[study],'冻结研究档案')

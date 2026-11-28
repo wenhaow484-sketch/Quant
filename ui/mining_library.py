@@ -171,6 +171,12 @@ def library(settings):
         st.button('返回因子比较', key='return_'+scope, on_click=back_to_list)
         item = rec['factors'][key]
         spans, records = decision(rec, follow, key, STATUS[item['status']], compared, comparison_issue)
+        if key=='mine_traded_money':
+            from ui import rank_exit_history
+            if (rank_exit_history.INDEX.is_file() and rank_exit_history.index()['admission']==ref
+                    and st.button('查看低成交金额关联账户')):
+                from ui.lab_results import goto
+                goto('模型研究',rank_exit_history.index()['related_fixed_account']['account'],accounts_panel=True)
         if item['nearest']:
             with st.expander('相近因子与去重'):
                 peer_key, similarity = item['nearest']

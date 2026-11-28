@@ -1,5 +1,5 @@
 """Opt-in real Chrome acceptance. The personal holdings editor uses a disposable workspace."""
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 import re
 
 from playwright.sync_api import expect, sync_playwright
@@ -10,7 +10,36 @@ from quant_core.closing_holdings import holdings_as_of
 from quant_core.closing_selection import latest, read_day, read_ranks
 from quant_core.stock_pools import FULL, MAIN, LABELS
 from quant_core.stock_names import names_for_display
+from ui.rank_exit_history import index
 from ui.closing_selection import signed
+
+
+def check_commission_accounts(page, origin):
+    registered = index()
+    model = registered['related_fixed_account']['account']
+    url = origin+'/?'+urlencode(dict(page='研究实验',view='model',result=model,panel='accounts'))
+    expected = [('佣金万一','+4,554.58%','1,104,027.37'), ('佣金万三','+4,144.00%','3,088,666.96')]
+    for (fee, _, _), rule in zip(expected,registered['commission_comparison'],strict=True):
+        page.goto(url)
+        expect(page.get_by_text('关联回测账户 · 7 个',exact=True)).to_be_visible(timeout=35000)
+        page.get_by_role('button',name=re.compile('主板＋创业板 · 跌出前四卖出 · '+fee)).click()
+        expect(page.get_by_role('heading',name='同一账户规则下的佣金对照')).to_be_visible(timeout=30000)
+        assert parse_qs(urlsplit(page.url).query)['result']==['rank-exit/'+registered['accounts'][rule]['sha256']]
+        for label,net,brokerage in expected:
+            row = page.get_by_role('row').filter(has=page.get_by_role('cell',name=label,exact=True))
+            expect(row).to_contain_text(net)
+            expect(row).to_contain_text(brokerage)
+        page.get_by_text('逐笔订单',exact=True).click()
+        expect(page.get_by_text('成交假设与结果边界',exact=True)).to_be_visible()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+    page.goto(url)
+    page.get_by_role('button', name=re.compile('跌出前四卖出 · 一月和四月不开仓')).click()
+    expect(page.get_by_role('heading', name='一月和四月不开仓的同条件对照')).to_be_visible()
+    table = page.get_by_role('table').filter(has_text='全年允许开仓')
+    expect(table.get_by_role('row').filter(has_text='全年允许开仓')).to_contain_text('+31.84%')
+    expect(table.get_by_role('row').filter(has_text='一月和四月不开仓')).to_contain_text('+35.89%')
+    page.get_by_text('每日持仓', exact=True).click()
+    expect(page.get_by_role('radio', name='每日持仓', exact=True)).to_be_checked()
 
 
 def check(origin, store):
@@ -74,7 +103,8 @@ def check(origin, store):
             expect(page.get_by_role('button',name='保存持仓')).to_have_count(0)
             group.get_by_text('今日前十',exact=True).click()
             expect(cell(review['rows'][0]['stock_code'])).to_be_visible()
-            print(f'Chrome {width}px: scoped ranks, names, returns, holdings OK')
+            check_commission_accounts(page, origin)
+            print(f'Chrome {width}px: scoped ranks, names, returns, holdings, linked account and orders OK')
             page.close()
         browser.close()
 

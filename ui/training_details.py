@@ -65,7 +65,7 @@ def show_training(catalog,summary_host,*,model=None,archive=None,cell=None,detai
     method={'SingleFactor':'单因子排序','EqualRank':'因子排名等权','IdentityHash':'同池哈希排序'}.get(algo,algo)
     label='固定规则，无需训练' if fixed else TARGET_LABELS[prep.get('target_transform','raw')]
     with summary_host:
-        facts([('评分方法',method), ('预测期限',f'{prediction["horizon"]} 个交易日'),
+        facts([('评分方法',method), ('因子检验期限' if algo=='SingleFactor' else '预测期限',f'{prediction["horizon"]} 个交易日'),
                ('训练标签',label), ('评分因子数',len(score_factors))])
     owner=catalog.accounts.get(model.get('source'))
     if not owner:

@@ -178,7 +178,8 @@ def fee_calendar(p,calendar):
         rate=timeline[bisect_right(dates,day)]
         if policy=='custom':
             return rate
-        if not '2008-09-19'<=day<='2026-10-30':
+        checked_through = '2026-11-27' if policy=='dated_cn_20261127' else '2026-10-30'
+        if not '2008-09-19'<=day<=checked_through:
             raise ValueError('成交日超出已核实的日期印花税 v1 区间')
         # 按实际卖出成交日，含延迟卖出；不使用信号日或计划到期日。
         return replace(rate,stamp=.001 if day<'2023-08-28' else .0005)

@@ -1,0 +1,42 @@
+{
+  "published_date": "2026-11-25",
+  "account_dates": {
+    "主板＋创业板 · 跌出前4名卖出 · 佣金万分之 1 · 一月和四月不开仓": "2026-11-28",
+    "主板＋创业板 · 跌出前4名卖出 · 佣金万分之 1": "2026-11-28",
+    "主板＋创业板 · 跌出前4名卖出": "2026-11-28"
+  },
+  "commission_comparison": [
+    "主板＋创业板 · 跌出前4名卖出 · 佣金万分之 1",
+    "主板＋创业板 · 跌出前4名卖出"
+  ],
+  "related_fixed_account": {
+    "study": "6a950214c6b34a3ea250009c89538358",
+    "account": "local/6a950214c6b34a3ea250009c89538358/0"
+  },
+  "admission": {
+    "path": "reports/factor_mining_v1/e22cf21a9db9ca0ecda2306d5a6b8603a0ffd8caba89087d0cbb825b14aadff9/release.json",
+    "sha256": "a7f9d4db08a0d3e0bff1c497369dcba87c26dca1e3123ab80519d176ed8fb5e4"
+  },
+  "accounts": {
+    "主板＋创业板 · 跌出前4名卖出 · 佣金万分之 1 · 一月和四月不开仓": {
+      "path": "reports/rank_exit_history_v1/6e9597b7be15ec23925c58654f87eb20091c835e917fbdf93fe77811db77739a/release.json",
+      "sha256": "631ecb4590961117d2c58f87786839b8a1afd848c382e279828eedc9a997a315"
+    },
+    "主板＋创业板 · 跌出前4名卖出 · 佣金万分之 1": {
+      "path": "reports/rank_exit_history_v1/a5c8279b3fc291b17014615885477517f32189cf35e20c1ce0ef3a53a2a927fa/release.json",
+      "sha256": "8105fe1a01f8caadafdb7f7b7fa7ee9755900be90ab92fcaabccb9a339cb739c"
+    },
+    "主板＋创业板 · 跌出前4名卖出": {
+      "path": "reports/rank_exit_history_v1/736b8178f6625788ab6ac1481c1c3f2a31d345ea12e14b38ac2bcd7a5a2744de/release.json",
+      "sha256": "d8815844cb5d60f7512b058e3e9640788e68789ad3fde04ed0586347a2315f0e"
+    },
+    "跌出前4名卖出": {
+      "path": "reports/rank_exit_history_v1/fff5582ce27e0323d6c903e46f888693f1cccadfdbf39d4dd18c8f3326cba57b/release.json",
+      "sha256": "30164047011ca843fa3b66c2e4e6edc6c94bb2cb128d169eeb021320213a4cc7"
+    },
+    "跌出前5名卖出": {
+      "path": "reports/rank_exit_history_v1/219baf12cf1ff83bc0a603169dfcacb1cca82ff26a5edba7a185594542523b45/release.json",
+      "sha256": "6ba57647292875d4be962241765bce244432e3dd2493abc45323ecb6cc44966e"
+    }
+  }
+}

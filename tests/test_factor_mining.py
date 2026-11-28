@@ -81,4 +81,5 @@ class MiningTests(unittest.TestCase):
         c.by_study={'s':{'a':['x','y']}}
         c.models={'a':{'owner':'s','created':'2026-11-17T16:10:00+00:00'}}
         c.accounts={k:{'created':'2026-11-17T16:20:00+00:00'} for k in ['x','y']}
-        self.assertEqual(c.event_dates('s'),{'2026-11-16','2026-11-18'})
+        c.rank_accounts={'permissions':{'study':'s','model':'a','date':'2026-11-28'}}
+        self.assertEqual(c.event_dates('s'),{'2026-11-16','2026-11-18','2026-11-28'})

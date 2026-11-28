@@ -44,7 +44,11 @@ def main():
     if route and route[0] in ('模型研究','历史回测'):
         st.session_state['lab_detail'] = route
         if route[1]:
-            st.query_params.from_dict({'page':'研究实验','view':'model' if route[0]=='模型研究' else 'account','result':route[1]})
+            params={'page':'研究实验','view':'model' if route[0]=='模型研究' else 'account','result':route[1]}
+            if route[0]=='模型研究' and st.query_params.get('panel')=='accounts':
+                params['panel']='accounts'
+                st.session_state['open_accounts_panel']=True
+            st.query_params.from_dict(params)
         route = ('研究实验',None)
     if route and route[0] in PAGES:
         st.session_state.workbench_page = route[0]

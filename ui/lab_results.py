@@ -20,8 +20,11 @@ from ui.lab_methods import benchmark_view
 from ui.stock_notes import stock_frame
 
 
-def goto(page,selection):
-    st.query_params.from_dict({'page':'研究实验','view':'model' if page=='模型研究' else 'account','result':selection})
+def goto(page,selection,*,accounts_panel=False):
+    params = {'page':'研究实验','view':'model' if page=='模型研究' else 'account','result':selection}
+    if accounts_panel:
+        params['panel']='accounts'
+    st.query_params.from_dict(params)
     st.session_state['lab_route']=(page,selection)
     st.rerun()
 
@@ -92,9 +95,9 @@ def model_view(settings,*,context=None,catalog=None):
     else:
         model = catalog.models[mid]
         m = model['prediction']
-        links = catalog.by_study[study][mid]
+        links = list(catalog.account_labels(study,mid))
         previous = saved(store,scope+'/'+mid).get('account') or saved(store,'backtest/' + study + '/' + mid).get('account')
-        account_link = target.get('link') or (previous if previous in links else links[0])
+        account_link = target.get('anchor') or target.get('link') or (previous if previous in links else links[0])
         if target.get('link'):
             remember(store,scope+'/'+mid,account=account_link)
         if m.get('frozen_cell'):
@@ -112,11 +115,21 @@ def model_view(settings,*,context=None,catalog=None):
         show_model_explanation(catalog,model)
     with st.container(key='training_views'):
         nav, manage = st.columns([4,1], vertical_alignment='center')
-    panel = select(store, scope, 'panel', '训练版本视图', ['预测表现','关联账户','版本配置'],
-                   kind='radio', label_visibility='collapsed', host=nav)
+    panels = ['预测表现','关联账户','版本配置']
+    if catalog.rank_links(study,mid):
+        panels.insert(1,'盘后选股')
+    panel = select(store, scope, 'panel', '训练版本视图', panels,
+                   kind='radio', label_visibility='collapsed', host=nav,
+                   force='关联账户' if st.session_state.pop('open_accounts_panel',False) else None)
+    if st.query_params.get('panel')=='accounts' and panel!='关联账户':
+        del st.query_params['panel']
     if model and not archive:
         rename_button(manage, '训练版本', mid, model['name'], partial(store.rename_model, mid))
     show_training(catalog, summary_host, model=model, archive=archive, cell=cell, details=panel=='版本配置')
+    if panel == '盘后选股':
+        from ui.closing_selection import closing_picks
+        closing_picks(settings)
+        return
     if panel == '版本配置':
         if archive:
             st.caption('冻结模型 · 归档登记 ' + local_date(archive.registered_at))
@@ -134,7 +147,11 @@ def model_view(settings,*,context=None,catalog=None):
         else:
             labels = catalog.account_labels(study,mid)
         keys=list(labels)
-        st.caption(f'此实验中使用该训练版本的回测账户 · {len(keys)} 个')
+        linked = catalog.rank_links(study,mid)
+        st.caption(f'关联回测账户 · {len(keys)} 个')
+        if linked:
+            st.write('各账户共用每日收盘的低成交金额评分。固定持有账户使用 20 项因子齐全的股票池。'
+                     '每日排名退出账户在各自可交易范围内，对有低成交金额分数的股票排名。')
         if len(keys)>8:
             from ui.research_lab import page_rows
             query=st.text_input('查找此版本的回测账户',key='find_account_'+mid).strip().casefold()
@@ -144,6 +161,13 @@ def model_view(settings,*,context=None,catalog=None):
         for link in keys:
             if st.button(labels[link],key='model_account_'+link,width='stretch'):
                 goto('历史回测',link)
+            if linked:
+                if link in linked:
+                    period = linked[link]['period']
+                else:
+                    spec = catalog.accounts[link]['item']['spec']
+                    period = f"{spec['start']} 至 {spec['stop']} · 每 {spec['interval']} 个交易日重选"
+                st.caption(period)
         return
     if archive:
         stages = ['diagnostic', 'validation'] if frozen_group(cell) == 'price_volume_v1' else ['diagnostic']

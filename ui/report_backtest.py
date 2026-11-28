@@ -67,11 +67,16 @@ def backtest_page(settings,*,context=None,catalog=None):
             labels = catalog.account_labels(study, mid)
         if context:
             key = target['link']
-            custom = catalog.accounts.get(key,{}).get('name')
-            heading(custom or labels[key], '回测账户')
         else:
             key = select(store,scope,'account','模型账户',labels,labeler=labels.get,force=target.get('link'),
                          host=c,mutable_labels=True)
+        if key in catalog.rank_accounts:
+            from ui.rank_exit_history import report
+            report(settings,catalog.rank_accounts[key]['rule'])
+            return
+        if context:
+            custom = catalog.accounts.get(key,{}).get('name')
+            heading(custom or labels[key], '回测账户')
         if not archive:
             entry = catalog.accounts[key]
             item = entry['item']

@@ -1,6 +1,7 @@
 """Personal groups, historical links and page state on an isolated SQLite workspace."""
 from pathlib import Path
 from contextlib import closing
+import json
 import sqlite3
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -16,6 +17,21 @@ from quant_core.lake import sha256
 
 
 class StudyTests(unittest.TestCase):
+    def test_commission_comparison_requires_same_signals_and_execution_context(self):
+        from ui.rank_exit_history import commission_basis, commission_label
+        spec = {'factor':'mine_traded_money','pool':'main_chinext','costs':defaults()['fees'],
+                'code':{'rank_exit.py':'engine','lab_spec.py':'defaults'}}
+        book = {'start':'2013-01-04','end':'2026-11-27','spec':spec,
+                'outputs':{'selections':{'sha256':'ranks'},'price_checks':{'sha256':'bars'}}}
+        old = spec | {'costs':spec['costs'] | {'commission':.0003}}
+        self.assertEqual((commission_label(spec), commission_label(old)), ('佣金万一','佣金万三'))
+        self.assertEqual(commission_basis(book), commission_basis(book | {'spec':old}))
+        for changed in (old | {'pool':'shsz'}, old | {'costs':old['costs'] | {'minimum':0}},
+                        old | {'code':{'rank_exit.py':'other','lab_spec.py':'defaults'}}):
+            self.assertNotEqual(commission_basis(book), commission_basis(book | {'spec':changed}))
+        self.assertNotEqual(commission_basis(book), commission_basis(book | {
+            'outputs':book['outputs'] | {'selections':{'sha256':'other ranks'}}}))
+
     def test_hidden_account_fees_reuse_saved_editor_terms(self):
         from datetime import date
         from ui.research_lab import fees_from_editor
@@ -193,3 +209,43 @@ class StudyTests(unittest.TestCase):
         choices=dated_labels((i,'同名',trained['created']) for i in ('u','v'))
         self.assertEqual(len(set(choices.values())),2)
         self.assertIn(local_date(trained['created'],True),choices['u'])
+
+    def test_single_factor_related_accounts_respect_role_source_and_date(self):
+        from ui import rank_exit_history
+        from ui.study_catalog import Catalog
+        folder = self.store.settings.warehouse
+        folder.mkdir(parents=True,exist_ok=True)
+        anchor = 'local/run/0'
+        admission = {'path':'mining.json','sha256':'f'*64}
+        rule = '跌出前4名卖出'
+        spec = dict(factor='mine_traded_money',admission=admission,keep=4,size=4,initial=1e6,
+                    costs=dict(commission=.0003, minimum=5., stamp=.0005, slippage=.001))
+        self.assertEqual(rank_exit_history.rule_key(spec), rule)
+        self.assertNotEqual(rank_exit_history.rule_key(spec | {'costs': defaults()['fees']}), rule)
+        report = folder/'daily.json'
+        report.write_text(json.dumps(dict(kind=rank_exit_history.STUDY,spec=spec,summary={},
+                                         start='2013-01-04',end='2026-10-30')),encoding='utf-8')
+        ref = dict(path=report.name,sha256=sha256(report))
+        idx = folder/'index.json'
+        idx.write_text(json.dumps(dict(published_date='2026-11-25',admission=admission,accounts={rule:ref},
+                                       related_fixed_account={'study':'study','account':anchor})),encoding='utf-8')
+        pred = dict(id='model',name='20 日 · 最佳单因子',algorithm='SingleFactor',horizon=20,
+                    score_factors=['mine_traded_money'])
+        created = '2026-11-22T10:00:00+08:00'
+        record = dict(created=created,sources={'factor_mining':{'release':admission}},
+                      results=[dict(prediction=pred,spec=defaults(),account={})])
+        store = SimpleNamespace(settings=self.store.settings,studies=lambda:[dict(id='study',created=created)],
+            list=lambda:[dict(id='run',name='run',spec=dict(mode='train'),study_id='study',state='complete')],
+            result=lambda _:record,model_name=lambda _,name:name,account_names=dict)
+        with patch.object(rank_exit_history,'INDEX',idx):
+            catalog = Catalog(store)
+            self.assertEqual(catalog.models['model']['name'],'最佳单因子')
+            self.assertEqual(catalog.counts('study'),(1,2))
+            self.assertEqual(catalog.event_dates('study'),{'2026-11-22','2026-11-25'})
+            key = 'rank-exit/'+ref['sha256']
+            self.assertEqual(catalog.target(key)['anchor'],anchor)
+            self.assertIn(key,catalog.account_labels('study','model'))
+            record['sources']['factor_mining']['release'] = dict(admission,sha256='0'*64)
+            other = Catalog(store)
+            self.assertEqual(other.counts('study'),(1,1))
+            self.assertTrue(other.issues['study'])

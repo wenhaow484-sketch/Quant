@@ -47,6 +47,7 @@ class Catalog:
         self.by_study = defaultdict(lambda: defaultdict(list))
         self.issues = defaultdict(list)
         self._archives = {}
+        self.rank_accounts = {}
         names = store.account_names()
         for row in self.runs.values():
             if row['state'] != 'complete' or row['spec']['mode'] not in ('train', 'replay'):
@@ -68,11 +69,49 @@ class Catalog:
                     continue
                 frozen = pred.get('frozen_cell')
                 own = row['spec']['mode'] == 'train'
-                self.models[mid] = dict(name=store.model_name(mid, pred['name']), prediction=pred,
+                default_name = pred['name']
+                if pred.get('algorithm')=='SingleFactor' and default_name==f"{pred['horizon']} 日 · 最佳单因子":
+                    default_name = '最佳单因子'
+                self.models[mid] = dict(name=store.model_name(mid, default_name), prediction=pred,
                     owner=study if own else (frozen_group(frozen) if frozen else None),
                     source=link if own else frozen, created=pred.get('trained_at') or pred.get('registered_at') or (record['created'] if own else None),
                     clock=('规则登记' if pred.get('algorithm') in ('IdentityHash','SingleFactor','EqualRank')
                            else '训练' if pred.get('trained_at') else ('归档登记' if frozen else '发布')))
+        self._attach_rank_accounts()
+
+    def _attach_rank_accounts(self):
+        from ui import rank_exit_history
+        if not rank_exit_history.INDEX.is_file():
+            return
+        registered = rank_exit_history.index()
+        binding = registered['related_fixed_account']
+        anchor = self.accounts.get(binding['account'])
+        if not anchor or anchor['study'] != binding['study']:
+            return
+        study, mid = anchor['study'], anchor['model']
+        pred = self.models[mid]['prediction']
+        source = self.store.result(anchor['run']).get('sources',{}).get('factor_mining',{})
+        if (pred.get('algorithm')!='SingleFactor' or pred.get('score_factors')!=['mine_traded_money']
+                or source.get('release')!=registered['admission']):
+            self.issues[study].append('每日排名账户的评分公式或因子发布与版本不匹配')
+            return
+        reader = PublicationReader(self.store.settings)
+        for rule, ref in registered['accounts'].items():
+            try:
+                rec = rank_exit_history.read_account(reader,registered,rule)
+            except SOURCE_ERRORS as exc:
+                self.issues[study].append(rule+' · '+source_issue(exc))
+                continue
+            spec = rec['spec']
+            link = 'rank-exit/'+ref['sha256']
+            title = rank_exit_history.account_title(spec)
+            self.rank_accounts[link] = dict(study=study,model=mid,rule=rule,anchor=binding['account'],
+                date=registered.get('account_dates',{}).get(rule,registered['published_date']), title=title,
+                label=f"{title} · {rank_exit_history.commission_label(spec)} · 持仓 {spec['size']} 只 · 初始 {spec['initial']/10000:g} 万元",
+                period=f"{rec['start']} 至 {rec['end']}")
+
+    def rank_links(self, study, mid):
+        return {k:v for k,v in self.rank_accounts.items() if (v['study'],v['model'])==(study,mid)}
 
     def frozen_date(self, group):
         if group not in self._archives:
@@ -86,7 +125,8 @@ class Catalog:
         for mid in self.by_study[study]:
             model = self.models[mid]
             pred = model['prediction']
-            text = f"{model['name']} · {pred.get('algorithm', 'XGBoost')} · {pred['horizon']} 日"
+            horizon = '因子检验期限' if pred.get('algorithm')=='SingleFactor' else '预测期限'
+            text = f"{model['name']} · {pred.get('algorithm', 'XGBoost')} · {horizon} {pred['horizon']} 日"
             stamp = model['created']
             if pred.get('frozen_cell'):
                 stamp = self.frozen_date(model['owner'])
@@ -95,6 +135,7 @@ class Catalog:
 
     def account_labels(self, study, mid):
         keys = self.by_study[study][mid]
+        rank_links = self.rank_links(study,mid)
         specs = [resolved(self.accounts[k]['item']['spec']) for k in keys]
         differing = {field for field in ('start','stop','hold','interval','fees','segments','phase','stamp_policy','benchmark')
                      if any(s[field] != specs[0][field] for s in specs[1:])}
@@ -102,10 +143,12 @@ class Catalog:
         for k, spec in zip(keys, specs):
             cash = spec['initial_cash']
             capital = f'{cash/10000:g} 万元' if cash >= 10000 and cash % 10000 == 0 else f'{cash:,.2f} 元'
-            parts = [f"持仓 {spec['positions']} 只", capital]
+            parts = [f"持仓 {spec['positions']} 只", ('初始 ' if rank_links else '') + capital]
+            if rank_links:
+                parts.insert(0,f"固定持有 {spec['hold']} 日")
             if differing & {'start','stop'}:
                 parts.append(f"{spec['start']} 至 {spec['stop']}")
-            if 'hold' in differing:
+            if 'hold' in differing and not rank_links:
                 parts.append(f"持有 {spec['hold']} 日")
             if 'interval' in differing:
                 parts.append(f"每 {spec['interval']} 日调仓")
@@ -122,7 +165,7 @@ class Catalog:
                 parts.append('全部起点' if spec['phase'] < 0 else f"起点 {spec['phase']}")
             name = self.accounts[k]['name']
             entries.append((k, ' · '.join(([name] if name else []) + parts), self.accounts[k]['created']))
-        return dated_labels(entries)
+        return dated_labels(entries) | {k:v['label'] for k,v in rank_links.items()}
 
     def group_label(self, link, index):
         prefix = f'第 {index+1} 组'
@@ -134,6 +177,8 @@ class Catalog:
             return {}
         if link in self.accounts:
             return self.accounts[link] | {'link': link}
+        if link in self.rank_accounts:
+            return self.rank_accounts[link] | {'link':link}
         parts = link.split('/')
         if (len(parts) == 3 and parts[0] == 'frozen' and parts[2] in ARCHIVES
                 and parts[1] == frozen_group(parts[2])):
@@ -142,7 +187,7 @@ class Catalog:
 
     def counts(self, study):
         models = self.by_study[study]
-        return len(models), sum(map(len, models.values()))
+        return len(models), sum(len(links)+len(self.rank_links(study,mid)) for mid,links in models.items())
 
     def event_dates(self,study):
         if study in FROZEN:
@@ -153,6 +198,7 @@ class Catalog:
             if model['owner']==study:
                 dates.add(local_date(model['created']))
             dates.update(local_date(self.accounts[key]['created']) for key in accounts)
+            dates.update(v['date'] for v in self.rank_links(study,mid).values())
         dates.discard('日期未记录')
         return dates
 

@@ -23,6 +23,8 @@
 
 `closing_selection` 在已发布的收盘数据上生成两个股票池各自的排名，记录封榜时间并评价上一交易日的原榜。个人持仓按生效日保存在本机工作区，简称只参与展示。[盘后选股](closing_update.md#盘后选股与昨日收益)
 
+`rank_exit_study` 用前一收盘的排名、空位和现金生成下一开盘的模拟订单，发布可对账的现金、持仓和订单。工作台通过版本索引关联评分与账本。[排名退出账户](rank_exit_history.md)
+
 `market_factor_sources` 核验早期和冻结 Core，`market_factor_store` 发布独立的月度特征、覆盖率和版本索引。`market_formula_store` 将登记表达式绑定解释器和行情输入。`market_factor_diagnostics` 按稳定身份接入单独验收的开盘标签。财务覆盖、冻结训练和前瞻模拟各自沿用其登记版本。[来源与运行方式](market_factor_history.md)
 
 `market_seams` 在两个相邻月的 Core 均通过后，核对覆盖整个月对的独立复权开收盘报价，按原始请求批次登记证明。`reports/market_seams_v1` 的当前指针随每条通过的接缝原子更新。行情因子发布绑定其中一个不可变版本，历史批处理也可复用相同凭据。`market_seam_audit` 将固定候选池的前后差异、缺失原因及逐股复算结果写入 `reports/market_factor_seam_audit_v1`，工作台按所选月分区查找匹配的审计。
