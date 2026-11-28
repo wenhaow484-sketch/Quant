@@ -1,6 +1,7 @@
 """Published historical market coverage and security-day drilldown."""
 
 import streamlit as st
+from ui.stock_notes import stock_frame
 
 from quant_core.lab_store import LabStore
 from quant_core.market_factor_store import current_market
@@ -160,7 +161,7 @@ def show_drill(view, key, month, selection):
                "feature_available_at": "因子可得时点", "earliest_decision_at": "最早决策时点"}
     table = rows[[key for key in columns if key in rows]].rename(columns=columns)
     table["计算状态"] = table["计算状态"].map(lambda value: REASON_LABELS.get(value, value))
-    st.dataframe(table, hide_index=True, width="stretch")
+    st.dataframe(stock_frame(table), hide_index=True, width="stretch")
     st.caption(f"按代码和证券身份排序，最多显示 100 行 · 行情分区 SHA-256 {part['data']['sha256']}")
     if key in view.formulas:
         st.caption("公式分区 SHA-256 · " + view.formula_part(key, month)["data"]["sha256"])

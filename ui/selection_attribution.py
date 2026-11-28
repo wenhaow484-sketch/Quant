@@ -2,6 +2,7 @@
 import json
 import pandas as pd
 import streamlit as st
+from ui.stock_notes import stock_frame
 from quant_core.config import PROJECT_ROOT
 from quant_core.lab_benchmark import planned_buy_mask
 
@@ -66,9 +67,9 @@ def show_attribution(reader,account,phase,key):
         if held.empty:
             st.caption('截止日空仓')
         else:
-            st.dataframe(held[['stock_code','due_date','not_yet_due','suspended','stale','overdue','exit_status','value']].rename(columns={
+            st.dataframe(stock_frame(held[['stock_code','due_date','not_yet_due','suspended','stale','overdue','exit_status','value']].rename(columns={
                 'stock_code':'证券','due_date':'计划退出日','not_yet_due':'未到期','suspended':'停牌','stale':'沿用旧估值',
-                'overdue':'到期未退出','exit_status':'当日卖出状态','value':'估值（元）'}),hide_index=True,width='stretch')
+                'overdue':'到期未退出','exit_status':'当日卖出状态','value':'估值（元）'})),hide_index=True,width='stretch')
 
 
 def show_study_comparison(reader,study,key,end):

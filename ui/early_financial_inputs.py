@@ -4,6 +4,7 @@ import json
 import duckdb
 import pandas as pd
 import streamlit as st
+from ui.stock_notes import stock_frame
 
 from quant_core.config import PROJECT_ROOT
 from quant_core.early_financial_live import current
@@ -70,4 +71,4 @@ def show_early_financial_inputs(reader,key='early_financial_inputs'):
             st.caption('所选日期未发现上述覆盖或勾稽缺口。')
         else:
             st.caption('按证券身份列出当天最多 100 条缺口。')
-            st.dataframe(result,hide_index=True,width='stretch')
+            st.dataframe(stock_frame(result),hide_index=True,width='stretch')

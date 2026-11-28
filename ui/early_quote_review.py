@@ -4,6 +4,7 @@ import json
 
 import pandas as pd
 import streamlit as st
+from ui.stock_notes import stock_text
 
 from quant_core.config import PROJECT_ROOT
 
@@ -45,7 +46,7 @@ def show_review(reader, history_id, months, visible_months):
                 raise ValueError("当前页面无法解释已发布的报价冲突处置")
             records.append(
                 {
-                    "证券": row["stock_code"],
+                    "证券": stock_text(row["stock_code"]),
                     "行情日期": row["trade_date"],
                     "行情状态原值": row["trade_status"],
                     "停牌矩阵": row["is_suspended"],

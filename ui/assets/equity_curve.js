@@ -1,7 +1,8 @@
 export default function render({data,parentElement,setStateValue}) {
   const root=parentElement.querySelector('.mount'), records=data.rows;
   const prior=root.querySelector('canvas'), same=prior?.dataset.view===data.viewKey && prior?.dataset.account===data.account;
-  const content=JSON.stringify([data.benchmark,Boolean(data.index),data.issues,records.length,data.name]);
+  const content=JSON.stringify([data.benchmark,Boolean(data.index),data.issues,records.length,data.name,data.stockLabels]);
+  const stock=code=>data.stockLabels?.[code]??code;
   if (same && prior.dataset.content===content) {
     // A pin or zoom acknowledgement must not interrupt the next keyboard action or drag.
     prior.publish=setStateValue;
@@ -70,18 +71,18 @@ export default function render({data,parentElement,setStateValue}) {
     holdings.append(el('h4','','收盘持仓'));orders.append(el('h4','','当日成交'));
     if(r.holdings===null) holdings.append(el('p','','持仓账本待核 · '+data.issues.holdings));
     else if(!r.holdings.length)holdings.append(el('p','','当日空仓，资产全部为现金。'));
-    else holdings.append(makeTable(['证券','市值（元）','权重','锁仓状态','估值日'],r.holdings.map(h=>[h.code,money(h.value),percent(h.weight),
+    else holdings.append(makeTable(['证券','市值（元）','权重','锁仓状态','估值日'],r.holdings.map(h=>[stock(h.code),money(h.value),percent(h.weight),
       h.stale&&h.overdue?'估值滞后、到期未退':h.stale?'估值滞后':h.overdue?'到期未退':'正常',h.mark])));
     if(r.orders===null) orders.append(el('p','','成交账本待核 · '+data.issues.orders));
     else if(!r.orders.length)orders.append(el('p','','当日无成交。'));
     else orders.append(makeTable(['证券','方向','股数','成交额（元）','费用','滑点'],r.orders.map(o=>
-      [o.code,o.side==='buy'?'买入':'卖出',o.units.toLocaleString('zh-CN'),money(o.gross),money(o.fee),money(o.slippage)])));
+      [stock(o.code),o.side==='buy'?'买入':'卖出',o.units.toLocaleString('zh-CN'),money(o.gross),money(o.fee),money(o.slippage)])));
     cols.append(holdings,orders);book.append(cols);
   }
   function show(i,cx,cy) {
     const r=records[i], txt=[r.date+'　成本后净值 '+number(r.nav),'现金 '+money(r.cash)+' 元'];
     if(data.index)txt.push(data.benchmark+'　'+number(data.index[i]));
-    if(!r.holdings)txt.push('持仓账本待核');else if(!r.holdings.length)txt.push('当日空仓');else r.holdings.forEach(h=>txt.push(h.code+'　'+percent(h.weight)));
+    if(!r.holdings)txt.push('持仓账本待核');else if(!r.holdings.length)txt.push('当日空仓');else r.holdings.forEach(h=>txt.push(stock(h.code)+'　'+percent(h.weight)));
     tip.textContent=txt.join('\n');tip.classList.add('show');
     tip.style.left=Math.max(4,Math.min(cx+12,innerWidth-tip.offsetWidth-8))+'px';
     tip.style.top=Math.max(4,Math.min(cy+12,innerHeight-tip.offsetHeight-8))+'px';

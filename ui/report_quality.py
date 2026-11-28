@@ -201,8 +201,16 @@ def factor_cards(factors, rows, changes=None, opened=None):
 def library_page(settings):
     heading('因子库', '')
     with st.container(key='library_views'):
-        view = select(LabStore(settings), "library", "domain", "因子库视图", ["单因子准入", "行情因子与公式", "财务与冻结因子目录"],
+        view = select(LabStore(settings), "library", "domain", "因子库视图", ["单因子准入", "盘后选股", "行情因子与公式", "财务与冻结因子目录"],
                       kind="radio", label_visibility="collapsed", force=st.session_state.pop('_factor_view',None))
+    if view == '盘后选股':
+        if st.query_params.get('view') != 'closing-picks':
+            st.query_params.from_dict({'page':'因子库', 'view':'closing-picks'})
+        from ui.closing_selection import closing_picks
+        closing_picks(settings)
+        return
+    if st.query_params.get('view') == 'closing-picks':
+        del st.query_params['view']
     if view == "单因子准入":
         from ui.mining_library import library
         library(settings)

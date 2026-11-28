@@ -1,6 +1,7 @@
 """Display the latest on-disk five-factor receipt and shadow-account registration."""
 import pandas as pd
 import streamlit as st
+from ui.stock_notes import stock_frame
 
 from quant_core.forward_selection_campaign import status
 
@@ -73,8 +74,8 @@ def show_finance_inputs(reader, deployment):
                      f"估值陈旧 {account['stale_value']:,.2f} 元 · 逾期未退出 {account['overdue_value']:,.2f} 元")
             trades=[o for o in record['fills'] if o['account']==selected]
             if trades:
-                st.dataframe(pd.DataFrame(trades),hide_index=True,width='stretch')
+                st.dataframe(stock_frame(pd.DataFrame(trades)),hide_index=True,width='stretch')
             if account['lots']:
-                st.dataframe(pd.DataFrame.from_dict(account['lots'],orient='index'),width='stretch')
+                st.dataframe(stock_frame(pd.DataFrame.from_dict(account['lots'],orient='index')),width='stretch')
         elif report['registration']:
             st.caption('模拟账户等待首个收盘估值与回执。')

@@ -17,6 +17,7 @@ from ui.report_sources import QualityIndex,parquet
 from ui.study_catalog import Catalog, FROZEN, frozen_group, local_date, study_issues, study_meta, study_picker
 from ui.view_state import disclosure, remember, saved, select, text_field
 from ui.lab_methods import benchmark_view
+from ui.stock_notes import stock_frame
 
 
 def goto(page,selection):
@@ -47,7 +48,7 @@ class LabArchive:
 
 
 def data_table(df):
-    st.dataframe(df,hide_index=True,width='stretch')
+    st.dataframe(stock_frame(df),hide_index=True,width='stretch')
 
 
 def performance_table(frame):

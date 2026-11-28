@@ -87,7 +87,7 @@ def check(origin, store):
         search = page.get_by_role('textbox', name='筛选证券代码或身份')
         search.fill(code)
         search.press('Enter')
-        expect(page.get_by_role('cell', name=code, exact=True).first).to_be_visible()
+        expect(page.get_by_role('cell').filter(has=page.get_by_text(code,exact=True)).first).to_be_visible()
         expect(page.get_by_text('当前匹配 1 只', exact=False)).to_be_visible()
         picker.select_option('mom_5')
         finance_row.tap()

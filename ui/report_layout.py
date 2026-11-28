@@ -4,6 +4,7 @@ from html import escape
 from pathlib import Path
 
 import streamlit as st
+from ui.stock_notes import stock_html
 
 ASSETS = Path(__file__).resolve().parent / 'assets'
 PAGES = ('数据质量', '因子库', '研究实验')
@@ -53,7 +54,7 @@ def grid_table(rows, columns):
         return
     head = ''.join(f'<th scope="col">{esc(label)}</th>' for _, label in columns)
     body = ''.join(
-        '<tr>' + ''.join(f'<td>{esc(r.get(k,"—"))}</td>' for k, _ in columns) + '</tr>' for r in rows
+        '<tr>' + ''.join(f'<td>{stock_html(r.get(k,"—"))}</td>' for k, _ in columns) + '</tr>' for r in rows
     )
     st.html(
         '<div class="report-table-wrap"><table class="report-table"><thead><tr>'

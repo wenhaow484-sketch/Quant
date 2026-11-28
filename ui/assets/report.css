@@ -106,3 +106,9 @@
   .study-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .section-line h2{font-size:21px}
 }
+.stock-code{font-variant-numeric:tabular-nums;white-space:nowrap}
+.stock-note{color:#40584f;user-select:none;white-space:nowrap}
+@media(max-width:680px){
+  .report-table td .stock-note{display:block;font-size:.88em}
+  :is(.st-key-page_1,.st-key-page_2):has(.st-key-closing_picks_pool) .report-table th{white-space:normal}
+}

@@ -9,6 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 import browser_record_names as isolated
 from browser_research_lab import ROOT, choose
 from quant_core.published_experiments import PublicationReader
+from quant_core.stock_names import annotate, names_for_display
 
 
 def check_page(origin, store):
@@ -53,18 +54,30 @@ def check_page(origin, store):
         choose(page, "信号日", day)
         stock.fill(code)
         stock.press("Enter")
+        expect(
+            page.get_by_text(
+                annotate(code, names_for_display(store.settings)) + f" · {day} · 稳定身份", exact=False
+            )
+        ).to_be_visible()
         expect(page.get_by_text(f"信号对应原始订单 {total} 笔", exact=False)).to_be_visible()
         expect(page.get_by_text("报告期 ", exact=False).last).to_be_visible()
         expect(page.get_by_text("发布文件 SHA-256", exact=True)).to_be_visible()
         stock.fill("999999.SH")
         stock.press("Enter")
-        expect(page.get_by_text(f"999999.SH 在 {day} 的冻结量价分区没有记录。", exact=True)).to_be_visible()
+        expect(
+            page.get_by_text(f"999999.SH（简称待核） 在 {day} 的冻结量价分区没有记录。", exact=True)
+        ).to_be_visible()
         stock = open_scores("frozen/price_volume_v1/M0")
         stock.fill("000001.SZ")
         stock.press("Enter")
         expect(page.get_by_text("该冻结量价模型未登记财务发布。", exact=True)).to_be_visible()
         expect(page.get_by_text("按原契约复算排名", exact=False)).to_be_visible()
         expect(page.locator('[data-testid="stException"]')).to_have_count(0)
+        page.get_by_role("button", name="实验目录", exact=True).click()
+        page.get_by_text("历史档案", exact=True).click()
+        topics = page.locator("details").filter(has=page.get_by_text("历史研究专题", exact=True)).first
+        if topics.get_attribute("open") is None:
+            page.get_by_text("历史研究专题", exact=True).click()
         page.get_by_text("财务因子增量实验", exact=True).click()
         for key, title in [("forward", "供应商到公告"), ("reverse", "公告到供应商")]:
             source = financial_sample["arms"][key]

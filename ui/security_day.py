@@ -3,6 +3,7 @@
 import duckdb
 import pandas as pd
 import streamlit as st
+from ui.stock_notes import stock_frame, stock_text
 
 from quant_core.backtest_contract import BacktestContract
 from quant_core.security_day import CONNECTION, inspect_day
@@ -104,11 +105,11 @@ def render_security_day(
         return
     st.markdown("#### 证券日透视")
     if not view["identity"]:
-        st.info(f"{code} 在 {day} 的冻结量价分区没有记录。")
+        st.info(f"{stock_text(code)} 在 {day} 的冻结量价分区没有记录。")
         return
     base = view["base"]
     score = view["score"]
-    st.caption(f"{code} · {day} · 稳定身份 {view['identity']}")
+    st.caption(f"{stock_text(code)} · {day} · 稳定身份 {stock_text(view['identity'])}")
     st.write(
         f"入池状态 {base['entry_status']}　·　特征可用时间 {base['feature_available_at']}　·　最早决策时间 {base['earliest_decision_at']}"
     )
@@ -159,6 +160,6 @@ def render_security_day(
     orders = view["orders"]
     st.caption(f"信号对应原始订单 {len(orders)} 笔 · 所选账户全部调仓起点")
     if len(orders):
-        st.dataframe(orders, hide_index=True, width="stretch")
+        st.dataframe(stock_frame(orders), hide_index=True, width="stretch")
     st.caption("发布文件 SHA-256")
     st.dataframe(pd.DataFrame(view["sources"], columns=["来源", "SHA-256"]), hide_index=True, width="stretch")

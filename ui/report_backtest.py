@@ -12,11 +12,15 @@ from quant_core.lab_store import LabStore
 from ui.lab_results import LabArchive
 from ui.study_catalog import Catalog, FROZEN, study_issues, study_meta, study_picker
 from ui.view_state import disclosure, saved, select, user_change, widget_key
+from quant_core.stock_names import annotate,names_for_display
 
 
 @st.fragment
 def ledger_curve(store,scope,data):
     key=widget_key(scope,'curve')
+    names = names_for_display(store.settings)
+    codes = {item['code'] for row in data['rows'] for side in ('holdings','orders') for item in (row.get(side) or [])}
+    stock_labels = {code:annotate(code,names) for code in sorted(codes)}
     def pin():
         value=st.session_state[key].selection
         if isinstance(value,dict) and value.get('account')==data['account']:
@@ -24,7 +28,7 @@ def ledger_curve(store,scope,data):
             if all(value.get(k) in dates for k in ('date','start','end')) and value['start']<=value['end']:
                 user_change(store,scope,selection=value)
     component('equity_curve')(key=key,on_selection_change=pin,
-        data=data|dict(viewKey=key,selection=saved(store,scope).get('selection')))
+        data=data|dict(stockLabels=stock_labels,viewKey=key,selection=saved(store,scope).get('selection')))
 
 
 def backtest_page(settings,*,context=None,catalog=None):

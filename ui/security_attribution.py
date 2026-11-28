@@ -3,6 +3,7 @@ import json
 
 import pandas as pd
 import streamlit as st
+from ui.stock_notes import stock_frame,stock_text
 
 from quant_core.config import PROJECT_ROOT
 from ui.presentation import value_label
@@ -47,16 +48,16 @@ def show_securities(reader, historical, key):
             indexes=st.session_state[grid_key]['selection']['rows']
             if indexes:
                 st.session_state[symbol_key]=shown.security_id.iloc[indexes[0]]
-        st.dataframe(shown[list(LABELS)].rename(columns=LABELS).round(4),key=grid_key,selection_mode='single-row',
+        st.dataframe(stock_frame(shown[list(LABELS)].rename(columns=LABELS).round(4)),key=grid_key,selection_mode='single-row',
                      on_select=select_from_table,hide_index=True,width='stretch')
-        symbol = st.selectbox('核对证券身份',stocks.security_id.tolist(),key=symbol_key)
+        symbol = st.selectbox('核对证券身份',stocks.security_id.tolist(),key=symbol_key,format_func=stock_text)
         filters = 'WHERE security_id=?'
         params = [symbol]
         if phase!='全部':
             filters += ' AND phase=?'
             params.append(phase)
         details = parquet(reader.file(v['details']),where=filters,params=params,order='ORDER BY date,phase')
-        st.caption(f'{q} · {symbol} · {len(details)} 条逐日起点持股记录 · 下表市值与成交净流入为元')
+        st.caption(f'{q} · {stock_text(symbol)} · {len(details)} 条逐日起点持股记录 · 下表市值与成交净流入为元')
         st.dataframe(details[['date','phase','prior_x','value_x','flow_x','gross_cny_x','prior_h','value_h','flow_h','gross_cny_h']].rename(
             columns=dict(date='估值日',phase='起点',prior_x='模型昨收市值',value_x='模型收盘市值',flow_x='模型卖减买',
                          gross_cny_x='模型持股盈亏',prior_h='哈希昨收市值',value_h='哈希收盘市值',flow_h='哈希卖减买',
@@ -66,7 +67,7 @@ def show_securities(reader, historical, key):
             orders.append(parquet(reader.file(ref),where=filters,params=params).assign(method=name))
         actions = pd.concat(orders,ignore_index=True).sort_values(['date','phase','method','side'])
         actions['原因'] = actions.status.map(lambda code:value_label('status',code))
-        st.write(f'{symbol} 原始订单 · 全窗口共 {len(actions)} 笔')
+        st.write(f'{stock_text(symbol)} 原始订单 · 全窗口共 {len(actions)} 笔')
         st.dataframe(actions[['method','date','phase','side','原因','units','ordinary_open','buy_cap','gross','fee','slippage']].rename(
             columns=dict(method='方法',date='订单日',phase='起点',side='方向',units='数量',ordinary_open='普通开盘报价',
                          buy_cap='最高买价',gross='模拟成交金额',fee='费用',slippage='滑点')),hide_index=True,width='stretch')

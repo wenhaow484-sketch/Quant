@@ -17,12 +17,14 @@ from ui.report_quality import quality_page, library_page
 from ui.research_lab import lab_page, stash_editor
 from ui.report_sources import SOURCE_ERRORS, source_issue
 from ui.view_state import activate_page, saved
+from ui.stock_notes import use_names
 
 
 def main():
     st.set_page_config(page_title='Quant 研究工作台', layout='wide', initial_sidebar_state='collapsed')
     st.html('<style>' + (ASSETS / 'report.css').read_text(encoding='utf-8') + '</style>')
     settings = load_settings()
+    use_names(settings)
     store = LabStore(settings)
     previous_editor = st.session_state.pop('_editor_visible', None)
     if previous_editor:
@@ -33,8 +35,8 @@ def main():
         previous = saved(store,'navigation').get('page',PAGES[0])
         page = st.query_params.get('page',previous)
         view = st.query_params.get('view')
-        if page=='因子库' and view=='admission':
-            st.session_state['_factor_view']='单因子准入'
+        if page=='因子库' and view in ('admission', 'closing-picks'):
+            st.session_state['_factor_view']={'admission':'单因子准入','closing-picks':'盘后选股'}[view]
         if page=='研究实验' and view in ('model','account'):
             page = {'model':'模型研究','account':'历史回测'}[view]
         route = (page,st.query_params.get('result') or st.query_params.get('experiment'))

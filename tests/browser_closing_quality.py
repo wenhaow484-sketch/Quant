@@ -7,6 +7,7 @@ from playwright.sync_api import expect, sync_playwright
 from browser_record_names import main
 from browser_research_lab import choose
 from quant_core.closing_update import latest, load_day
+from quant_core.stock_names import names_for_display
 from ui.closing_quality import FIELDS
 
 
@@ -15,6 +16,7 @@ def check(origin, store, *, direct=False, screenshot_dir=None):
     if not release or not release["dates"]:
         raise ValueError("逐日收盘浏览器验收需要已发布的数据")
     dates = sorted(release["dates"])
+    notes = names_for_display(store.settings)
     url = origin + "/?" + urlencode({"page": "数据质量", **({"view": "closing"} if direct else {})})
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", headless=True)
@@ -48,8 +50,8 @@ def check(origin, store, *, direct=False, screenshot_dir=None):
             search = page.get_by_role("textbox", name="查找证券代码")
             search.fill(stock)
             search.press("Enter")
-            cell = page.get_by_role("cell", name=stock, exact=True)
-            expect(cell).to_be_visible()
+            cell = page.get_by_role("cell").filter(has=page.get_by_text(stock,exact=True))
+            expect(cell).to_contain_text('（'+(notes.get(stock) or '简称待核')+'）')
             expect(page.get_by_text("当前匹配 1 只", exact=False)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
             detail = page.locator(".report-table-wrap").filter(has=cell)

@@ -1,6 +1,7 @@
 """Explicit draft, preview and publication actions for user-defined market factors."""
 
 import streamlit as st
+from ui.stock_notes import stock_frame
 
 from quant_core.market_formula import FIELDS, FUNCTIONS, compile_formula
 from quant_core.market_formula_store import load_draft, preview_formula, publish_formula, save_draft
@@ -51,9 +52,9 @@ def formula_editor(settings, view):
     if result and result["token"] == token:
         st.write(f"{month} 预览 · 全部 {count(result['total'])} 个证券日，可入池 {count(result['eligible'])} 个，"
                  f"池内有效 {count(result['valid'])} 个。公式向前读取 {result['lookback']} 个交易日。")
-        st.dataframe(result["sample"].rename(columns={"security_id": "证券身份", "stock_code": "证券代码",
+        st.dataframe(stock_frame(result["sample"].rename(columns={"security_id": "证券身份", "stock_code": "证券代码",
                      "trade_date": "交易日", "entry_candidate": "当日可入池", "value": "因子值",
-                     "status": "计算状态"}), hide_index=True, width="stretch")
+                     "status": "计算状态"})), hide_index=True, width="stretch")
     registered = st.session_state.get("market_formula_registered")
     if registered and registered[0] == token[0]:
         st.success("已登记公式版本 · " + registered[1])

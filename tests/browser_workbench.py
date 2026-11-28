@@ -12,6 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
 from quant_core.config import load_settings
+from quant_core.stock_names import annotate,names_for_display
 from quant_core.workbench_factors import RECOVERY_VERSION, finance_label
 from ui.report_sources import Archive, QualityIndex, REASONS, account, current_finance_version
 
@@ -62,6 +63,7 @@ def run(port, screenshots, require_finance_version=None):
     jan_count=quality.cell('2022-01','parent_roe_ttm')['ok']
     jan_total=quality.parts['2022-01']['statistics']['total']
     archive = Archive(load_settings(), 'price_volume_v1')
+    names = names_for_display(archive.reader.settings)
     records, _, _, issues = account(archive, 'M0', 0)
     assert not issues
     holding_index = next(i for i, r in enumerate(records) if r['holdings'] and r['orders'])
@@ -219,10 +221,11 @@ def run(port, screenshots, require_finance_version=None):
             if not mobile:
                 page.mouse.move(*point(holding_index))
                 tip = page.get_by_role('tooltip')
-                expect(tip).to_contain_text(held['holdings'][0]['code'])
+                expect(tip).to_contain_text(annotate(held['holdings'][0]['code'],names))
                 expect(tip).to_contain_text(f"{held['holdings'][0]['weight']:.2%}")
             choose(holding_index)
             book = page.locator('.book')
+            expect(book).to_contain_text(annotate(held['orders'][0]['code'],names))
             expect(book).to_contain_text(f"{held['cash']:,.2f}")
             expect(book).to_contain_text(f"{held['holdings'][0]['value']:,.2f}")
             expect(book).to_contain_text(f"{held['orders'][0]['gross']:,.2f}")
