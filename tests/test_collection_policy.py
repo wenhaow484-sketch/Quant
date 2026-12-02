@@ -15,11 +15,69 @@ from quant_core.bulk_tasks import task_spec
 from quant_core.collection_budget import (CollectionBudget,add_collection_arguments,checked_call_limit,
     calls_remaining,call_limit_reached)
 from quant_core.provider import PandaDataProvider,ProviderError,_BoundRequest
-from quant_core.request_control import RequestPolicy,RequestController,RequestControlError
+from quant_core.request_control import MarketModulePolicy,RequestPolicy,RequestController,RequestControlError,quota_module
 from quant_core.locking import exclusive_file_lock
 
 
 class CollectionPolicyTests(fixtures.IsolatedCase):
+    def test_minute_and_daily_have_independent_response_budgets_and_cooldowns(self):
+        clock = fixtures.Clock()
+        market = MarketModulePolicy(daily_budget_bytes=205, response_cap_bytes=100)
+        control = RequestController(self.settings, clock=clock.time, sleep=clock.sleep, market_policy=market)
+        self.assertEqual(quota_module('get_stock_min_pre'), quota_module('get_stock_min_post'))
+        self.assertNotEqual(quota_module('get_stock_daily_post'), quota_module('get_stock_min_post'))
+        for _ in range(2):
+            rid = control.acquire(5000, 'business', 'stock_minute')
+            control.finish(rid, 100)
+        with self.assertRaises(RequestControlError) as blocked:
+            control.acquire(1, 'business', 'stock_minute')
+        self.assertEqual(blocked.exception.category, 'client_daily_limit')
+        rid = control.acquire(5000, 'business', 'stock_daily')
+        control.finish(rid, 30, 'rate_limit')
+        with self.assertRaises(RequestControlError) as daily:
+            control.acquire(1, 'business', 'stock_daily')
+        self.assertEqual(daily.exception.category, 'client_cooldown')
+        self.assertEqual(control.summary()['estimated_bytes_by_module'], {'stock_daily':30, 'stock_minute':200})
+
+    def test_unfinished_reservation_and_rolling_rate_apply_only_to_their_module(self):
+        clock = fixtures.Clock()
+        market = MarketModulePolicy(requests_per_minute=1, daily_budget_bytes=201, response_cap_bytes=100)
+        def open_controller():
+            return RequestController(self.settings, clock=clock.time, sleep=clock.sleep, market_policy=market)
+        control = open_controller()
+        rid = control.acquire(0, 'business', 'stock_minute')
+        control.finish(rid, 9, 'network_or_timeout')
+        control = open_controller()
+        with self.assertRaises(RequestControlError) as throttled:
+            control.acquire(0, 'business', 'stock_minute')
+        self.assertEqual(throttled.exception.category, 'client_rate_limit')
+        daily = control.acquire(0, 'business', 'stock_daily')
+        control.finish(daily, 0)
+        clock.now += 61
+        with self.assertRaises(RequestControlError) as blocked:
+            control.acquire(0, 'business', 'stock_minute')
+        self.assertEqual(blocked.exception.category, 'client_daily_limit')
+
+    def test_old_minute_receipts_charge_once_and_unclassified_transfers_still_count(self):
+        from quant_core.minute_evidence import reconcile_legacy_billing
+        from quant_core.lake import json_new
+        control = RequestController(self.settings)
+        with control._connection() as db:
+            for name, size in [('minute',1700),('daily',500),('unknown',100)]:
+                db.execute("insert into network_attempts values (?,1,'2026-11-29','business',101,?,2000,true,null)",[name,size])
+        for name, method, size in [('minute','get_stock_min_post',1700),('daily','get_stock_daily_post',500)]:
+            file = self.settings.raw / 'stock_minute_v1' / method / '202611' / name / 'receipt.json'
+            file.parent.mkdir(parents=True)
+            json_new(file, dict(method=method, metrics=dict(responses=[dict(kind='business',request_id=name,
+                request_body_bytes=101,response_body_bytes=size)])))
+        first = reconcile_legacy_billing(self.settings,'2026-11-29',0.,1)
+        again = reconcile_legacy_billing(self.settings,'2026-11-29',0.,1)
+        self.assertTrue(first['calls_match'])
+        self.assertEqual((first['newly_attributed'],again['newly_attributed']),(2,0))
+        self.assertEqual(first['ledger']['unclassified_transfers'],1)
+        self.assertEqual(first['ledger']['modules']['stock_minute']['estimated_bytes_including_unknown'],1800)
+        self.assertEqual(first['ledger']['modules']['stock_daily']['estimated_bytes_including_unknown'],600)
+
     def test_short_controller_lock_waits_for_an_existing_transfer_to_settle(self):
         control=RequestController(self.settings)
         identifier=control.acquire(20,'business')

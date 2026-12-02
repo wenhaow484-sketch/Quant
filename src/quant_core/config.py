@@ -7,6 +7,20 @@ import tomllib
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
+def workbench_dir(base=None):
+    """解析本地用户工作区目录。
+
+    测试中若显式 patch 了调用方模块的 PROJECT_ROOT（与仓库根不同），优先沿用该沙箱；
+    否则若设置了 QUANT_WORKBENCH_DIR，强制隔离到指定目录，防止合成测试污染本机工作区。
+    """
+    if base is not None and Path(base).resolve() != PROJECT_ROOT.resolve():
+        return (Path(base) / ".quant-workbench").resolve()
+    override = os.getenv("QUANT_WORKBENCH_DIR")
+    if override:
+        return Path(override).expanduser().resolve()
+    return (PROJECT_ROOT / ".quant-workbench").resolve()
+
+
 def resolve_config_path(config_path=None):
     selected = config_path or os.getenv("QUANT_CONFIG")
     if selected:

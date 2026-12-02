@@ -89,15 +89,18 @@ def parquet_new(frame, path):
         raise FileExistsError("拒绝覆盖 Parquet")
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(".partial-" + uuid.uuid4().hex + ".parquet")
-    with duckdb.connect() as con:
-        con.register("input_frame",frame)
-        con.execute("COPY input_frame TO " + quote(partial) + " (FORMAT PARQUET, COMPRESSION ZSTD)")
-    # Windows rename 在目标已存在时失败；其他平台用排他硬链接发布。
-    if os.name == "nt":
-        os.rename(partial,path)
-    else:
-        os.link(partial,path)
-        partial.unlink()
+    try:
+        with duckdb.connect() as con:
+            con.register("input_frame",frame)
+            con.execute("COPY input_frame TO " + quote(partial) + " (FORMAT PARQUET, COMPRESSION ZSTD)")
+        # Windows rename 在目标已存在时失败；其他平台用排他硬链接发布。
+        if os.name == "nt":
+            os.rename(partial,path)
+        else:
+            os.link(partial,path)
+            partial.unlink()
+    finally:
+        partial.unlink(missing_ok=True)
     with duckdb.connect() as con:
         rows = con.execute("SELECT count(*) FROM read_parquet(?)",[str(path)]).fetchone()[0]
     if rows != len(frame):

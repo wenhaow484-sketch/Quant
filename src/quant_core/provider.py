@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager, redirect_stderr, redirect_stdout
 from datetime import date
+from http.client import IncompleteRead
 import hashlib
 import importlib
 import importlib.metadata
@@ -25,7 +26,7 @@ from urllib.request import BaseHandler, HTTPRedirectHandler, HTTPSHandler, build
 import pandas as pd
 
 from .config import Settings, resolve_config_path
-from .request_control import CONTROL_CATEGORIES, RequestControlError, RequestController
+from .request_control import CONTROL_CATEGORIES, RequestControlError, RequestController, quota_module
 
 
 _OFFICIAL_HOST = "pandadata.pandaaiquant.com"
@@ -91,6 +92,8 @@ def _category(exc: Exception) -> str:
         return "authentication"
     if code in {403, *range(200101, 200105)}:
         return "permission"
+    if code == 500009:
+        return "supplier_daily_limit"
     if code == 429 or code in range(500001, 500007):
         return "rate_limit"
     if any(marker in message for marker in ("timeout", "timed out", "connection", "network", "getaddrinfo")):
@@ -146,17 +149,37 @@ class _MeasuredResponse:
     def __init__(self, response, entry, cap, read=None):
         self.response, self.entry, self.cap = response, entry, cap
         self._read = read or response.read
+        body = response if read is None else getattr(response, 'fp', None)
+        self._read1 = getattr(body, 'read1', None) if entry.get('quota_module') == 'stock_minute' else None
 
-    def read(self, amount=-1):
-        remaining = self.cap - self.entry['response_body_bytes']
-        wanted = remaining + 1 if amount is None or amount < 0 else min(amount, remaining + 1)
-        chunk = self._read(wanted)
-        self.entry['response_body_bytes'] += len(chunk)
+    def _count(self, size):
+        self.entry['response_body_bytes'] += size
         self.entry['http_elapsed_seconds'] = time.monotonic() - self.entry['_started']
         if self.entry['response_body_bytes'] > self.cap:
             self.close()
             raise RequestControlError('response_size_limit')
-        return chunk
+
+    def read(self, amount=-1):
+        remaining = self.cap - self.entry['response_body_bytes']
+        wanted = remaining + 1 if amount is None or amount < 0 else min(amount, remaining + 1)
+        try:
+            if self._read1 is None:
+                chunk = self._read(wanted)
+                self._count(len(chunk))
+                return chunk
+            # Account for each returned socket-buffer fragment before another read can time out.
+            chunks = []
+            while wanted > 0:
+                chunk = self._read1(min(wanted, 64 * 1024))
+                if not chunk:
+                    break
+                self._count(len(chunk))
+                chunks.append(chunk)
+                wanted -= len(chunk)
+            return b''.join(chunks)
+        except IncompleteRead as exc:
+            self._count(len(exc.partial))
+            raise
 
     def readinto(self, buffer):
         chunk = self.read(len(buffer))
@@ -182,8 +205,9 @@ class _MeasuredOpener:
             provider._control = RequestController(provider.settings)
         size = len(request.data or b'')
         kind = 'business' if provider._active_method else 'authentication'
-        identifier = provider._control.acquire(size, kind)
-        entry = {'request_id': identifier, 'kind': kind, 'request_body_bytes': size,
+        module = quota_module(provider._active_method)
+        identifier = provider._control.acquire(size, kind, module)
+        entry = {'request_id': identifier, 'kind': kind, 'quota_module': module, 'request_body_bytes': size,
                  'response_body_bytes': 0, 'http_elapsed_seconds': 0., '_started': time.monotonic(),
                  'content_type': None, 'content_encoding': None, '_finished': False}
         provider._transfers.append(entry)
@@ -228,20 +252,22 @@ class PandaDataProvider:
         self._lock_held = False
         self._used = False
         self._sensitive_values = ()
-        self._control = None
+        self._control: RequestController | None = None
         self._active_method = None
         self._transfers = []
         self._responses = []
         self.last_metrics = {}
 
     def _finish_transfers(self, start=0, category=None):
-        for entry in self._transfers[start:]:
-            if not entry['_finished']:
-                self._control.finish(entry['request_id'], entry['response_body_bytes'], category)
-                entry['_finished'] = True
         for response in self._responses:
             response.close()
         self._responses.clear()
+        for entry in self._transfers[start:]:
+            if not entry['_finished']:
+                measured_terminal = category == 'network_or_timeout' and entry['quota_module'] == 'stock_minute'
+                self._control.finish(entry['request_id'], entry['response_body_bytes'], category,
+                                     measured_terminal=measured_terminal)
+                entry['_finished'] = True
 
     def transfer_metrics(self):
         return [{key: value for key, value in entry.items() if not key.startswith('_')}
@@ -381,8 +407,8 @@ class PandaDataProvider:
             self._finish_transfers(category=safe_error.category)
             self.__exit__(None, None, None)
             raise safe_error from None
-        except BaseException:
-            self.__exit__(None, None, None)
+        except BaseException as exc:
+            self.__exit__(type(exc), exc, None)
             raise
 
     def _params(self, method, params):
@@ -444,6 +470,9 @@ class PandaDataProvider:
             safe_error = self._failure(exc)
             category = safe_error.category
             raise safe_error from None
+        except BaseException:
+            category = 'interrupted'
+            raise
         finally:
             self._finish_transfers(start, category)
             current = self.transfer_metrics()[start:]

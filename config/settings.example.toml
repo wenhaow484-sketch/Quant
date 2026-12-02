@@ -8,8 +8,14 @@ warehouse = 'warehouse_v1'
 # 账号密码只从环境变量或被忽略的本地配置读取。
 base_url = 'https://pandadata.pandaaiquant.com'
 
+[teajoin]
+# 在本机 local.toml 的这一节填写 TeaJoin 专用 Key。
+# iFinD 访问凭据仅通过环境变量 IFIND_API_ACCESS_TOKEN / IFIND_API_REFRESH_TOKEN 提供，不写入仓库文件。
+# 本地个人工作区默认在仓库根 .quant-workbench，测试或自定义场景可通过 QUANT_WORKBENCH_DIR 覆盖。
+token = ''
+
 [request_control]
-# T0页面额度由用户提供：300次/分钟、5GB/日。客户端保留余量；含认证请求。
+# 本节用于认证及未核对额度的接口。分钟、日线、市场交易与资金分账，所有 PandaData 请求共受账户 5 G / 日、300 次 / 分钟约束。
 requests_per_minute = 240
 daily_budget_bytes = 4000000000
 external_reserve_bytes = 100000000
