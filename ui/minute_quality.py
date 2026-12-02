@@ -2,9 +2,9 @@
 
 import json
 from decimal import Decimal
-import duckdb
 import pandas as pd
 import streamlit as st
+from quant_core.workbench_api import DuckDBError
 
 from quant_core.minute_catalog import DERIVED, DERIVED_LABEL, derived_partitions, partitions, read_rows
 from quant_core.minute_job import START, END, job_folder
@@ -481,7 +481,7 @@ def minute_quality(settings):
                                    f"账户与模块共同可用 {usage['remaining_bytes']/1024**3:.2f} GiB")
             if billing.get("unclassified_transfers"):
                 st.caption(f"另有 {billing['unclassified_transfers']:,} 次历史请求待归属，额度控制仍计入这些请求。")
-        except (OSError, duckdb.Error):
+        except (OSError, DuckDBError):
             st.caption("当日额度台账暂不可读。")
         if (folder / "run.json").is_file():
             activity = json.loads((folder / "run.json").read_bytes())
@@ -621,5 +621,5 @@ def minute_quality(settings):
                     row = coverage[0]
                     st.write(f"分钟汇总收盘 {row['m_close']}，日线对照 {row['ref_close']}。")
         st.caption("日分区版本 " + selected["version"])
-    except (duckdb.Error, OSError, ValueError, KeyError):
+    except (DuckDBError, OSError, ValueError, KeyError):
         st.warning("所选分钟库或发布文件暂时无法核对，请重试或查看本机回补台账。")

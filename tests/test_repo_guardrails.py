@@ -16,29 +16,19 @@ from quant_core import lhb_quality, opening_auction, schemas
 from quant_core.config import PROJECT_ROOT, workbench_dir
 from quant_core.locking import LockHeldError, catalog_lock_path, exclusive_catalog_lock
 
-# 历史存量白名单（棘轮上限）：允许随重构逐步删减，严禁新增任何文件。
-LEGACY_UI_DUCKDB_ALLOWLIST = frozenset(
+# 历史存量白名单（棘轮上限）：已清零项永久锁定为 0，严禁回潮。
+LEGACY_UI_DUCKDB_ALLOWLIST: frozenset[str] = frozenset()
+LEGACY_SRC_PYARROW_ALLOWLIST: frozenset[str] = frozenset()
+LEGACY_SCRIPT_PYARROW_ALLOWLIST: frozenset[str] = frozenset()
+DEPRECATED_V1_UI_MODULES = frozenset(
     {
+        "backtest.py",
         "data.py",
-        "early_financial_inputs.py",
-        "lab_results.py",
-        "market_factor_research.py",
-        "market_factor_sources.py",
-        "mining_evidence.py",
-        "minute_quality.py",
-        "report_sources.py",
+        "presentation.py",
         "research_views.py",
-        "security_day.py",
+        "workspace.py",
     }
 )
-LEGACY_SRC_PYARROW_ALLOWLIST = frozenset(
-    {
-        "mining_panel.py",
-        "rank_exit_extension.py",
-        "rank_factor_extension.py",
-    }
-)
-LEGACY_SCRIPT_PYARROW_ALLOWLIST = frozenset({"rank_factor_accounts.py"})
 LEGACY_SRC_REQUESTS_ALLOWLIST = frozenset(
     {
         "financial_balance_originals.py",
@@ -187,6 +177,49 @@ class RepoGuardrailsTests(unittest.TestCase):
                 with self.assertRaises(LockHeldError):
                     with exclusive_catalog_lock(db_path, timeout=0.0):
                         self.fail("重复加锁未阻断")
+
+    def test_active_ui_does_not_import_deprecated_v1_modules(self):
+        legacy_names = {p.removesuffix(".py") for p in DEPRECATED_V1_UI_MODULES}
+        offenders: list[str] = []
+        for path in sorted((PROJECT_ROOT / "ui").glob("*.py")):
+            if path.name in DEPRECATED_V1_UI_MODULES:
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if any(alias.name == f"ui.{m}" or alias.name.startswith(f"ui.{m}.") for m in legacy_names):
+                            offenders.append(f"{path.name} -> {alias.name}")
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    if any(node.module == f"ui.{m}" or node.module.startswith(f"ui.{m}.") for m in legacy_names):
+                        offenders.append(f"{path.name} -> {node.module}")
+        self.assertEqual(offenders, [], f"活动 ui/ 模块禁止引用已弃用的 V1 工作台模块: {offenders}")
+
+    def test_four_zone_active_subpackages_do_not_import_legacy_campaigns(self):
+        from quant_core.legacy_campaigns import is_legacy_campaign_module
+
+        offenders: list[str] = []
+        for zone in ("infra", "data", "research"):
+            for path in sorted((PROJECT_ROOT / "src" / "quant_core" / zone).glob("*.py")):
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ImportFrom) and node.module:
+                        tail = node.module.split(".")[-1]
+                        if is_legacy_campaign_module(tail):
+                            offenders.append(f"{zone}/{path.name} -> {node.module}")
+        self.assertEqual(offenders, [], f"活跃分域包禁止回流引用历史战役模块: {offenders}")
+
+    def test_lifecycle_registries_exist_and_valid(self):
+        import json
+
+        reg_path = PROJECT_ROOT / "config" / "REGISTRY.json"
+        idx_path = PROJECT_ROOT / "docs" / "INDEX.md"
+        self.assertTrue(reg_path.is_file(), "缺少 config/REGISTRY.json 生命周期注册表")
+        self.assertTrue(idx_path.is_file(), "缺少 docs/INDEX.md 文档生命周期索引")
+        reg = json.loads(reg_path.read_text(encoding="utf-8"))
+        self.assertIn("entries", reg)
+        self.assertGreaterEqual(int(reg.get("active_count", 0)), 5)
+        self.assertGreaterEqual(int(reg.get("frozen_history_count", 0)), 10)
 
 
 if __name__ == "__main__":

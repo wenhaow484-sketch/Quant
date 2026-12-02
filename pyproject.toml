@@ -37,7 +37,13 @@ files = [
     "src/quant_core/data_api.py",
     "src/quant_core/universe_rules.py",
     "src/quant_core/research_stats.py",
+    "src/quant_core/capacity_portfolio.py",
+    "src/quant_core/catalog_registry.py",
+    "src/quant_core/financial_canonical.py",
+    "src/quant_core/workbench_api.py",
     "ui/components.py",
+    "ui/capacity_view.py",
+    "ui/today_workspace.py",
 ]
 
 [tool.setuptools.packages.find]

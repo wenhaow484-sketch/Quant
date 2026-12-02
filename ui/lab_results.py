@@ -2,9 +2,9 @@
 from types import SimpleNamespace
 from functools import partial
 
-import duckdb
 import pandas as pd
 import streamlit as st
+from quant_core.workbench_api import readonly_connection
 
 from quant_core.backtest_contract import BacktestContract
 from quant_core.lab_store import LabStore,source_pins
@@ -21,7 +21,7 @@ from ui.stock_notes import stock_frame
 
 
 def goto(page,selection,*,accounts_panel=False):
-    params = {'page':'研究实验','view':'model' if page=='模型研究' else 'account','result':selection}
+    params = {'page':'实验与回测','view':'model' if page=='模型研究' else 'account','result':selection}
     if accounts_panel:
         params['panel']='accounts'
     st.query_params.from_dict(params)
@@ -249,7 +249,7 @@ def daily_scores(store,scope,reader,model,account,sources,*,windows=None,frozen_
     day=select(store,scope+'/'+month,'day','信号日',days)
     code=text_field(store,scope,'stock','按股票代码查询',placeholder='例如 600519.SH，留空显示前 50 名').strip().upper()
     if code:
-        from ui.data import stock_code
+        from ui.components import stock_code
         try:
             code = stock_code(code)
         except ValueError as exc:
@@ -367,7 +367,7 @@ def compare_date(reader,left,right,store,scope):
         return
     days=parquet(reader.file(a['outputs']['nav']),'date',where='WHERE phase=? AND date BETWEEN ? AND ?',params=[ph,start,end])
     d=select(store,scope+'/'+str(ph),'day','对照交易日',sorted(days.date.dt.strftime('%Y-%m-%d')))
-    with duckdb.connect() as con:
+    with readonly_connection() as con:
         bags=[set(con.execute('SELECT stock_code FROM read_parquet(?) WHERE phase=? AND date=?',[file,ph,d]).fetchnumpy()['stock_code']) for file in files]
         st.write('仅左组持仓　'+('、'.join(sorted(bags[0]-bags[1])) or '无'))
         st.write('仅右组持仓　'+('、'.join(sorted(bags[1]-bags[0])) or '无'))

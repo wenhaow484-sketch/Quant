@@ -1,13 +1,13 @@
 """早期历史三表底稿和市值验收。页面始终读取已发布的独立版本。"""
 import json
 
-import duckdb
 import pandas as pd
 import streamlit as st
 from ui.stock_notes import stock_frame
 
 from quant_core.config import PROJECT_ROOT
 from quant_core.early_financial_live import current
+from quant_core.workbench_api import readonly_connection
 
 
 def show_early_financial_inputs(reader,key='early_financial_inputs'):
@@ -48,7 +48,7 @@ def show_early_financial_inputs(reader,key='early_financial_inputs'):
         st.write(f"{totals['identity_days']:,} 个历史证券日 · 正市值 {totals['positive_cap']:,} · "
                  f"同报告期三表字段齐全 {totals['three_statements']:,} · 资产勾稽超差 {totals['balance_failed']:,}")
         st.caption('以当月历史身份日为分母。财报公告次日可用，报告期距当日最多 250 天。金额和市值为供应商事后回补，覆盖数只用于数据验收。')
-        with duckdb.connect() as con:
+        with readonly_connection() as con:
             daily=con.read_parquet(str(reader.file(item['outputs']['daily']))).order('trade_date').df()
             out=daily[['trade_date','identity_days','positive_cap','recent_report','three_statements','balance_failed',
                        'identity_unverified','same_day_conflict']].copy()

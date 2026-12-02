@@ -1,18 +1,18 @@
 """研究实验中独立的历史行情报价诊断。"""
 import json
-import duckdb
 import pandas as pd
 import streamlit as st
 
 from quant_core.market_factor_diagnostics import BUILTINS, run_diagnostic, saved_diagnostics
 from quant_core.config import PROJECT_ROOT
 from quant_core.published_experiments import PublicationReader
+from quant_core.workbench_api import readonly_connection
 from ui.report_layout import section
 
 
 def show_result(settings, report):
     reader = PublicationReader(settings)
-    with duckdb.connect() as con:
+    with readonly_connection() as con:
         daily, groups = [con.read_parquet(str(reader.file(report['outputs'][name]))).df()
                          for name in ('daily','groups')]
     st.caption(f"行情版本 {report['market']['sha256'][:12]} · 标签截止 {report['cutoff']} · "

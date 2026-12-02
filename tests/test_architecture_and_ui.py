@@ -1,0 +1,199 @@
+"""四分域包架构、跨盘可移植主注册表、财务单层物化 v10 与四工作区路由单元测试。"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import duckdb
+import pandas as pd
+
+from quant_core import (
+    catalog_registry,
+    data,
+    data_api,
+    financial_canonical,
+    infra,
+    legacy_campaigns,
+    research,
+    workbench_api,
+)
+from quant_core.config import Settings
+
+
+def _make_settings(root: Path) -> Settings:
+    wh = root / "warehouse_v1"
+    for name in ("raw", "core", "mart", "state", "reports"):
+        (wh / name).mkdir(parents=True, exist_ok=True)
+    return Settings(
+        config_path=root / "local.toml",
+        data_root=root,
+        warehouse=wh,
+        raw=wh / "raw",
+        core=wh / "core",
+        mart=wh / "mart",
+        state=wh / "state",
+        reports=wh / "reports",
+        catalog=wh / "catalog.duckdb",
+        base_url="https://example.invalid",
+    )
+
+
+class ArchitectureAndWorkbenchTests(unittest.TestCase):
+    def test_four_zone_subpackages_export_expected_surfaces(self):
+        self.assertTrue(callable(infra.config.load_settings))
+        self.assertTrue(callable(infra.locking.exclusive_catalog_lock))
+        self.assertTrue(callable(infra.http_guard.validate_https_url))
+        self.assertTrue(callable(infra.catalog_registry.build_master_registry))
+        self.assertTrue(callable(data.data_api.read_financial))
+        self.assertTrue(callable(data.data_api.read_auction))
+        self.assertTrue(callable(data.financial_canonical.materialize))
+        self.assertTrue(callable(research.universe_rules.eligible_universe))
+        self.assertTrue(callable(research.research_stats.newey_west_tstat))
+        self.assertTrue(callable(research.capacity_portfolio.run_capacity_study))
+        legacy_list = legacy_campaigns.list_legacy_modules()
+        self.assertGreater(len(legacy_list), 20)
+        self.assertTrue(legacy_campaigns.is_legacy_campaign_module("ml_disclosure_v8"))
+        self.assertFalse(legacy_campaigns.is_legacy_campaign_module("data_api"))
+
+    def test_portable_views_survive_warehouse_directory_relocation(self):
+        with TemporaryDirectory() as tmp:
+            old_root = Path(tmp) / "drive_e_warehouse"
+            new_root = Path(tmp) / "drive_f_moved_warehouse"
+            old_settings = _make_settings(old_root)
+
+            # 在旧目录写入真实 Parquet 并构造一个包含旧盘符绝对路径的 auction_partitions 表
+            part_dir = old_settings.core / "stock_opening_auction_v1" / "days"
+            part_dir.mkdir(parents=True, exist_ok=True)
+            pq_file = part_dir / "2025-05-06.parquet"
+            df = pd.DataFrame(
+                {
+                    "trade_date": ["2025-05-06"],
+                    "security_id": ["S1"],
+                    "stock_code": ["000001.SZ"],
+                    "status": ["traded"],
+                    "verification_status": ["verified"],
+                    "auction_amount_cny": [1_500_000.0],
+                }
+            )
+            with duckdb.connect() as con:
+                con.register("src", df)
+                con.execute(f"COPY src TO '{pq_file.as_posix()}' (FORMAT PARQUET)")
+
+            db_path = old_settings.state / "stock_opening_auction_v1.duckdb"
+            with duckdb.connect(str(db_path)) as con:
+                con.execute("CREATE TABLE auction_partitions (trade_date VARCHAR, data_path VARCHAR)")
+                con.execute("INSERT INTO auction_partitions VALUES (?, ?)", ["2025-05-06", pq_file.as_posix()])
+
+            # 同时放一个历史月度库以验证 audit_state_duckdbs 的分组盘点
+            (old_settings.state / "market_2025_05.duckdb").write_bytes(b"legacy")
+
+            # 模拟仓库整体迁移到新目录并删除旧目录
+            shutil.copytree(old_root, new_root)
+            shutil.rmtree(old_root)
+            new_settings = _make_settings(new_root)
+
+            audit = catalog_registry.audit_state_duckdbs(new_settings)
+            self.assertIn("opening_auction", audit["active_domains"])
+            self.assertEqual(audit["legacy_groups"]["legacy_monthly_market"]["count"], 1)
+
+            # 相对路径可移植视图无需改写原库，直接在新目录正常读出全部行
+            with catalog_registry.open_portable_views(new_settings, domain="opening_auction") as con:
+                rows = con.execute(
+                    "SELECT stock_code, auction_amount_cny FROM auction_base_daily"
+                ).fetchall()
+            self.assertEqual(rows, [("000001.SZ", 1_500_000.0)])
+
+    def test_financial_canonical_v10_materializes_and_accelerates_data_api(self):
+        with TemporaryDirectory() as tmp:
+            settings = _make_settings(Path(tmp))
+            synth = pd.DataFrame(
+                {
+                    "security_id": ["S1", "S2"],
+                    "stock_code": ["000001.SZ", "600000.SH"],
+                    "trade_date": ["2025-06-03", "2025-06-03"],
+                    "vendor_log_market_cap": [23.1, 24.5],
+                    "ordinary_book_to_vendor_market_cap": [0.85, 1.10],
+                    "parent_earnings_yield_ttm": [0.06, 0.09],
+                    "parent_roe_ttm": [0.11, 0.14],
+                }
+            )
+            # 在沙箱仓库构造最小上游 target_recovery_v1 清单指针以完整测试物化闭环
+            months_doc = {"2025-06": {"path": "mart/dummy/2025-06.parquet", "sha256": "a" * 64}}
+            months_ref = financial_canonical.write_object(settings, settings.mart / "target_recovery_v1", months_doc)
+            panel_doc = {"outputs": {"months": months_ref}}
+            panel_ref = financial_canonical.write_object(settings, settings.mart / "target_recovery_v1", panel_doc)
+            fake_pin_dir = Path(tmp) / "fake_proj"
+            (fake_pin_dir / "config").mkdir(parents=True, exist_ok=True)
+            (fake_pin_dir / "config" / "target_recovery_release_v1.json").write_text(
+                json.dumps({"panel": panel_ref}), encoding="utf-8"
+            )
+
+            with (
+                patch.object(financial_canonical, "PROJECT_ROOT", fake_pin_dir),
+                patch("quant_core.target_recovery_panel.load_month", return_value=synth.copy()) as mock_legacy,
+            ):
+                release = financial_canonical.materialize(settings, months=["2025-06"])
+                self.assertEqual(release["kind"], financial_canonical.KIND)
+                self.assertIn("2025-06", release["months"])
+                self.assertEqual(mock_legacy.call_count, 1)
+
+                # 物化完成后，data_api.read_financial(..., version='latest') 必须自动走单层快路径
+                mock_legacy.reset_mock()
+                loaded = data_api.read_financial(settings, month="2025-06", version="latest")
+                self.assertEqual(mock_legacy.call_count, 0)
+                self.assertEqual(loaded.attrs.get("dataset"), financial_canonical.KIND)
+                self.assertEqual(len(loaded), 2)
+                self.assertAlmostEqual(float(loaded.iloc[0]["parent_earnings_yield_ttm"]), 0.06)
+
+            health = workbench_api.workspace_health_summary(settings)
+            self.assertTrue(health["financial_canonical_v10"]["materialized"])
+            self.assertEqual(health["financial_canonical_v10"]["month_count"], 1)
+
+    def test_workbench_api_queries_and_health_summary(self):
+        with TemporaryDirectory() as tmp:
+            settings = _make_settings(Path(tmp))
+            pq = settings.reports / "sample.parquet"
+            df = pd.DataFrame({"a": [1, 2], "b": ["x", "y"]})
+            with duckdb.connect() as con:
+                con.register("src", df)
+                con.execute(f"COPY src TO '{pq.as_posix()}' (FORMAT PARQUET)")
+            out = workbench_api.query_parquet(pq, where="WHERE a = ?", params=[2])
+            self.assertEqual(out["b"].tolist(), ["y"])
+            health = workbench_api.workspace_health_summary(settings)
+            self.assertIn("registry", health)
+            self.assertFalse(health["has_capacity_study"])
+
+    @unittest.skipIf(importlib.util.find_spec("streamlit") is None, "需要安装 streamlit 工作台依赖")
+    def test_four_workspace_ui_routing_and_components(self):
+        from ui.components import stock_code, value_label
+        from ui.report_layout import PAGE_KEYS, PAGES, normalize_page
+
+        self.assertEqual(PAGES, ("今日决策", "因子研究", "实验与回测", "数据与运维"))
+        self.assertEqual(set(PAGE_KEYS), set(PAGES))
+        self.assertEqual(normalize_page("数据质量"), "数据与运维")
+        self.assertEqual(normalize_page("因子库"), "因子研究")
+        self.assertEqual(normalize_page("因子库", view="closing-picks"), "今日决策")
+        self.assertEqual(normalize_page("研究实验"), "实验与回测")
+        self.assertEqual(normalize_page("未知页面"), "今日决策")
+
+        self.assertEqual(stock_code(" 600519.sh "), "600519.SH")
+        with self.assertRaises(ValueError):
+            stock_code("600519")
+        self.assertEqual(value_label("status", "simulated"), "已模拟成交")
+        self.assertEqual(value_label("status", "auction_capacity_zero"), "竞价可用容量不足一手")
+
+        import ui.capacity_view
+        import ui.today_workspace
+
+        self.assertTrue(callable(ui.capacity_view.capacity_study_view))
+        self.assertTrue(callable(ui.today_workspace.today_page))
+
+
+if __name__ == "__main__":
+    unittest.main()

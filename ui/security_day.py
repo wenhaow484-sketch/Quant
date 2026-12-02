@@ -1,6 +1,5 @@
 """Render immutable inputs and the selected account's signal-day orders."""
 
-import duckdb
 import pandas as pd
 import streamlit as st
 from ui.stock_notes import stock_frame, stock_text
@@ -8,13 +7,14 @@ from ui.stock_notes import stock_frame, stock_text
 from quant_core.backtest_contract import BacktestContract
 from quant_core.security_day import CONNECTION, inspect_day
 from quant_core.top4_ranking import rank_candidates
+from quant_core.workbench_api import readonly_connection
 from ui.report_sources import SOURCE_ERRORS, source_issue
 
 
 @st.cache_data(show_spinner=False, max_entries=96)
 def score_days(files):
     paths = [path for path, digest in files]
-    with duckdb.connect(config=CONNECTION) as con:
+    with readonly_connection(config=CONNECTION) as con:
         dates = con.execute("SELECT DISTINCT trade_date FROM read_parquet(?) ORDER BY 1", [paths]).fetchall()
     return [str(day)[:10] for (day,) in dates]
 
@@ -22,7 +22,7 @@ def score_days(files):
 @st.cache_data(show_spinner=False, max_entries=48)
 def frozen_daily_ranks(files, day, contract):
     paths = [path for path, digest in files]
-    with duckdb.connect(config=CONNECTION) as con:
+    with readonly_connection(config=CONNECTION) as con:
         candidates = con.execute(
             "SELECT stock_code,security_id,trade_date,score AS xgb FROM read_parquet(?) WHERE trade_date=?",
             [paths, day],
@@ -35,7 +35,7 @@ def frozen_daily_ranks(files, day, contract):
 @st.cache_data(show_spinner=False, max_entries=256)
 def score_table(files, day, code):
     paths = [path for path, digest in files]
-    with duckdb.connect(config=CONNECTION) as con:
+    with readonly_connection(config=CONNECTION) as con:
         return con.execute(
             "SELECT stock_code, rank, score FROM read_parquet(?) "
             "WHERE trade_date=? AND (?='' OR stock_code=?) ORDER BY rank LIMIT 50",

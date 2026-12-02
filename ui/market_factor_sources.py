@@ -5,7 +5,7 @@ from functools import lru_cache
 import json
 import re
 
-import duckdb
+from quant_core.workbench_api import readonly_connection
 import pandas as pd
 
 from quant_core.config import within_root
@@ -219,6 +219,5 @@ class MarketFactorView:
             )
             SELECT * EXCLUDE(scored), mean_rank/nullif(rank_denominator, 0) AS rank_percentile FROM ranked
             """ + (" WHERE " + " AND ".join(conditions) if conditions else "") + " ORDER BY stock_code, security_id LIMIT ?"
-        with duckdb.connect(config={"threads": 2, "memory_limit": "384MB", "temp_directory": "",
-                                    "autoinstall_known_extensions": False, "autoload_known_extensions": False}) as con:
+        with readonly_connection() as con:
             return con.execute(sql, [*params, limit]).df()

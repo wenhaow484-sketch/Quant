@@ -70,10 +70,10 @@
 .st-key-lab_breadcrumb [data-testid="stHorizontalBlock"]{flex-wrap:wrap;gap:8px}
 .st-key-lab_breadcrumb button{min-height:40px;color:var(--desk-green);border-color:var(--desk-rule)}
 .crumb-sep{color:var(--desk-muted);font-size:18px}
-:is(.st-key-library_views,.st-key-quality_views,.st-key-training_views) [role="radiogroup"]{width:fit-content;max-width:100%;gap:4px;padding:4px;background:var(--desk-inset);border-radius:7px}
-:is(.st-key-library_views,.st-key-quality_views,.st-key-training_views) [role="radiogroup"] label{min-height:40px;display:flex;align-items:center;margin:0;padding:4px 12px;border-radius:4px;cursor:pointer}
-:is(.st-key-library_views,.st-key-quality_views,.st-key-training_views) [role="radiogroup"] label:has(input:checked){background:var(--desk-sheet);color:var(--desk-green);font-weight:650;box-shadow:inset 0 0 0 1px var(--desk-rule)}
-:is(.st-key-library_views,.st-key-quality_views,.st-key-training_views) [role="radiogroup"] label:focus-within{outline:2px solid var(--desk-focus);outline-offset:-2px}
+:is(.st-key-today_views,.st-key-library_views,.st-key-quality_views,.st-key-training_views,.st-key-lab_views) [role="radiogroup"]{width:fit-content;max-width:100%;gap:4px;padding:4px;background:var(--desk-inset);border-radius:7px}
+:is(.st-key-today_views,.st-key-library_views,.st-key-quality_views,.st-key-training_views,.st-key-lab_views) [role="radiogroup"] label{min-height:40px;display:flex;align-items:center;margin:0;padding:4px 12px;border-radius:4px;cursor:pointer}
+:is(.st-key-today_views,.st-key-library_views,.st-key-quality_views,.st-key-training_views,.st-key-lab_views) [role="radiogroup"] label:has(input:checked){background:var(--desk-sheet);color:var(--desk-green);font-weight:650;box-shadow:inset 0 0 0 1px var(--desk-rule)}
+:is(.st-key-today_views,.st-key-library_views,.st-key-quality_views,.st-key-training_views,.st-key-lab_views) [role="radiogroup"] label:focus-within{outline:2px solid var(--desk-focus);outline-offset:-2px}
 .st-key-factor_compare_filters [role="radiogroup"]{column-gap:16px;row-gap:0}
 .st-key-factor_compare_filters [role="radiogroup"] label{min-height:36px;margin:0;font-variant-numeric:tabular-nums}
 .st-key-factor_compare_filters label:has(input:checked){color:var(--desk-green);font-weight:650}
@@ -103,8 +103,8 @@
 }
 @media(max-width:680px){[data-testid="stMainBlockContainer"]{padding:16px 12px 48px}.st-key-workbench_page [role="radiogroup"]{justify-content:space-between;gap:0}.st-key-workbench_page [role="radiogroup"] label{padding:5px 2px 9px}.mast{font-size:16px}.mast small{font-size:10px}.report-header{display:block}.period{display:block;margin-top:8px}.report-stats{grid-template-columns:repeat(2,1fr);gap:12px 0;padding:12px 0}.report-stats div:nth-child(2n){border:0}.factor-cards{grid-template-columns:1fr}.section-line{flex-wrap:wrap}.report-table td,.report-table th{padding:7px}}
 @media(max-width:760px){
-  .st-key-page_0:has(.st-key-closing_field) .report-table tr > :nth-child(3):last-child{white-space:normal;text-align:left;overflow-wrap:anywhere}
-  :is(.st-key-library_views,.st-key-quality_views,.st-key-training_views) [role="radiogroup"] label{padding:4px 6px}
+  .st-key-page_data:has(.st-key-closing_field) .report-table tr > :nth-child(3):last-child{white-space:normal;text-align:left;overflow-wrap:anywhere}
+  :is(.st-key-today_views,.st-key-library_views,.st-key-quality_views,.st-key-training_views,.st-key-lab_views) [role="radiogroup"] label{padding:4px 6px}
   .st-key-factor_compare_filters [data-testid="stHorizontalBlock"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .st-key-factor_compare_filters [data-testid="stColumn"]{width:100%!important;min-width:0}
   .st-key-desk_toolbar [data-testid="stHorizontalBlock"]{flex-direction:column;gap:4px}
@@ -119,5 +119,5 @@
 .stock-note{color:#40584f;user-select:none;white-space:nowrap}
 @media(max-width:680px){
   .report-table td .stock-note{display:block;font-size:.88em}
-  :is(.st-key-page_1,.st-key-page_2):has(.st-key-closing_picks_pool) .report-table th{white-space:normal}
+  :is(.st-key-page_today,.st-key-page_factors,.st-key-page_experiments):has(.st-key-closing_picks_pool) .report-table th{white-space:normal}
 }

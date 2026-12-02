@@ -12,10 +12,11 @@ for folder in (ROOT, ROOT / 'src'):
 
 from quant_core.config import load_settings
 from quant_core.lab_store import LabStore
-from ui.report_layout import ASSETS, PAGES, component
+from ui.report_layout import ASSETS, PAGE_KEYS, PAGES, component, normalize_page
 from ui.report_quality import quality_page, library_page
 from ui.research_lab import lab_page, stash_editor
 from ui.report_sources import SOURCE_ERRORS, source_issue
+from ui.today_workspace import today_page
 from ui.view_state import activate_page, saved
 from ui.stock_notes import use_names
 
@@ -32,55 +33,68 @@ def main():
     route = st.session_state.pop('lab_route', None)
     via_button = route is not None
     if 'workbench_page' not in st.session_state:
-        previous = saved(store,'navigation').get('page',PAGES[0])
-        page = st.query_params.get('page',previous)
+        raw_previous = saved(store, 'navigation').get('page', PAGES[0])
+        previous = normalize_page(raw_previous)
+        raw_page = st.query_params.get('page', previous)
         view = st.query_params.get('view')
-        if page=='因子库' and view in ('admission', 'closing-picks'):
-            st.session_state['_factor_view']={'admission':'单因子准入','closing-picks':'盘后选股'}[view]
-        if page=='研究实验' and view in ('model','account'):
-            page = {'model':'模型研究','account':'历史回测'}[view]
-        route = (page,st.query_params.get('result') or st.query_params.get('experiment'))
-        st.session_state.workbench_page = previous if previous in PAGES else '研究实验'
-    if route and route[0] in ('模型研究','历史回测'):
+        page = normalize_page(raw_page, view=view)
+        if raw_page in ('因子库', '因子研究') and view == 'admission':
+            st.session_state['_factor_view'] = '单因子准入'
+        if raw_page in ('因子库', '今日决策') and view == 'closing-picks':
+            st.session_state['_today_view'] = '盘后选股与持仓对照'
+        if raw_page in ('研究实验', '实验与回测') and view == 'capacity':
+            st.session_state['_lab_mode'] = '容量感知与中性化组合'
+        if raw_page in ('研究实验', '实验与回测') and view in ('model', 'account'):
+            page = {'model': '模型研究', 'account': '历史回测'}[view]
+        route = (page, st.query_params.get('result') or st.query_params.get('experiment'))
+        st.session_state.workbench_page = previous if previous in PAGES else PAGES[0]
+    if route and route[0] in ('模型研究', '历史回测'):
         st.session_state['lab_detail'] = route
         if route[1]:
-            params={'page':'研究实验','view':'model' if route[0]=='模型研究' else 'account','result':route[1]}
-            if route[0]=='模型研究' and st.query_params.get('panel')=='accounts':
-                params['panel']='accounts'
-                st.session_state['open_accounts_panel']=True
+            params = {'page': '实验与回测', 'view': 'model' if route[0] == '模型研究' else 'account', 'result': route[1]}
+            if route[0] == '模型研究' and st.query_params.get('panel') == 'accounts':
+                params['panel'] = 'accounts'
+                st.session_state['open_accounts_panel'] = True
             st.query_params.from_dict(params)
-        route = ('研究实验',None)
+        route = ('实验与回测', None)
     if route and route[0] in PAGES:
         st.session_state.workbench_page = route[0]
-        if via_button or 'page' not in saved(store,'navigation'):
-            activate_page(store,route[0])
+        if via_button or 'page' not in saved(store, 'navigation'):
+            activate_page(store, route[0])
         if route[1]:
-            st.session_state.pop('lab_detail',None)
+            st.session_state.pop('lab_detail', None)
             st.session_state['_open_result'] = route[1]
+
     def navigate():
         activate_page(store)
         st.session_state.pop('_open_result', None)
-        detail = st.session_state.get('lab_detail') if st.session_state.workbench_page=='研究实验' else None
-        params = {'view':'model' if detail[0]=='模型研究' else 'account','result':detail[1]} if detail and detail[1] else {}
-        st.query_params.from_dict({'page': st.session_state.workbench_page,**params})
+        detail = st.session_state.get('lab_detail') if st.session_state.workbench_page == '实验与回测' else None
+        params = {'view': 'model' if detail[0] == '模型研究' else 'account', 'result': detail[1]} if detail and detail[1] else {}
+        st.query_params.from_dict({'page': st.session_state.workbench_page, **params})
+
     with st.container(key='desk_toolbar'):
-        brand, navigation = st.columns([1, 1.7], gap='small', vertical_alignment='center')
+        brand, navigation = st.columns([1, 2.0], gap='small', vertical_alignment='center')
         brand.html('<div class="mast"><i aria-hidden="true"><b></b><b></b><b></b></i>'
                    '<span>Quant 研究工作台</span><small>沪深 A 股</small></div>')
         page = navigation.radio(
             '工作台导航', PAGES, horizontal=True, label_visibility='collapsed',
             key='workbench_page', on_change=navigate, width='stretch',
         )
-    views = {'数据质量':quality_page,'因子库':library_page,'研究实验':lab_page}
+    views = {
+        '今日决策': today_page,
+        '因子研究': library_page,
+        '实验与回测': lab_page,
+        '数据与运维': quality_page,
+    }
     try:
-        with st.container(key='page_' + str(PAGES.index(page))):
+        with st.container(key=PAGE_KEYS[page]):
             views[page](settings)
     except SOURCE_ERRORS as exc:
         st.error('此页档案待核 · ' + source_issue(exc))
     location = [page]
-    if page == '研究实验':
-        location.extend(st.query_params.get(k,'') for k in ('study','view','result','experiment'))
-    component('page_position')(key='quant_location', data={'location':'/'.join(location)})
+    if page == '实验与回测':
+        location.extend(st.query_params.get(k, '') for k in ('study', 'view', 'result', 'experiment'))
+    component('page_position')(key='quant_location', data={'location': '/'.join(location)})
 
 
 if __name__ == '__main__':

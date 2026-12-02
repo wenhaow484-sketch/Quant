@@ -6,7 +6,7 @@ import streamlit as st
 from ui.stock_notes import stock_frame,stock_text
 
 from quant_core.config import PROJECT_ROOT
-from ui.presentation import value_label
+from ui.components import value_label
 from ui.report_sources import parquet
 
 

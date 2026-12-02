@@ -105,12 +105,13 @@ class RealWorkflowTests(TestCase):
         extra=replace(factors[0],key='synthetic_factor',name='合成核验因子')
         with patch('ui.report_sources.active_factors',return_value=(*factors,extra)):
             app=AppTest.from_file(APP,default_timeout=60).run()
+            app.radio(key='workbench_page').set_value('数据与运维').run()
             next(r for r in app.radio if r.label == '质量视图').set_value('财务与估值').run()
             next(s for s in app.selectbox if s.label == '时间轴年份').set_value('全部年份').run()
             rows=json.loads(app.get('bidi_component')[0].proto.json)['rows']
             self.assertEqual(len(rows),14)
             self.assertEqual(rows[-1]['cells'],[None]*70)
-            app.radio(key='workbench_page').set_value('因子库').run()
+            app.radio(key='workbench_page').set_value('因子研究').run()
             next(r for r in app.radio if r.label == '因子库视图').set_value('财务与冻结因子目录').run()
             cards=''.join(item.proto.body for item in app.get('html'))
             self.assertEqual(cards.count('class="factor-card"'),14)

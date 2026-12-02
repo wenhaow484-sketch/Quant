@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 from time import perf_counter
 
-import duckdb
+from quant_core.workbench_api import DuckDBError
 import pandas as pd
 
 from quant_core.top4_diagnostics import prepare_factors
@@ -216,7 +216,7 @@ def sample_volatility(research, sample, period):
             con.register("scatter_sample", sample[["stock_code", "trade_date"]])
             result = con.execute("""SELECT s.stock_code,s.trade_date,f.realized_vol
                 FROM scatter_sample s LEFT JOIN factors f USING(stock_code,trade_date)""").df()
-    except duckdb.Error as error:
+    except DuckDBError as error:
         raise SourceError("样本波动率查询失败，请缩小日期范围") from error
     LOG.info("sample_volatility elapsed_ms=%.1f rows=%d parquet=%d",
              (perf_counter() - started) * 1000, len(result), sum(map(len, refs.values())))

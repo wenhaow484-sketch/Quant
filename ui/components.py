@@ -1,10 +1,73 @@
-"""工作台通用防误导与版本溯源组件（只读、零数据库/文件扫描耦合）。"""
+"""工作台通用防误导、版本溯源与基础标签组件（只读、零数据库/文件扫描耦合）。"""
 
 from __future__ import annotations
+
+import re
 
 import streamlit as st
 
 from quant_core.research_stats import classify_capacity_realism
+
+_STOCK_CODE_RE = re.compile(r"[0-9]{6}\.(?:SH|SZ|BJ)")
+
+ORDER_STATUS_LABELS: dict[str, str] = {
+    "observed": "可观察",
+    "valid": "有效",
+    "simulated": "已模拟成交",
+    "unknown": "未知",
+    "calendar_right_boundary": "未来交易日不足",
+    "missing_selected_month_context": "缺少后续月份数据",
+    "entry_suspended": "计划入场日停牌",
+    "planned_exit_suspended": "计划退出日停牌",
+    "suspended": "停牌",
+    "at_or_near_down_limit": "触及或接近跌停",
+    "at_or_near_up_limit": "触及或接近涨停",
+    "confirmed_delisted_recovery_unknown": "确认摘牌 · 回收未知",
+    "missing_quote": "缺少报价",
+    "delisted": "终止上市",
+    "delisting": "终止上市",
+    "listed": "上市",
+    "listing": "上市",
+    "missing_entry_price": "缺少入场价格",
+    "missing_exit_price": "缺少退出价格",
+    "ok_post_open_price_return": "价格收益可观察",
+    "delisted_by_planned_exit": "计划退出前已摘牌",
+    "historical_identity_conflict": "历史证券身份冲突",
+    "unknown_window_status": "观察窗状态未知",
+    "historical_membership_gap": "历史候选池记录有缺口",
+    "missing_or_invalid_open_post": "后复权开盘价缺失或无效",
+    "unverified_open_post": "后复权开盘价尚未核验",
+    "unverified_open_post_bridge": "跨月后复权衔接尚未核验",
+    "missing_membership_or_bar": "缺少候选记录或行情",
+    "identity_conflict": "证券身份冲突",
+    "unknown_suspension": "停牌状态未知",
+    "unverified_trade_status": "交易状态未核验",
+    "st_or_unknown_at_entry": "入场时为ST或状态未知",
+    "missing_or_unverified_open": "开盘价缺失或未核验",
+    "unknown_limit": "涨跌停价未知",
+    "buy_cap": "超过买入价格上限",
+    "slot_occupied": "开盘前剩余名额不足",
+    "missing_prior_close_or_lot_budget": "缺少前收盘价或整手预算不足",
+    "unverified_or_zero_day_volume": "日成交量未核验或为零",
+    "already_held_at_order_time": "下单时已持有",
+    "unverified_equivalent_units": "等价股数尚未核验",
+    "daily_volume_sanity_veto": "超过日成交量约束",
+    "auction_unverified_or_no_trade": "开盘竞价未核准或无成交",
+    "auction_capacity_zero": "竞价可用容量不足一手",
+    "one_word_limit_up": "一字涨停无法买入",
+    "one_word_limit_down": "一字跌停无法卖出",
+    "buy_cap_exceeded": "高于设定买入价上限",
+}
+
+_VALUE_TABLES: dict[str, dict[str, str]] = {
+    "status": ORDER_STATUS_LABELS,
+    "official_status": ORDER_STATUS_LABELS,
+    "first_sell_block": ORDER_STATUS_LABELS,
+    "label_open_post_status_20": ORDER_STATUS_LABELS,
+    "event": ORDER_STATUS_LABELS,
+    "side": {"buy": "买入", "sell": "卖出"},
+    "board": {"STAR": "科创板", "ChiNext": "创业板", "SH_main": "沪市主板", "SZ_main": "深市主板"},
+}
 
 CAPACITY_LABELS = {
     "UNTRADABLE_QUOTE_ONLY": "不可交易纯报价模拟（容量严重超限）",
@@ -12,6 +75,21 @@ CAPACITY_LABELS = {
     "TRADABLE": "常规成交占比内",
     "NO_FILLS": "无模拟成交",
 }
+
+
+def stock_code(value: str) -> str:
+    """规范化并校验标准证券代码（如 600519.SH），取代旧版 ui.data.stock_code。"""
+    normalized = str(value).strip().upper()
+    if not _STOCK_CODE_RE.fullmatch(normalized):
+        raise ValueError("请输入完整证券代码，例如 600811.SH")
+    return normalized
+
+
+def value_label(column: str, value: object) -> object:
+    """将订单状态或枚举码映射为可读中文标签，取代旧版 ui.presentation.value_label。"""
+    if isinstance(value, str):
+        return _VALUE_TABLES.get(column, {}).get(value, value)
+    return value
 
 
 def provenance_bar(

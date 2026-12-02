@@ -7,7 +7,29 @@ import streamlit as st
 from ui.stock_notes import stock_html
 
 ASSETS = Path(__file__).resolve().parent / 'assets'
-PAGES = ('数据质量', '因子库', '研究实验')
+PAGES = ('今日决策', '因子研究', '实验与回测', '数据与运维')
+PAGE_KEYS = {
+    '今日决策': 'page_today',
+    '因子研究': 'page_factors',
+    '实验与回测': 'page_experiments',
+    '数据与运维': 'page_data',
+}
+PAGE_ALIASES = {
+    '数据质量': '数据与运维',
+    '因子库': '因子研究',
+    '研究实验': '实验与回测',
+}
+
+
+def normalize_page(page, view=None):
+    """将旧版三页路由名称或参数向后兼容映射到新版四工作区名称。"""
+    if page == '因子库' and view == 'closing-picks':
+        return '今日决策'
+    if page in PAGES:
+        return page
+    if page in PAGE_ALIASES:
+        return PAGE_ALIASES[page]
+    return PAGES[0]
 
 
 def esc(value):

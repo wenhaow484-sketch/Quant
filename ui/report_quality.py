@@ -19,12 +19,12 @@ def why_list(why):
 
 
 def quality_page(settings):
-    heading('数据质量', '')
-    views = ["历史行情因子", "最新收盘数据", "财务与估值", "分钟行情", "龙虎榜"]
+    heading('数据与运维', '历史行情、收盘、财务、分钟与龙虎榜覆盖核验及仓库健康巡检。')
+    views = ["历史行情因子", "最新收盘数据", "财务与估值", "分钟行情", "龙虎榜", "仓库健康巡检"]
     store = LabStore(settings)
     with st.container(key='quality_views'):
         linked_view = st.query_params.get('view')
-        linked_labels = {'closing': '最新收盘数据', 'minute': '分钟行情', 'lhb': '龙虎榜'}
+        linked_labels = {'closing': '最新收盘数据', 'minute': '分钟行情', 'lhb': '龙虎榜', 'health': '仓库健康巡检'}
         if linked_view in linked_labels:
             # Save preferences only when the user changes views after opening a direct link.
             link_key = f'{linked_view}_link_view'
@@ -37,6 +37,10 @@ def quality_page(settings):
                             label_visibility="collapsed", key=link_key, on_change=choose_from_link)
         else:
             view = select(store, "quality", "domain", "质量视图", views, kind="radio", label_visibility="collapsed")
+    if view == "仓库健康巡检":
+        from ui.today_workspace import _warehouse_health
+        _warehouse_health(settings)
+        return
     if view == "龙虎榜":
         from ui.lhb_quality import lhb_quality
         lhb_quality(settings)
@@ -210,13 +214,12 @@ def factor_cards(factors, rows, changes=None, opened=None):
 
 
 def library_page(settings):
-    heading('因子库', '')
+    heading('因子研究', '单因子准入检验、行情公式目录与 PIT 财务因子字典（盘后选股已提升至「今日决策」）。')
     with st.container(key='library_views'):
-        view = select(LabStore(settings), "library", "domain", "因子库视图", ["单因子准入", "盘后选股", "行情因子与公式", "财务与冻结因子目录"],
+        view = select(LabStore(settings), "library", "domain", "因子库视图", ["单因子准入", "行情因子与公式", "财务与冻结因子目录", "盘后选股"],
                       kind="radio", label_visibility="collapsed", force=st.session_state.pop('_factor_view',None))
     if view == '盘后选股':
-        if st.query_params.get('view') != 'closing-picks':
-            st.query_params.from_dict({'page':'因子库', 'view':'closing-picks'})
+        st.info('日常盘后选股、持仓核对与前瞻跟踪已升级为顶层「今日决策」工作区，以下为兼容快捷视图。')
         from ui.closing_selection import closing_picks
         closing_picks(settings)
         return

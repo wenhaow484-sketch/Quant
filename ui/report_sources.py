@@ -5,7 +5,7 @@ from contextlib import closing
 import json
 import sqlite3
 
-import duckdb
+from quant_core.workbench_api import DuckDBError, query_parquet
 import numpy as np
 import pandas as pd
 
@@ -60,7 +60,7 @@ def source_issue(exc):
     return '来源或账目未通过一致性核验'
 
 
-SOURCE_ERRORS = (OSError, ValueError, KeyError, TypeError, duckdb.Error, sqlite3.Error)
+SOURCE_ERRORS = (OSError, ValueError, KeyError, TypeError, DuckDBError, sqlite3.Error)
 
 
 def release_factors(version, factors=None):
@@ -204,18 +204,7 @@ class QualityIndex:
 
 def parquet(path, select='*', where='', params=(), order=''):
     # Identifiers and clauses are constants from this module. All user selections are bound values.
-    with duckdb.connect(
-        config={
-            'threads': 2,
-            'memory_limit': '384MB',
-            'temp_directory': '',
-            'autoinstall_known_extensions': False,
-            'autoload_known_extensions': False,
-        }
-    ) as con:
-        return con.execute(
-            'SELECT ' + select + ' FROM read_parquet(?) ' + where + ' ' + order, [str(path), *params]
-        ).df()
+    return query_parquet(path, select=select, where=where, params=params, order=order)
 
 
 class Archive:

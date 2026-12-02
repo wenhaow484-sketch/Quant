@@ -7,7 +7,7 @@ from quant_core.config import PROJECT_ROOT
 from quant_core.lab_benchmark import planned_buy_mask
 
 from ui.report_sources import parquet
-from ui.presentation import value_label
+from ui.components import value_label
 from ui.security_attribution import show_securities
 from ui.selection_style import show_style
 from ui.forward_selection import show_finance_inputs

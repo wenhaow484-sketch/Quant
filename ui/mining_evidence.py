@@ -1,5 +1,5 @@
 """Present the locked factor decision, alternative horizons and daily evidence."""
-import duckdb
+from quant_core.workbench_api import readonly_connection
 import pandas as pd
 import streamlit as st
 
@@ -107,7 +107,7 @@ def daily_evidence(reader, rec, follow, key, spans, records):
         h = selected
     after = stage in follow.get('summary', {})
     path = reader.file(follow['daily'] if after else rec['daily'])
-    with duckdb.connect(config={'threads': 2}) as con:
+    with readonly_connection() as con:
         table = con.execute('SELECT date, ic, rank_ic, pairs FROM read_parquet(?) WHERE factor=? AND stage=? AND horizon=? ORDER BY date',
                             [str(path), key, stage, h]).df()
     if table.empty:

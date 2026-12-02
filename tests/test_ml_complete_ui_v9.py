@@ -201,12 +201,13 @@ class V9WorkbenchTests(unittest.TestCase):
         with patch('quant_core.config.load_settings', return_value=self.settings):
             app = AppTest.from_file(str(app_path)).run(timeout=20)
             self.assertFalse(app.exception)
-            self.assertEqual(app.radio[0].options, ['数据质量', '因子库', '研究实验'])
+            self.assertEqual(app.radio[0].options, ['今日决策', '因子研究', '实验与回测', '数据与运维'])
+            app.radio[0].set_value('数据与运维').run(timeout=20)
             next(r for r in app.radio if r.label == '质量视图').set_value('财务与估值').run(timeout=20)
             html = ''.join(element.value for element in app.get('html'))
             self.assertIn('财务 V9', html)
             self.assertIn('八项均有效 138 个证券日', ' '.join(e.value for e in app.markdown))
-            app.radio[0].set_value('因子库').run(timeout=20)
+            app.radio[0].set_value('因子研究').run(timeout=20)
             next(r for r in app.radio if r.label == '因子库视图').set_value('财务与冻结因子目录').run(timeout=20)
             self.assertFalse(app.exception)
             html = ''.join(element.value for element in app.get('html'))
@@ -220,6 +221,7 @@ class V9WorkbenchTests(unittest.TestCase):
         app_path = Path(__file__).resolve().parents[1] / 'ui' / 'app.py'
         with patch('quant_core.config.load_settings', return_value=self.settings):
             from quant_core.lab_store import LabStore
+            LabStore(self.settings).save_view('navigation', {'page': '数据与运维'})
             LabStore(self.settings).save_view('quality/v9', {'cell': dict(factor='ep', month='2022-01')})
             LabStore(self.settings).save_view('quality', {'domain': '财务与估值'})
             app = AppTest.from_file(str(app_path))
@@ -251,12 +253,14 @@ class V9WorkbenchTests(unittest.TestCase):
         app_path = Path(__file__).resolve().parents[1] / 'ui' / 'app.py'
         with patch('quant_core.config.load_settings', return_value=self.settings):
             app = AppTest.from_file(str(app_path)).run(timeout=20)
+            app.radio[0].set_value('数据与运维').run(timeout=20)
             next(r for r in app.radio if r.label == '质量视图').set_value('财务与估值').run(timeout=20)
             self.assertFalse(app.exception)
             html = ''.join(element.value for element in app.get('html'))
             self.assertIn('财务 V8', html)
             self.assertNotIn('财务 V9', html)
-            app.radio[0].set_value('因子库').run(timeout=20)
+            app.radio[0].set_value('因子研究').run(timeout=20)
+            next(r for r in app.radio if r.label == '因子库视图').set_value('财务与冻结因子目录').run(timeout=20)
             self.assertFalse(app.exception)
             html = ''.join(element.value for element in app.get('html'))
             self.assertEqual(html.count('class="factor-card"'), 13)

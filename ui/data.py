@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 from time import perf_counter
 
-import duckdb
+from quant_core.workbench_api import DuckDBError, readonly_connection
 import pandas as pd
 
 from quant_core.config import within_root
@@ -91,10 +91,7 @@ class Reader:
                 yield Ref(resolved.relative_to(self.root).as_posix(), self.digest(resolved))
 
     def connection(self):
-        return duckdb.connect(config={
-            "threads": 2, "memory_limit": "384MB", "temp_directory": "",
-            "autoload_known_extensions": False, "autoinstall_known_extensions": False,
-        })
+        return readonly_connection()
 
     def query(self, name, sql, groups, parameters=()):
         """SQL is authored in Python. Widgets supply bound values only."""
@@ -107,7 +104,7 @@ class Reader:
                 result = con.execute(
                     f"SELECT * FROM ({sql}) LIMIT {MAX_ROWS + 1}", [*paths, *parameters]
                 ).df()
-        except duckdb.Error as error:
+        except DuckDBError as error:
             raise SourceError(f"查询失败 · {name} · {type(error).__name__}") from error
         if len(result) > MAX_ROWS:
             raise SourceError(f"查询结果超过 {MAX_ROWS} 行，请缩小范围")

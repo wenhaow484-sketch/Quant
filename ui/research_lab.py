@@ -564,7 +564,7 @@ def open_study(store,study,tab=None,run=None,*,opened_link=False):
         st.session_state.lab_pending_tab=tab
     if run:
         st.session_state.lab_selected=run
-    st.query_params.from_dict({'page':'研究实验',**({'study':study} if study else {}),**({'experiment':run} if run else {})})
+    st.query_params.from_dict({'page':'实验与回测',**({'study':study} if study else {}),**({'experiment':run} if run else {})})
     st.rerun()
 
 
@@ -586,12 +586,27 @@ def page_rows(rows,scope,query=''):
 def directory(store,catalog):
     a,b=st.columns([3,1],vertical_alignment='center')
     with a:
-        heading('研究实验','按活动日期查找实验，打开训练版本和回测账户。')
+        heading('实验与回测','按活动日期查找实验，打开训练版本、容量感知中性化组合与回测账户。')
     with b.popover('新建实验',width='stretch'):
         with st.form('new_study',clear_on_submit=True):
             name=st.text_input('实验名称',max_chars=100,placeholder='例如：短周期动量研究')
             if st.form_submit_button('创建并打开',type='primary'):
                 open_study(store,store.new_study(name),'overview')
+    with st.container(key='lab_views'):
+        lab_mode = select(
+            store,
+            'directory',
+            'mode',
+            '实验区视图',
+            ['实验目录与模型回测', '容量感知与中性化组合'],
+            kind='radio',
+            label_visibility='collapsed',
+            force=st.session_state.pop('_lab_mode', None),
+        )
+    if lab_mode == '容量感知与中性化组合':
+        from ui.capacity_view import capacity_study_view
+        capacity_study_view(store.settings)
+        return
     category=select(store,'directory','category','实验目录',CATEGORIES,labeler=CATEGORIES.get,
                     kind='radio',label_visibility='collapsed',force=st.session_state.pop('lab_directory_category',None))
     items=[s for s in catalog.studies.values() if s['category']==category]
@@ -764,7 +779,7 @@ def lab_page(settings):
         tab=select(store,'lab/'+study,'tab','实验视图',labels,labeler=labels.get,kind='radio',
                    force=st.session_state.pop('lab_pending_tab',None),label_visibility='collapsed')
         if tab!='history' and 'experiment' in st.query_params:
-            st.query_params.from_dict({'page':'研究实验','study':study})
+            st.query_params.from_dict({'page':'实验与回测','study':study})
         if tab=='edit':
             try:
                 with st.container(key='lab_editor'):
