@@ -151,6 +151,220 @@ class CapacityPortfolioTests(unittest.TestCase):
             self.assertIsNotNone(loaded)
             self.assertEqual(loaded["window"], "2025")
 
+    def test_opening_sell_is_invariant_to_afternoon_high_low_close(self):
+        """复现并根治未来函数漏洞：固定开盘时刻信息，无论如何改变当天午后 high/low/close，开盘卖单结果完全一致。"""
+        base_rows = [
+            # Day 1: 信号买入 S1
+            dict(
+                trade_date="2025-05-06",
+                security_id="S1",
+                stock_code="600001.SH",
+                entry_candidate=True,
+                is_st=False,
+                is_suspended=False,
+                identity_warning=False,
+                units_verified=True,
+                trade_status_native="0",
+                listed_sessions=120,
+                open=10.0,
+                high=10.2,
+                low=9.9,
+                close=10.0,
+                prev_close=10.0,
+                open_post=10.0,
+                close_post=10.0,
+                post_chain="c1",
+                amount_cny=50_000_000.0,
+                avg_amount_20d_cny=50_000_000.0,
+                auction_amount_cny=2_000_000.0,
+                auction_verified=True,
+                avg_auction_20d_cny=2_000_000.0,
+                sig_score=10.0,
+            ),
+            # Day 2: 执行买入 S1（开盘 10 元），且当日收盘信号变为极低（触发次日卖出）
+            dict(
+                trade_date="2025-05-07",
+                security_id="S1",
+                stock_code="600001.SH",
+                entry_candidate=True,
+                is_st=False,
+                is_suspended=False,
+                identity_warning=False,
+                units_verified=True,
+                trade_status_native="0",
+                listed_sessions=121,
+                open=10.0,
+                high=10.1,
+                low=9.9,
+                close=10.0,
+                prev_close=10.0,
+                open_post=10.0,
+                close_post=10.0,
+                post_chain="c1",
+                amount_cny=50_000_000.0,
+                avg_amount_20d_cny=50_000_000.0,
+                auction_amount_cny=2_000_000.0,
+                auction_verified=True,
+                avg_auction_20d_cny=2_000_000.0,
+                sig_score=float("nan"),  # 退出排名池触发次日卖出
+            ),
+            # Day 3: 开盘 9.0 元（相对昨收 10.0 触及 -10% 跌停），竞价 200 万
+            dict(
+                trade_date="2025-05-08",
+                security_id="S1",
+                stock_code="600001.SH",
+                entry_candidate=True,
+                is_st=False,
+                is_suspended=False,
+                identity_warning=False,
+                units_verified=True,
+                trade_status_native="0",
+                listed_sessions=122,
+                open=9.0,
+                high=9.0,
+                low=9.0,
+                close=9.0,
+                prev_close=10.0,
+                open_post=9.0,
+                close_post=9.0,
+                post_chain="c1",
+                amount_cny=50_000_000.0,
+                avg_amount_20d_cny=50_000_000.0,
+                auction_amount_cny=2_000_000.0,
+                auction_verified=True,
+                avg_auction_20d_cny=2_000_000.0,
+                sig_score=float("nan"),
+            ),
+        ]
+        cfg = PortfolioConfig(
+            name="inv",
+            label="inv",
+            score_col="sig_score",
+            max_positions=1,
+            hold_rank_buffer=1,
+            rebalance_interval=1,
+            initial_cash=100_000.0,
+            min_avg_amount_20d_cny=None,
+            use_auction_capacity=True,
+        )
+        df_locked = pd.DataFrame(base_rows)
+        df_opened = df_locked.copy()
+        # 仅修改卖出日午后才可见的最高价与收盘价（模拟盘中撬板）
+        df_opened.loc[2, "high"] = 10.0
+        df_opened.loc[2, "close"] = 9.8
+        df_opened.loc[2, "close_post"] = 9.8
+
+        res_locked = simulate_capacity_portfolio(df_locked, cfg)
+        res_opened = simulate_capacity_portfolio(df_opened, cfg)
+        sell_locked = res_locked["orders"].loc[res_locked["orders"]["side"] == "sell"].iloc[0]
+        sell_opened = res_opened["orders"].loc[res_opened["orders"]["side"] == "sell"].iloc[0]
+
+        self.assertEqual(sell_locked["status"], "open_limit_down")
+        self.assertEqual(sell_opened["status"], "open_limit_down")
+        self.assertEqual(float(sell_locked["gross"]), 0.0)
+        self.assertEqual(float(sell_opened["gross"]), 0.0)
+        self.assertEqual(int(sell_locked["shares"]), 0)
+        self.assertEqual(int(sell_opened["shares"]), 0)
+
+    def test_partial_sell_uses_integer_lots_and_month_end_handles_short_months(self):
+        from quant_core.capacity_portfolio import _month_end_day
+
+        self.assertEqual(_month_end_day("2026-09"), "2026-09-30")
+        self.assertEqual(_month_end_day("2024-02"), "2024-02-29")
+        self.assertEqual(_month_end_day("2025-02"), "2025-02-28")
+
+        # 买入 1000 股（10 元 = 10,000 元），卖出日竞价上限 = 5,005 * 20% = 1,001 元 -> 必须按整手卖 100 股（1,000 元），不能出现 100.1 股
+        rows = [
+            dict(
+                trade_date="2025-05-06",
+                security_id="S1",
+                stock_code="600001.SH",
+                entry_candidate=True,
+                is_st=False,
+                is_suspended=False,
+                identity_warning=False,
+                units_verified=True,
+                trade_status_native="0",
+                listed_sessions=120,
+                open=10.0,
+                close=10.0,
+                prev_close=10.0,
+                open_post=10.0,
+                close_post=10.0,
+                post_chain="c1",
+                amount_cny=50_000_000.0,
+                avg_amount_20d_cny=50_000_000.0,
+                auction_amount_cny=1_000_000.0,
+                auction_verified=True,
+                avg_auction_20d_cny=1_000_000.0,
+                sig_score=10.0,
+            ),
+            dict(
+                trade_date="2025-05-07",
+                security_id="S1",
+                stock_code="600001.SH",
+                entry_candidate=True,
+                is_st=False,
+                is_suspended=False,
+                identity_warning=False,
+                units_verified=True,
+                trade_status_native="0",
+                listed_sessions=121,
+                open=10.0,
+                close=10.0,
+                prev_close=10.0,
+                open_post=10.0,
+                close_post=10.0,
+                post_chain="c1",
+                amount_cny=50_000_000.0,
+                avg_amount_20d_cny=50_000_000.0,
+                auction_amount_cny=1_000_000.0,
+                auction_verified=True,
+                avg_auction_20d_cny=1_000_000.0,
+                sig_score=float("nan"),
+            ),
+            dict(
+                trade_date="2025-05-08",
+                security_id="S1",
+                stock_code="600001.SH",
+                entry_candidate=True,
+                is_st=False,
+                is_suspended=False,
+                identity_warning=False,
+                units_verified=True,
+                trade_status_native="0",
+                listed_sessions=122,
+                open=10.0,
+                close=10.0,
+                prev_close=10.0,
+                open_post=10.0,
+                close_post=10.0,
+                post_chain="c1",
+                amount_cny=50_000_000.0,
+                avg_amount_20d_cny=50_000_000.0,
+                auction_amount_cny=5_005.0,  # 20% = 1,001 元
+                auction_verified=True,
+                avg_auction_20d_cny=5_005.0,
+                sig_score=float("nan"),
+            ),
+        ]
+        cfg = PortfolioConfig(
+            name="int_lot",
+            label="int_lot",
+            score_col="sig_score",
+            max_positions=1,
+            hold_rank_buffer=1,
+            rebalance_interval=1,
+            initial_cash=11_000.0,
+            min_avg_amount_20d_cny=None,
+            use_auction_capacity=True,
+        )
+        res = simulate_capacity_portfolio(pd.DataFrame(rows), cfg)
+        sell = res["orders"].loc[res["orders"]["side"] == "sell"].iloc[0]
+        self.assertEqual(sell["status"], "simulated")
+        self.assertEqual(int(sell["shares"]), 100)
+        self.assertAlmostEqual(float(sell["gross"]), 1000.0, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()

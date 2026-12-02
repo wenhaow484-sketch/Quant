@@ -3,8 +3,13 @@
 import streamlit as st
 from ui.stock_notes import stock_frame
 
-from quant_core.market_formula import FIELDS, FUNCTIONS, compile_formula
-from quant_core.market_formula_store import load_draft, preview_formula, publish_formula, save_draft
+from quant_core.formula_service import (
+    validated_compile_formula,
+    validated_preview_formula,
+    validated_publish_formula,
+)
+from quant_core.market_formula import FIELDS, FUNCTIONS
+from quant_core.market_formula_store import load_draft, save_draft
 from ui.market_factors import market_cards, selected_market
 from ui.report_layout import count, grid_table, section
 from ui.report_sources import SOURCE_ERRORS
@@ -36,14 +41,14 @@ def formula_editor(settings, view):
             save_draft(name, expression)
             st.success("公式草稿已保存。")
         if preview:
-            compiled = compile_formula(expression)
-            frame = preview_formula(settings, view.reference, expression, month)
+            compiled = validated_compile_formula(expression)
+            frame = validated_preview_formula(settings, view.reference, expression, month)
             candidate = frame.loc[frame.entry_candidate]
             st.session_state.market_formula_preview = dict(
                 token=token, sample=frame.head(100), total=len(frame), eligible=len(candidate),
                 valid=int(candidate.value.notna().sum()), lookback=compiled.lookback)
         if publish:
-            record = publish_formula(settings, view.reference, name, expression)
+            record = validated_publish_formula(settings, view.reference, name, expression)
             st.session_state.market_formula_registered = (view.reference["sha256"], record["definition"]["sha256"])
             st.rerun()
     except SOURCE_ERRORS as exc:

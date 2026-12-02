@@ -62,7 +62,9 @@ def capacity_study_view(settings: Settings) -> None:
                     "原始 FDR q": row["raw_fdr_q"],
                     "市值中性 RankIC": row["neutral_rank_ic"],
                     "市值中性 NW-t": row["neutral_nw_t"],
-                    "市值中性 FDR q": row["neutral_fdr_q"],
+                    "本轮 FDR q": row["neutral_fdr_q"],
+                    "累计账本 FDR q": row.get("cumulative_fdr_q", row["neutral_fdr_q"]),
+                    "FDR 分母(本轮/累计)": f"{row.get('batch_fdr_m', len(factors))}/{row.get('cumulative_fdr_m', len(factors))}",
                     "通过严格中性准入(t≥3且q<0.05)": "通过" if row["passes_strict_neutral_gate"] else "未通过",
                 }
                 for row in factors

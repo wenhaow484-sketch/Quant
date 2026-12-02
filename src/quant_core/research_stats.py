@@ -262,9 +262,11 @@ class TrialLedger:
         p_value: float,
         admitted: bool,
         notes: str = "",
+        trial_id: str | None = None,
     ) -> dict[str, Any]:
         entry: dict[str, Any] = {
             "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "trial_id": trial_id or f"{hypothesis_id}:h{int(horizon)}:{window}",
             "hypothesis_id": hypothesis_id,
             "window": window,
             "horizon": int(horizon),
@@ -295,3 +297,16 @@ class TrialLedger:
             if math.isfinite(float(item["p_value"]))
         }
         return benjamini_hochberg_fdr(pvals)
+
+    def cumulative_fdr_by_trial(self, *, window: str) -> tuple[dict[str, float], int]:
+        """按 trial_id 去重（固定输入复算复用同一 trial_id，新假设记新编号）后返回累计 BH-FDR 与分母 M。"""
+        entries = self.load_all(window=window)
+        latest_by_trial: dict[str, float] = {}
+        for idx, item in enumerate(entries):
+            pv = float(item["p_value"])
+            if not math.isfinite(pv):
+                continue
+            tid = str(item.get("trial_id") or f"{idx}:{item['hypothesis_id']}:h{item['horizon']}")
+            latest_by_trial[tid] = pv
+        qvals = benjamini_hochberg_fdr(latest_by_trial)
+        return qvals, len(latest_by_trial)

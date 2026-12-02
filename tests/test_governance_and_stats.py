@@ -162,6 +162,21 @@ class DataApiAndSchemaTests(unittest.TestCase):
             all_rows = data_api.read_auction(settings, day_from=day, day_to=day, verified_only=False)
             self.assertEqual(verified["stock_code"].tolist(), ["000001.SZ"])
             self.assertEqual(all_rows["stock_code"].tolist(), ["000001.SZ", "600000.SH"])
+            self.assertEqual(all_rows.attrs["total_rows"], 2)
+            self.assertEqual(all_rows.attrs["returned_rows"], 2)
+            self.assertFalse(all_rows.attrs["truncated"])
+
+            # 显式传入小 limit 时必须标注截断元数据并发出 UserWarning
+            import warnings
+
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                capped = data_api.read_auction(settings, day_from=day, day_to=day, verified_only=False, limit=1)
+            self.assertEqual(len(capped), 1)
+            self.assertEqual(capped.attrs["total_rows"], 2)
+            self.assertEqual(capped.attrs["returned_rows"], 1)
+            self.assertTrue(capped.attrs["truncated"])
+            self.assertTrue(any(issubclass(w.category, UserWarning) for w in caught))
 
             # 3) 空龙虎榜安全返回空 DataFrame 字典，inventory 返回完整状态
             lhb_empty = data_api.read_lhb(settings, day=day)
@@ -241,6 +256,11 @@ class UniverseAndResearchStatsTests(unittest.TestCase):
         mask = eligible_universe(frame, UniverseFilterConfig(min_listed_sessions=60, min_avg_amount_20d_cny=30_000_000.0))
         self.assertEqual(frame.loc[mask, "stock_code"].tolist(), ["000001.SZ"])
 
+        # 缺关键列时禁止静默放行，必须抛出 ValueError
+        minimal = pd.DataFrame({"stock_code": ["600519.SH"]})
+        with self.assertRaisesRegex(ValueError, "is_st"):
+            eligible_universe(minimal)
+
     def test_closing_freshness_detects_silent_stale_schedule(self):
         tz = timezone(timedelta(hours=8))
         wed_night = datetime(2026, 12, 2, 21, 0, tzinfo=tz)
@@ -250,19 +270,52 @@ class UniverseAndResearchStatsTests(unittest.TestCase):
         self.assertEqual(stale["level"], "stale")
         self.assertEqual(stale["weekday_lag"], 4)
 
+        # 国庆假期（2026-10-05）传入正式交易日历不应误报滞后
+        cal = ["2026-09-29", "2026-09-30", "2026-10-09", "2026-10-12"]
+        holiday = closing_freshness_status(
+            "2026-09-30",
+            "2026-09-30",
+            now=datetime(2026, 10, 5, 16, 0, tzinfo=tz),
+            calendar_days=cal,
+        )
+        self.assertEqual(holiday["level"], "ok")
+        self.assertEqual(holiday["state"], "holiday")
+        self.assertEqual(holiday["weekday_lag"], 0)
+
+        # 交易日 17:00（早于 20:30 发布点）仅更新至上一交易日应显示 pending_release 而非滞后
+        pre_publish = closing_freshness_status(
+            "2026-09-30",
+            "2026-09-30",
+            now=datetime(2026, 10, 9, 17, 0, tzinfo=tz),
+            calendar_days=cal,
+        )
+        self.assertEqual(pre_publish["level"], "ok")
+        self.assertEqual(pre_publish["state"], "pending_release")
+
     def test_validate_economic_formula_blocks_mixed_post_and_unadjusted_shares(self):
+        from quant_core.formula_service import (
+            validated_compile_formula,
+            validated_preview_formula,
+            validated_publish_formula,
+        )
+
         # 合法公式通过
         validate_economic_formula("close_post/lag(close_post,1)-1")
+        validated_compile_formula("close_post/lag(close_post,1)-1")
         validate_economic_formula("-rolling_mean((high-low)/open,20)")
         validate_economic_formula("-log(rolling_mean(amount_cny,20))")
         # 混算复权价与未复权股数被拒绝
         with self.assertRaises(FormulaEconomicsError):
             validate_economic_formula("-log(close_post*rolling_mean(volume_shares,20)/rolling_mean(close_post*volume_shares,20))")
-        # 未复权名义股价直接做因子或进跨日窗口被拒绝
+        # 未复权名义股价直接做因子或进跨日窗口被拒绝（含预览与发布统一入口）
         with self.assertRaises(FormulaEconomicsError):
             validate_economic_formula("-log(close)")
         with self.assertRaises(FormulaEconomicsError):
             validate_economic_formula("close/lag(close,1)-1")
+        with self.assertRaises(FormulaEconomicsError):
+            validated_preview_formula(SimpleNamespace(), {}, "close/lag(close,1)-1", "2026-10")
+        with self.assertRaises(FormulaEconomicsError):
+            validated_publish_formula(SimpleNamespace(), {}, "bad", "close/lag(close,1)-1")
 
     def test_neutralize_cross_section_preserves_nan_and_orthogonalizes(self):
         rng = np.random.default_rng(7)

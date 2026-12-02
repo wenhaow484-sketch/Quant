@@ -18,7 +18,7 @@ from quant_core.lab_spec import BASE_FEE, defaults
 from quant_core.lab_store import source_pins
 from quant_core.lake import json_new, sha256
 from quant_core.market_month import file_reference
-from quant_core.market_formula_store import publish_formula
+from quant_core.formula_service import validated_publish_formula as publish_formula
 from quant_core.published_experiments import PublicationReader
 from quant_core.selection_experiment import paired_net_returns
 from quant_core.single_gate_study import PROTOCOL, _aggregate, admission

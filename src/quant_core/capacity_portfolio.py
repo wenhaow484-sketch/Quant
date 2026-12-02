@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+import calendar
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
 import hashlib
@@ -73,6 +74,7 @@ class PortfolioConfig:
     impact_coeff: float = 0.005
     buy_cap_multiple: float = 1.03
     tie_salt: str = "quant-capacity-study-v1"
+    score_mask_col: str | None = None
 
 
 @dataclass
@@ -80,11 +82,37 @@ class _Position:
     security_id: str
     stock_code: str
     entry_date: str
+    entry_open: float
     entry_post: float
+    shares: int
     basis: float
     chain: str
     mark: float
     mark_date: str
+
+
+def _month_end_day(month: str) -> str:
+    """按实际日历计算 YYYY-MM 的月末日期，避免 2/4/6/9/11 月拼出非法 31 日。"""
+    year_s, mon_s = month.split("-")
+    year, mon = int(year_s), int(mon_s)
+    last_dom = calendar.monthrange(year, mon)[1]
+    return f"{year:04d}-{mon:02d}-{last_dom:02d}"
+
+
+def _price_limit_pct(stock_code: str, is_st: bool) -> float:
+    code = str(stock_code or "").upper()
+    if code.startswith(("300", "301", "688", "689")):
+        return 0.20
+    if is_st:
+        return 0.05
+    return 0.10
+
+
+def _statutory_limits(prev_close: float | None, stock_code: str, is_st: bool) -> tuple[float | None, float | None]:
+    if prev_close is None or not (math.isfinite(prev_close) and prev_close > 0):
+        return None, None
+    pct = _price_limit_pct(stock_code, is_st)
+    return round(prev_close * (1.0 + pct), 2), round(prev_close * (1.0 - pct), 2)
 
 
 def _identity_tie_score(trade_date: str, security_id: str, salt: str) -> float:
@@ -199,23 +227,38 @@ def evaluate_factors(
     neu_p = {k: v.p_value_two_sided for k, v in neu_nw.items() if math.isfinite(v.p_value_two_sided)}
     raw_q = benjamini_hochberg_fdr(raw_p)
     neu_q = benjamini_hochberg_fdr(neu_p)
+    batch_m = len(neu_p)
+
+    trial_ids: dict[str, str] = {}
+    if ledger is not None:
+        for name, _, _ in FACTOR_SPECS:
+            rn, nn = raw_nw[name], neu_nw[name]
+            if math.isfinite(nn.p_value_two_sided):
+                tid = f"neutralized:{name}:h{horizon}:{window_label}"
+                trial_ids[name] = tid
+                ledger.record(
+                    trial_id=tid,
+                    hypothesis_id=f"neutralized:{name}",
+                    window=window_label,
+                    horizon=horizon,
+                    nw_tstat=nn.t_stat,
+                    p_value=nn.p_value_two_sided,
+                    admitted=bool(
+                        math.isfinite(nn.t_stat) and nn.t_stat >= 3.0 and neu_q.get(name, 1.0) < 0.05 and nn.mean > 0
+                    ),
+                    notes=f"raw_ic={rn.mean:.4f}, neu_ic={nn.mean:.4f}",
+                )
+        cum_q_map, cum_m = ledger.cumulative_fdr_by_trial(window=window_label)
+    else:
+        cum_q_map, cum_m = {}, batch_m
 
     rows: list[dict[str, Any]] = []
     for name, title, _ in FACTOR_SPECS:
         rn, nn = raw_nw[name], neu_nw[name]
-        admitted_neu = bool(
-            math.isfinite(nn.t_stat) and nn.t_stat >= 3.0 and neu_q.get(name, 1.0) < 0.05 and nn.mean > 0
-        )
-        if ledger is not None and math.isfinite(nn.p_value_two_sided):
-            ledger.record(
-                hypothesis_id=f"neutralized:{name}",
-                window=window_label,
-                horizon=horizon,
-                nw_tstat=nn.t_stat,
-                p_value=nn.p_value_two_sided,
-                admitted=admitted_neu,
-                notes=f"raw_ic={rn.mean:.4f}, neu_ic={nn.mean:.4f}",
-            )
+        batch_q_val = neu_q.get(name)
+        cum_q_val = cum_q_map.get(trial_ids[name]) if name in trial_ids else batch_q_val
+        effective_q = cum_q_val if cum_q_val is not None else 1.0
+        admitted_neu = bool(math.isfinite(nn.t_stat) and nn.t_stat >= 3.0 and effective_q < 0.05 and nn.mean > 0)
         rows.append(
             {
                 "factor": name,
@@ -227,7 +270,10 @@ def evaluate_factors(
                 "neutral_days": nn.n_obs,
                 "neutral_rank_ic": None if not math.isfinite(nn.mean) else round(nn.mean, 5),
                 "neutral_nw_t": None if not math.isfinite(nn.t_stat) else round(nn.t_stat, 3),
-                "neutral_fdr_q": None if name not in neu_q else round(neu_q[name], 5),
+                "neutral_fdr_q": None if batch_q_val is None else round(batch_q_val, 5),
+                "batch_fdr_m": batch_m,
+                "cumulative_fdr_q": None if cum_q_val is None else round(cum_q_val, 5),
+                "cumulative_fdr_m": cum_m,
                 "passes_strict_neutral_gate": admitted_neu,
             }
         )
@@ -308,6 +354,11 @@ def simulate_capacity_portfolio(
     df["trade_date"] = df["trade_date"].astype(str)
     elig_arr = eligible_universe(df, elig_cfg).to_numpy(dtype=bool)
     score_all = pd.to_numeric(df[config.score_col], errors="coerce").to_numpy(dtype=float)
+    mask_score_all = (
+        np.isfinite(pd.to_numeric(df[config.score_mask_col], errors="coerce").to_numpy(dtype=float))
+        if config.score_mask_col and config.score_mask_col in df.columns
+        else np.ones(len(df), dtype=bool)
+    )
     sid_all = df["security_id"].astype(str).to_numpy()
     tie_all = (
         df["identity_hash_score"].to_numpy(dtype=float)
@@ -321,15 +372,14 @@ def simulate_capacity_portfolio(
         day: {str(sid_all[p]): int(p) for p in idx_arr}
         for day, idx_arr in day_indices.items()
     }
-    # 预先抽出常用列为 NumPy 数组，避免每日对全市场 5000 股构造 Python namedtuple
+    # 严禁在开盘撮合阶段读取当日 high/low/close（消除盘中/收盘未来信息泄露）
     col_arrays = {
         c: df[c].to_numpy()
         for c in (
             "stock_code",
             "open",
-            "high",
-            "low",
             "close",
+            "prev_close",
             "open_post",
             "close_post",
             "post_chain",
@@ -338,10 +388,10 @@ def simulate_capacity_portfolio(
             "auction_amount_cny",
             "auction_verified",
             "avg_auction_20d_cny",
+            "is_st",
             "is_suspended",
             "identity_warning",
             "trade_status_native",
-            "open_to_prev_close",
         )
         if c in df.columns
     }
@@ -353,6 +403,7 @@ def simulate_capacity_portfolio(
     holdings: dict[str, _Position] = {}
     nav_rows: list[dict[str, Any]] = []
     orders: list[dict[str, Any]] = []
+    scored_counts: list[int] = []
 
     for idx in range(1, len(dates)):
         sig_day = dates[idx - 1]
@@ -366,8 +417,9 @@ def simulate_capacity_portfolio(
         sells: list[str] = []
         buys: list[str] = []
         if is_rebalance:
-            s_valid_mask = elig_arr[sig_pos] & np.isfinite(score_all[sig_pos])
+            s_valid_mask = elig_arr[sig_pos] & np.isfinite(score_all[sig_pos]) & mask_score_all[sig_pos]
             valid_pos = sig_pos[s_valid_mask]
+            scored_counts.append(int(valid_pos.size))
             if valid_pos.size:
                 order_idx = np.lexsort((-tie_all[valid_pos], -score_all[valid_pos]))
                 ranked_pos = valid_pos[order_idx]
@@ -401,29 +453,40 @@ def simulate_capacity_portfolio(
         gross_traded = 0.0
         day_costs = 0.0
 
-        # 1. 先尝试卖出（卖出回款当日不可用于同一开盘买单，遵循 T+0 现金隔离）
+        # 1. 先尝试卖出（严格按开盘时刻已知信息 + 整数股数结算，卖出回款当日不可用于同一开盘买单）
         for sid in sells:
             pos = holdings[sid]
+            sig = sig_lookup.get(sid)
             bar = exec_lookup.get(sid)
-            reason = _sell_block_reason(bar, pos, config.use_auction_capacity)
+            prev_close = _finite_pos(getattr(bar, "prev_close", None)) or _finite_pos(getattr(sig, "close", None))
+            reason = _sell_block_reason(bar, pos, config.use_auction_capacity, prev_close=prev_close)
             fill_gross = fee = slip = 0.0
+            sell_shares = 0
             day_share = math.nan
             auc_share = math.nan
             if not reason and bar is not None:
-                full_gross = pos.basis * float(bar.open_post) / pos.entry_post
+                open_px = float(bar.open)
+                open_post = float(bar.open_post)
+                # 通过后复权与未复权价变化比值还原送转股后的可用整数股数（无送转时严格等于 pos.shares）
+                adj_ratio = (open_post / pos.entry_post) / (open_px / pos.entry_open)
+                effective_shares = max(1, int(round(pos.shares * adj_ratio)))
                 exec_auc_amt = _verified_auction_amount(bar)
                 if config.use_auction_capacity and exec_auc_amt is not None:
                     max_sell = exec_auc_amt * config.execution_auction_cap_rate
-                    if max_sell < 100.0:
-                        reason = "auction_capacity_zero"
+                    if max_sell >= effective_shares * open_px - 1e-6:
+                        sell_shares = effective_shares
                     else:
-                        # 若竞价无法一次卖清，按可成交比例部分减仓
-                        fill_ratio = min(1.0, max_sell / full_gross)
-                        fill_gross = full_gross * fill_ratio
+                        max_int = int(max_sell // open_px)
+                        if effective_shares < 100:
+                            sell_shares = effective_shares if max_int >= effective_shares else 0
+                        else:
+                            sell_shares = (max_int // 100) * 100
+                    if sell_shares <= 0:
+                        reason = "auction_capacity_below_lot"
                 else:
-                    fill_gross = full_gross
-                    fill_ratio = 1.0
+                    sell_shares = effective_shares
                 if not reason:
+                    fill_gross = sell_shares * open_px
                     slip_rate = _dynamic_slippage(
                         fill_gross,
                         exec_auc_amt,
@@ -445,11 +508,15 @@ def simulate_capacity_portfolio(
                     cash += fill_gross - fee - slip
                     gross_traded += fill_gross
                     day_costs += fee + slip
-                    if fill_ratio >= 0.999999:
+                    if sell_shares >= effective_shares:
                         del holdings[sid]
                     else:
-                        pos.basis *= 1.0 - fill_ratio
-                        pos.mark *= 1.0 - fill_ratio
+                        rem_shares = effective_shares - sell_shares
+                        pos.shares = rem_shares
+                        pos.entry_open = open_px
+                        pos.entry_post = open_post
+                        pos.basis = rem_shares * open_px
+                        pos.mark = pos.basis
                     day_amt = _finite_pos(getattr(bar, "amount_cny", None))
                     day_share = fill_gross / day_amt if day_amt else math.nan
                     auc_share = fill_gross / exec_auc_amt if exec_auc_amt else math.nan
@@ -462,6 +529,7 @@ def simulate_capacity_portfolio(
                     "side": "sell",
                     "rank": rank_map.get(sid),
                     "status": reason or "simulated",
+                    "shares": sell_shares,
                     "gross": fill_gross,
                     "fee": fee,
                     "slippage": slip,
@@ -475,13 +543,14 @@ def simulate_capacity_portfolio(
             sig = sig_lookup.get(sid)
             bar = exec_lookup.get(sid)
             code = str(getattr(sig, "stock_code", sid))
-            prior_close = _finite_pos(getattr(sig, "close", None))
+            prior_close = _finite_pos(getattr(bar, "prev_close", None)) or _finite_pos(getattr(sig, "close", None))
             buy_cap = math.floor(prior_close * config.buy_cap_multiple * 100.0 + 1e-8) / 100.0 if prior_close else None
 
             causal_cap = target_budget
             if config.use_auction_capacity and sig is not None:
                 avg_day = _finite_pos(getattr(sig, "avg_amount_20d_cny", None))
-                avg_auc = _finite_pos(getattr(sig, "avg_auction_20d_cny", None))
+                avg_auc_raw = getattr(sig, "avg_auction_20d_cny", None)
+                avg_auc = None if (avg_auc_raw is None or pd.isna(avg_auc_raw)) else max(0.0, float(avg_auc_raw))
                 if avg_day is None:
                     causal_cap = 0.0
                 else:
@@ -495,11 +564,14 @@ def simulate_capacity_portfolio(
                         ),
                     )
             planned_units = _lot_units(causal_cap, buy_cap or 0.0, code) if buy_cap else 0
-            reason = "insufficient_budget_or_causal_cap" if planned_units <= 0 else _buy_block_reason(
-                bar, buy_cap, config.use_auction_capacity
+            reason = (
+                "insufficient_budget_or_causal_cap"
+                if planned_units <= 0
+                else _buy_block_reason(bar, buy_cap, config.use_auction_capacity, prev_close=prior_close)
             )
 
             fill_gross = fee = slip = 0.0
+            filled_units = 0
             day_share = math.nan
             auc_share = math.nan
             if not reason and bar is not None:
@@ -537,11 +609,14 @@ def simulate_capacity_portfolio(
                         fill_gross = fee = slip = 0.0
                     else:
                         cash -= fill_gross + fee + slip
+                        filled_units = units
                         holdings[sid] = _Position(
                             security_id=sid,
                             stock_code=str(bar.stock_code),
                             entry_date=exec_day,
+                            entry_open=open_px,
                             entry_post=float(bar.open_post),
+                            shares=units,
                             basis=fill_gross,
                             chain=str(bar.post_chain),
                             mark=fill_gross,
@@ -561,6 +636,7 @@ def simulate_capacity_portfolio(
                     "side": "buy",
                     "rank": rank_map.get(sid),
                     "status": reason or "simulated",
+                    "shares": filled_units,
                     "gross": fill_gross,
                     "fee": fee,
                     "slippage": slip,
@@ -601,7 +677,7 @@ def simulate_capacity_portfolio(
 
     nav_df = pd.DataFrame(nav_rows)
     orders_df = pd.DataFrame(orders)
-    summary = _summarize_run(config, nav_df, orders_df)
+    summary = _summarize_run(config, nav_df, orders_df, mean_scored_candidates=float(np.mean(scored_counts)) if scored_counts else 0.0)
     return {"config": asdict(config), "summary": summary, "nav": nav_df, "orders": orders_df}
 
 
@@ -632,7 +708,14 @@ def _verified_auction_amount(bar: Any) -> float | None:
     return _finite_pos(getattr(bar, "auction_amount_cny", None))
 
 
-def _sell_block_reason(bar: Any, pos: _Position, use_auction_capacity: bool) -> str | None:
+def _sell_block_reason(
+    bar: Any,
+    pos: _Position,
+    use_auction_capacity: bool,
+    *,
+    prev_close: float | None = None,
+) -> str | None:
+    """严格仅使用 09:25 开盘时刻已知信息判定卖出是否受阻，严禁读取当日 high/low/close。"""
     if bar is None:
         return "missing_bar"
     if not _is_explicit_false(getattr(bar, "is_suspended", True)) or str(getattr(bar, "trade_status_native", "")) != "0":
@@ -641,21 +724,26 @@ def _sell_block_reason(bar: Any, pos: _Position, use_auction_capacity: bool) -> 
         return "identity_warning"
     if str(getattr(bar, "post_chain", "")) != pos.chain:
         return "unverified_adjustment_boundary"
-    if _finite_pos(getattr(bar, "open", None)) is None or _finite_pos(getattr(bar, "open_post", None)) is None:
+    open_px = _finite_pos(getattr(bar, "open", None))
+    if open_px is None or _finite_pos(getattr(bar, "open_post", None)) is None:
         return "missing_open"
-    if _finite_pos(getattr(bar, "low", None)) == _finite_pos(getattr(bar, "high", None)) and _finite_pos(
-        getattr(bar, "close", None)
-    ) == _finite_pos(getattr(bar, "open", None)):
-        # 一字板开盘近似检查（无明确 limit_down 时用一字板特征保护）
-        prior_ret = getattr(bar, "open_to_prev_close", None)
-        if prior_ret is not None and math.isfinite(prior_ret) and prior_ret <= -0.095:
-            return "one_word_limit_down"
+    is_st = _is_explicit_true(getattr(bar, "is_st", False))
+    _, limit_down = _statutory_limits(prev_close, str(getattr(bar, "stock_code", pos.stock_code)), is_st)
+    if limit_down is not None and open_px <= limit_down + 1e-6:
+        return "open_limit_down"
     if use_auction_capacity and _verified_auction_amount(bar) is None:
         return "auction_unverified_or_no_trade"
     return None
 
 
-def _buy_block_reason(bar: Any, buy_cap: float | None, use_auction_capacity: bool) -> str | None:
+def _buy_block_reason(
+    bar: Any,
+    buy_cap: float | None,
+    use_auction_capacity: bool,
+    *,
+    prev_close: float | None = None,
+) -> str | None:
+    """严格仅使用 09:25 开盘时刻已知信息判定买入是否受阻，严禁读取当日 high/low/close。"""
     if bar is None:
         return "missing_bar"
     if not _is_explicit_false(getattr(bar, "is_suspended", True)) or str(getattr(bar, "trade_status_native", "")) != "0":
@@ -667,18 +755,22 @@ def _buy_block_reason(bar: Any, buy_cap: float | None, use_auction_capacity: boo
         return "missing_open"
     if buy_cap is not None and open_px > buy_cap + 1e-8:
         return "buy_cap_exceeded"
-    if _finite_pos(getattr(bar, "low", None)) == _finite_pos(getattr(bar, "high", None)) and _finite_pos(
-        getattr(bar, "close", None)
-    ) == open_px:
-        prior_ret = getattr(bar, "open_to_prev_close", None)
-        if prior_ret is not None and math.isfinite(prior_ret) and prior_ret >= 0.095:
-            return "one_word_limit_up"
+    is_st = _is_explicit_true(getattr(bar, "is_st", False))
+    limit_up, _ = _statutory_limits(prev_close, str(getattr(bar, "stock_code", "")), is_st)
+    if limit_up is not None and open_px >= limit_up - 1e-6:
+        return "open_limit_up"
     if use_auction_capacity and _verified_auction_amount(bar) is None:
         return "auction_unverified_or_no_trade"
     return None
 
 
-def _summarize_run(config: PortfolioConfig, nav: pd.DataFrame, orders: pd.DataFrame) -> dict[str, Any]:
+def _summarize_run(
+    config: PortfolioConfig,
+    nav: pd.DataFrame,
+    orders: pd.DataFrame,
+    *,
+    mean_scored_candidates: float = 0.0,
+) -> dict[str, Any]:
     eq = np.r_[config.initial_cash, nav["equity"].to_numpy(dtype=float)]
     daily_rets = np.diff(eq) / eq[:-1]
     years = max(1 / 252, (pd.Timestamp(nav["date"].iloc[-1]) - pd.Timestamp(nav["date"].iloc[0])).days / 365.2425)
@@ -717,6 +809,7 @@ def _summarize_run(config: PortfolioConfig, nav: pd.DataFrame, orders: pd.DataFr
         "stale_share_at_end": round(float(nav["stale_value"].iloc[-1]) / end_equity, 6) if end_equity > 0 else 0.0,
         "mean_cash_weight": round(float((nav["cash"] / nav["equity"]).mean()), 4),
         "mean_positions": round(float(nav["positions"].mean()), 2),
+        "mean_scored_candidates": round(mean_scored_candidates, 1),
         "total_costs_cny": round(float(nav["costs"].sum()), 2),
         "gross_turnover_x": round(gross_turnover, 2),
         "total_orders": int(len(orders)),
@@ -749,21 +842,21 @@ def load_real_study_panel(
     if not months:
         raise ValueError(f"区间 {start_month}..{end_month} 没有同时具备行情与标签的月份")
 
-    # 一次性读取区间内独立核准的开盘集合竞价金额
+    # 一次性读取区间内独立核准的开盘集合竞价金额（按实际月末日截断，已核准零成交按 0.0 计入历史均额）
     first_day = f"{months[0]}-01"
-    last_day = f"{months[-1]}-31"
+    last_day = _month_end_day(months[-1])
     auction_df = pd.DataFrame(columns=["trade_date", "security_id", "auction_amount_cny", "auction_verified"])
     if (resolved.state / (AUCTION_KIND + ".duckdb")).is_file():
         with auction_catalog(resolved, read_only=True) as db:
             cols = [row[0] for row in db.execute("DESCRIBE opening_auction_daily").fetchall()]
             ver_expr = (
-                "verification_status = 'verified' AND status = 'traded'"
+                "verification_status = 'verified' AND status IN ('traded', 'no_trade')"
                 if "verification_status" in cols
-                else "status = 'traded'"
+                else "status IN ('traded', 'no_trade')"
             )
             auction_df = db.execute(
                 f"""SELECT CAST(trade_date AS VARCHAR) AS trade_date, security_id,
-                           CAST(auction_amount_cny AS DOUBLE) AS auction_amount_cny,
+                           CASE WHEN status = 'no_trade' THEN 0.0 ELSE CAST(auction_amount_cny AS DOUBLE) END AS auction_amount_cny,
                            ({ver_expr}) AS auction_verified
                     FROM opening_auction_daily
                     WHERE trade_date BETWEEN ? AND ?""",
@@ -921,10 +1014,23 @@ def run_capacity_study(
         ),
         PortfolioConfig(
             name="identity_hash_top30_auction_cap",
-            label="无信号身份哈希基准 Top30（同池≥3000万 + 实测竞价容量）",
+            label="无信号身份哈希基准 Top30（同有效评分交集 + 60名缓冲 + 实测竞价容量）",
             score_col="identity_hash_score",
+            score_mask_col="size_neutral_combo",
             max_positions=30,
             hold_rank_buffer=60,
+            rebalance_interval=5,
+            min_avg_amount_20d_cny=30_000_000.0,
+            min_listed_sessions=60,
+            use_auction_capacity=True,
+        ),
+        PortfolioConfig(
+            name="identity_hash_top50_auction_cap",
+            label="无信号身份哈希基准 Top50（同有效评分交集 + 100名缓冲 + 实测竞价容量）",
+            score_col="identity_hash_score",
+            score_mask_col="size_neutral_combo",
+            max_positions=50,
+            hold_rank_buffer=100,
             rebalance_interval=5,
             min_avg_amount_20d_cny=30_000_000.0,
             min_listed_sessions=60,
@@ -958,7 +1064,8 @@ def run_capacity_study(
         "nav_curves": nav_curves,
         "notes": (
             "本区间（2021-2026-10）为已多次观察的开发探索集，不作独立盲测宣称；"
-            "开盘竞价仅采信 verification_status='verified' 且 status='traded' 行。"
+            "开盘竞价仅采信 verification_status='verified' 行（status='no_trade' 按 0 计入历史竞价均额并在撮合时拦单），"
+            "开盘撮合严禁读取当日盘中/收盘价格。"
         ),
     }
 

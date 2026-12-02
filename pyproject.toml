@@ -37,6 +37,7 @@ files = [
     "src/quant_core/data_api.py",
     "src/quant_core/universe_rules.py",
     "src/quant_core/research_stats.py",
+    "src/quant_core/formula_service.py",
     "src/quant_core/capacity_portfolio.py",
     "src/quant_core/catalog_registry.py",
     "src/quant_core/financial_canonical.py",

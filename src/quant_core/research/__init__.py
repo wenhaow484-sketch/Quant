@@ -3,6 +3,7 @@
 from .. import (
     backtest_contract,
     capacity_portfolio,
+    formula_service,
     lab_training,
     rank_exit,
     research_stats,
@@ -13,6 +14,7 @@ from .. import (
 __all__ = [
     "backtest_contract",
     "capacity_portfolio",
+    "formula_service",
     "lab_training",
     "rank_exit",
     "research_stats",

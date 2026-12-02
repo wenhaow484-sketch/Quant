@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 from typing import Any
+import warnings
 
 import duckdb
 import pandas as pd
@@ -144,12 +145,13 @@ def read_auction(
     day_to: str,
     stock_code: str | None = None,
     verified_only: bool = True,
-    limit: int = 6000,
+    limit: int | None = None,
 ) -> pd.DataFrame:
     """只读查询正式开盘集合竞价视图。
 
-    默认 verified_only=True，仅返回独立核准行（status IN ('traded', 'no_trade') 且非 screen_unverified），
-    避免研究代码在不知情的情况下混入智能选股暂采报价。
+    默认 verified_only=True（仅返回独立核准行），默认 limit=None（完整返回，避免跨日静默截断）。
+    若显式指定 limit（如页面预览），在 frame.attrs 中始终写入 total_rows / returned_rows / truncated，
+    并在发生截断时发出 UserWarning。
     """
     from . import opening_auction
 
@@ -157,12 +159,20 @@ def read_auction(
     end = date.fromisoformat(day_to).isoformat()
     if start > end:
         raise ValueError("day_from 不能晚于 day_to")
-    if not 1 <= limit <= 200_000:
-        raise ValueError("limit 须在 1 到 200,000 之间")
+    if limit is not None and not 1 <= limit <= 500_000:
+        raise ValueError("limit 须在 1 到 500,000 之间")
     resolved = _resolve_settings(settings)
     db_file = resolved.state / (opening_auction.KIND + ".duckdb")
     if not db_file.is_file():
-        return pd.DataFrame()
+        empty = pd.DataFrame()
+        empty.attrs.update(
+            dataset=opening_auction.KIND,
+            verified_only=verified_only,
+            total_rows=0,
+            returned_rows=0,
+            truncated=False,
+        )
+        return empty
     clauses = ["trade_date BETWEEN ? AND ?"]
     params: list[Any] = [start, end]
     if stock_code:
@@ -173,7 +183,15 @@ def read_auction(
             db.execute("SELECT 1 FROM duckdb_views() WHERE view_name='opening_auction_daily'").fetchone()
         )
         if not has_public:
-            return pd.DataFrame()
+            empty = pd.DataFrame()
+            empty.attrs.update(
+                dataset=opening_auction.KIND,
+                verified_only=verified_only,
+                total_rows=0,
+                returned_rows=0,
+                truncated=False,
+            )
+            return empty
         cols = [row[0] for row in db.execute("DESCRIBE opening_auction_daily").fetchall()]
         has_verification = "verification_status" in cols
         if verified_only:
@@ -182,12 +200,32 @@ def read_auction(
             else:
                 clauses.append("status IN ('traded', 'no_trade')")
         where = " AND ".join(clauses)
-        frame = db.execute(
-            f"SELECT * FROM opening_auction_daily WHERE {where} ORDER BY trade_date, stock_code LIMIT ?",
-            [*params, limit],
-        ).df()
+        count_row = db.execute(f"SELECT COUNT(*) FROM opening_auction_daily WHERE {where}", params).fetchone()
+        total_rows = int(count_row[0]) if count_row is not None else 0
+        if limit is None:
+            frame = db.execute(
+                f"SELECT * FROM opening_auction_daily WHERE {where} ORDER BY trade_date, stock_code",
+                params,
+            ).df()
+        else:
+            frame = db.execute(
+                f"SELECT * FROM opening_auction_daily WHERE {where} ORDER BY trade_date, stock_code LIMIT ?",
+                [*params, limit],
+            ).df()
+    returned_rows = int(len(frame))
+    truncated = returned_rows < total_rows
     frame.attrs["dataset"] = opening_auction.KIND
     frame.attrs["verified_only"] = verified_only
+    frame.attrs["total_rows"] = total_rows
+    frame.attrs["returned_rows"] = returned_rows
+    frame.attrs["truncated"] = truncated
+    if truncated:
+        warnings.warn(
+            f"read_auction({start}..{end}) 已按 limit={limit} 截断：实际共 {total_rows:,} 行，仅返回 {returned_rows:,} 行；"
+            "研究查询请省略 limit（默认完整返回）",
+            UserWarning,
+            stacklevel=2,
+        )
     return frame
 
 
