@@ -16,14 +16,25 @@ import pandas as pd
 
 from .capacity_portfolio import latest_capacity_study
 from .catalog_registry import build_master_registry
-from .config import Settings, load_settings
+from .config import PROJECT_ROOT, Settings, load_settings
 from .data_api import READ_DUCKDB_CONFIG
 from .financial_canonical import latest_release as latest_financial_v10
-from .opening_auction import KIND as AUCTION_KIND, catalog as auction_catalog
+from .opening_auction import KIND as AUCTION_KIND, catalog as auction_catalog, releases as _auction_releases
 
 DuckDBError = duckdb.Error
 DuckDBIOError = duckdb.IOException
 _AUCTION_SUMMARY_CACHE: dict[tuple[str, int, int], dict[str, Any]] = {}
+_AUCTION_PARTITION_CACHE: dict[tuple[str, int, int], dict[str, Any]] = {}
+_AUCTION_DAYS_CACHE: dict[tuple[str, int, int], list[str]] = {}
+_HEALTH_SUMMARY_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
+
+
+def _file_sig(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.stat()
+        return (int(st.st_mtime_ns), int(st.st_size))
+    except OSError:
+        return None
 
 
 @contextmanager
@@ -138,13 +149,112 @@ def auction_verification_summary(settings: Settings | None = None) -> dict[str, 
     return result
 
 
-def workspace_health_summary(settings: Settings | None = None) -> dict[str, Any]:
-    """返回「今日决策 / 数据与运维」首页所需的只读健康度总览。"""
+def auction_partition_summary(settings: Settings | None = None) -> dict[str, Any]:
+    """极速只读汇总开盘集合竞价元数据表 `auction_partitions`（~90 ms 冷读 / < 0.1 ms 缓存命中）。
+
+    用于首屏 KPI 快速展示，避免每次打开「数据与运维」时全量扫描 1,674 个 Parquet 分区。
+    若合成测试库仅建了 `opening_auction_daily` 视图而无 `auction_partitions` 表，则自动回退全表汇总。
+    """
     resolved = load_settings() if settings is None else settings
+    db_file = resolved.state / (AUCTION_KIND + ".duckdb")
+    if not db_file.is_file():
+        return {"available": False, "totals": {}}
+    stat = db_file.stat()
+    cache_key = (str(db_file.resolve()), int(stat.st_mtime_ns), int(stat.st_size))
+    cached = _AUCTION_PARTITION_CACHE.get(cache_key)
+    if cached is not None:
+        return {"available": cached["available"], "totals": dict(cached["totals"])}
+
+    with auction_catalog(resolved, read_only=True) as db:
+        has_parts = bool(
+            db.execute("SELECT 1 FROM duckdb_tables() WHERE table_name='auction_partitions'").fetchone()
+        )
+        if not has_parts:
+            full = auction_verification_summary(resolved)
+            totals_fallback = dict(full.get("totals") or {})
+            if full.get("available"):
+                rows = full.get("rows") or []
+                totals_fallback.setdefault("first_day", min((r["first_day"] for r in rows), default="—"))
+                totals_fallback.setdefault("last_day", max((r["last_day"] for r in rows), default="—"))
+                totals_fallback.setdefault(
+                    "flagged",
+                    int(totals_fallback.get("screen_unverified", 0)) + int(totals_fallback.get("unavailable", 0)),
+                )
+            return {"available": bool(full.get("available")), "totals": totals_fallback}
+        row = db.execute(
+            """SELECT COUNT(*),
+                      CAST(MIN(trade_date) AS VARCHAR),
+                      CAST(MAX(trade_date) AS VARCHAR),
+                      COALESCE(SUM(expected), 0),
+                      COALESCE(SUM(traded), 0),
+                      COALESCE(SUM(no_trade), 0),
+                      COALESCE(SUM(flagged), 0)
+               FROM auction_partitions"""
+        ).fetchone()
+    if row is None or int(row[0] or 0) == 0:
+        return {"available": False, "totals": {}}
+    totals: dict[str, Any] = {
+        "days": int(row[0]),
+        "first_day": str(row[1]),
+        "last_day": str(row[2]),
+        "total_rows": int(row[3]),
+        "verified_traded": int(row[4]),
+        "verified_no_trade": int(row[5]),
+        "flagged": int(row[6]),
+    }
+    _AUCTION_PARTITION_CACHE[cache_key] = {"available": True, "totals": dict(totals)}
+    return {"available": True, "totals": totals}
+
+
+def auction_release_days(settings: Settings | None = None) -> list[str]:
+    """返回降序排列的开盘集合竞价已发布交易日列表（按目录库文件时间戳自动缓存失效）。"""
+    resolved = load_settings() if settings is None else settings
+    db_file = resolved.state / (AUCTION_KIND + ".duckdb")
+    if not db_file.is_file():
+        return []
+    stat = db_file.stat()
+    cache_key = (str(db_file.resolve()), int(stat.st_mtime_ns), int(stat.st_size))
+    cached = _AUCTION_DAYS_CACHE.get(cache_key)
+    if cached is not None:
+        return list(cached)
+    days = sorted(_auction_releases(resolved), reverse=True)
+    _AUCTION_DAYS_CACHE[cache_key] = list(days)
+    return days
+
+
+def _health_fingerprint(resolved: Settings) -> tuple[Any, ...]:
+    watched = (
+        resolved.state,
+        resolved.state / (AUCTION_KIND + ".duckdb"),
+        resolved.state / "stock_minute_v1.duckdb",
+        resolved.state / "stock_lhb_v1.duckdb",
+        resolved.state / "closing_quotes_v1.duckdb",
+        resolved.reports / "closing_update_v1" / "current.json",
+        resolved.reports / "market_factor_history_v1" / "current.json",
+        resolved.reports / "capacity_portfolio_v1" / "latest.json",
+        resolved.reports / "financial_canonical_v10" / "current.json",
+        Path(PROJECT_ROOT) / "config" / "target_recovery_release_v1.json",
+        Path(PROJECT_ROOT) / "config" / "early_financial_release_v2.json",
+    )
+    return (str(resolved.warehouse.resolve()), *(_file_sig(p) for p in watched))
+
+
+def workspace_health_summary(
+    settings: Settings | None = None,
+    *,
+    force_refresh: bool = False,
+) -> dict[str, Any]:
+    """返回「今日决策 / 数据与运维」首页所需的只读健康度总览（按底层库/发布指针指纹进程缓存）。"""
+    resolved = load_settings() if settings is None else settings
+    key = _health_fingerprint(resolved)
+    if not force_refresh:
+        cached = _HEALTH_SUMMARY_CACHE.get(key)
+        if cached is not None:
+            return cached
     registry = build_master_registry(resolved)
     study = latest_capacity_study(resolved)
     v10 = latest_financial_v10(resolved)
-    return {
+    result: dict[str, Any] = {
         "registry": registry,
         "financial_canonical_v10": {
             "materialized": v10 is not None,
@@ -154,3 +264,7 @@ def workspace_health_summary(settings: Settings | None = None) -> dict[str, Any]
         "capacity_window": study.get("window") if study else None,
         "capacity_generated_at": study.get("generated_at") if study else None,
     }
+    if len(_HEALTH_SUMMARY_CACHE) > 16:
+        _HEALTH_SUMMARY_CACHE.clear()
+    _HEALTH_SUMMARY_CACHE[key] = result
+    return result

@@ -8,7 +8,7 @@ from ui.view_state import saved, select, user_change, widget_key
 from quant_core.workbench_factors import finance_label
 from ui.report_layout import component, count, esc, grid_table, heading, pct, section
 from ui.early_financial_inputs import show_early_financial_inputs
-from ui.report_sources import QualityIndex, REASONS, SOURCE_ERRORS, current_finance_version, source_issue
+from ui.report_sources import QualityIndex, REASONS, SOURCE_ERRORS, cached_quality_index, current_finance_version, source_issue
 
 QUALITY_VIEWS = ("资产总览与字段字典", "开盘集合竞价", "1 分钟行情", "最新收盘数据", "龙虎榜", "财务与估值")
 LIBRARY_VIEWS = ("单因子准入", "行情因子与公式", "财务与冻结因子目录")
@@ -76,7 +76,7 @@ def quality_page(settings):
 
 def finance_quality(settings):
     version=current_finance_version()
-    index = QualityIndex(settings, version=version)
+    index = cached_quality_index(settings, version=version)
     total, joint = index.overview()
     from ui.market_factors import visible_months
     section('财务与估值覆盖', f'财务 {finance_label(version)} · {index.months[0]} 至 {index.months[-1]}')
@@ -237,7 +237,7 @@ def library_page(settings):
 
 def finance_library(settings):
     version = current_finance_version()
-    index = QualityIndex(settings, version=version)
+    index = cached_quality_index(settings, version=version)
     store = LabStore(settings)
     scope = 'library/' + version
     opened = saved(store, scope)

@@ -9,7 +9,7 @@ import streamlit as st
 
 from quant_core.config import Settings
 from quant_core.schemas import SCHEMAS
-from quant_core.workbench_api import auction_verification_summary, workspace_health_summary
+from quant_core.workbench_api import auction_partition_summary, workspace_health_summary
 from ui.components import provenance_bar
 from ui.report_layout import facts, section
 
@@ -76,13 +76,16 @@ def schema_catalog_rows(table_name: str, *, query: str = "") -> list[dict[str, s
 
 def data_assets_overview(settings: Settings) -> None:
     """在「数据与运维」首屏展示全部原始数据资产覆盖、交互式字段字典与目录库健康巡检。"""
-    section("底层数据资产全景", "原始行情、开盘竞价、1 分钟线、龙虎榜与 PIT 财务覆盖总览")
-    summary = workspace_health_summary(settings)
+    h_left, h_right = st.columns([5.2, 1.0], vertical_alignment="bottom")
+    with h_left:
+        section("底层数据资产全景", "原始行情、开盘竞价、1 分钟线、龙虎榜与 PIT 财务覆盖总览")
+    force_refresh = h_right.button("刷新巡检", key="data_ops_refresh_health", width="stretch")
+    summary = workspace_health_summary(settings, force_refresh=force_refresh)
     registry = summary["registry"]
     audit = registry.get("state_duckdb_audit") or {}
     datasets = registry.get("datasets") or {}
     v10 = summary.get("financial_canonical_v10") or {}
-    auction_stat = auction_verification_summary(settings)
+    auction_stat = auction_partition_summary(settings)
 
     provenance_bar(
         dataset=registry.get("kind", "warehouse_master_registry_v1"),
@@ -94,8 +97,8 @@ def data_assets_overview(settings: Settings) -> None:
     legacy_groups = audit.get("legacy_groups") or {}
     legacy_count = sum(int(g.get("count", 0)) for g in legacy_groups.values())
     auc_totals = auction_stat.get("totals") or {}
-    auc_verified = auc_totals.get("verified_traded", 0) + auc_totals.get("verified_no_trade", 0)
-    auc_unverified = auc_totals.get("screen_unverified", 0)
+    auc_verified = int(auc_totals.get("verified_traded", 0)) + int(auc_totals.get("verified_no_trade", 0))
+    auc_flagged = int(auc_totals.get("flagged", 0))
     hist_meta = datasets.get("historical_daily") or {}
     closing_meta = datasets.get("closing_daily") or {}
     if hist_meta.get("months"):
@@ -108,7 +111,7 @@ def data_assets_overview(settings: Settings) -> None:
     facts(
         [
             ("日线行情全历史", daily_summary),
-            ("开盘竞价独立核准", f"{auc_verified:,} 行（待核 {auc_unverified:,}）" if auction_stat.get("available") else "未建库"),
+            ("开盘竞价独立核准", f"{auc_verified:,} 行（标缺/停牌 {auc_flagged:,}）" if auction_stat.get("available") else "未建库"),
             ("1 分钟行情已发布", f"{(datasets.get('minute_bars') or {}).get('sessions', 0):,} 日"),
             ("龙虎榜已登记", f"{(datasets.get('lhb') or {}).get('sessions', 0):,} 日"),
             (

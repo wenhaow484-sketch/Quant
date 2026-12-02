@@ -279,5 +279,11 @@ def today_page(settings: Settings) -> None:
         _render_card_grid(settings, active, button_label="进入策略详情 →")
 
     if inactive:
-        with st.expander(f"已暂停 / 历史归档策略（{len(inactive)} 个，只读留档）", expanded=False):
-            _render_card_grid(settings, inactive, button_label="查看只读历史档案 →")
+        with st.expander(
+            f"已暂停 / 历史归档策略（{len(inactive)} 个，只读留档）",
+            expanded=False,
+            on_change="rerun",
+            key="today_paused_strategies_open",
+        ) as paused_box:
+            if paused_box.open:
+                _render_card_grid(settings, inactive, button_label="查看只读历史档案 →")

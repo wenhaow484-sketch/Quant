@@ -135,7 +135,7 @@ function Open-ReadyWorkbench($Child, [string]$LaunchId, [string]$LogPath) {
             }
             if ($owner -and $LaunchId) { throw '启动期间 8501 被另一个进程占用。' }
         }
-        Start-Sleep -Milliseconds 350
+        Start-Sleep -Milliseconds 120
     } while ([DateTime]::UtcNow -lt $deadline)
     throw "工作台在 35 秒内未就绪。请检查端口及启动日志 $LogPath"
 }
@@ -163,7 +163,8 @@ function Start-Workbench {
 
     $launchId = [guid]::NewGuid().ToString('N')
     $probeLog = Join-Path $state "$launchId.dependencies.log"
-    $probe = Start-Process -FilePath $python -ArgumentList '-I -c "import streamlit, plotly, duckdb, pandas, pyarrow"' `
+    $probeArgs = '-I -c "import importlib.util, sys; missing=[m for m in (''streamlit'',''plotly'',''duckdb'',''pandas'') if importlib.util.find_spec(m) is None]; sys.stderr.write(''missing: '' + '',''.join(missing) + ''\n'') if missing else None; sys.exit(1 if missing else 0)"'
+    $probe = Start-Process -FilePath $python -ArgumentList $probeArgs `
         -WorkingDirectory $project -WindowStyle Hidden -RedirectStandardError $probeLog -PassThru -Wait
     if ($probe.ExitCode -ne 0) {
         throw "前端依赖缺失或无法导入。请按 README 检查现有虚拟环境。详细信息见 $probeLog"

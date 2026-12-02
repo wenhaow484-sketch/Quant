@@ -13,8 +13,8 @@ from quant_core.published_experiments import PublicationReader
 from quant_core.workbench_factors import finance_label
 from ui.report_layout import pct
 from ui.record_names import rename_button
-from ui.report_sources import QualityIndex,parquet
-from ui.study_catalog import Catalog, FROZEN, frozen_group, local_date, study_issues, study_meta, study_picker
+from ui.report_sources import QualityIndex, cached_quality_index, parquet
+from ui.study_catalog import Catalog, FROZEN, cached_catalog, frozen_group, local_date, study_issues, study_meta, study_picker
 from ui.view_state import disclosure, remember, saved, select, text_field
 from ui.lab_methods import benchmark_view
 from ui.stock_notes import stock_frame
@@ -64,7 +64,7 @@ def model_view(settings,*,context=None,catalog=None):
     from ui.report_sources import Archive
 
     store = LabStore(settings)
-    catalog = catalog or Catalog(store)
+    catalog = catalog or cached_catalog(store)
     target = context or catalog.target(st.session_state.pop('_open_result', None))
     second = st
     if context:
@@ -300,7 +300,7 @@ def factor_coverage_preview(store,p):
                             return
         st.caption('用「核对区间覆盖」生成所选因子在本配置下的可入池数、可用数与最终评分数。')
         return
-    q=QualityIndex(store.settings,version=p['release'])
+    q=cached_quality_index(store.settings,version=p['release'])
     if q.issues:
         st.warning('所选版本的覆盖索引待核。')
         return

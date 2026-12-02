@@ -1,6 +1,8 @@
 """Resolve each selector against the recorded study, model and account identities."""
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
+import hashlib
+from pathlib import Path
 
 from quant_core.lab_spec import ARCHIVES
 from quant_core.lab_spec import resolved
@@ -9,6 +11,60 @@ from ui.report_sources import SOURCE_ERRORS, source_issue
 
 FROZEN = {'price_volume_v1': '静态量价', 'quarterly_v1': '静态与季度更新'}
 CATEGORIES = {'mine': '我的实验', 'example': '历史档案'}
+_CATALOG_CACHE = {}
+
+
+def _file_sig(path: Path):
+    try:
+        st = path.stat()
+        return int(st.st_mtime_ns), int(st.st_size)
+    except OSError:
+        return None
+
+
+def _catalog_fingerprint(store):
+    """计算仅覆盖实验/运行/命名与外部排名索引的轻量指纹，刻意忽略 lab_views 导航写入。"""
+    from ui import rank_exit_history, rank_factor_study
+
+    digest = hashlib.sha256()
+    with store.connection(write=False) as con:
+        if con is not None:
+            existing = {
+                row[0]
+                for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            }
+            for table, sql in (
+                ('lab_studies', 'SELECT id, name, category FROM lab_studies ORDER BY id'),
+                ('lab_runs', 'SELECT id, name, model_name, state, published FROM lab_runs ORDER BY id'),
+                ('lab_memberships', 'SELECT run_id, study_id FROM lab_memberships ORDER BY run_id'),
+                ('lab_names', 'SELECT model_id, name FROM lab_names ORDER BY model_id'),
+                ('lab_account_names', 'SELECT run_id, case_index, name FROM lab_account_names ORDER BY run_id, case_index'),
+            ):
+                if table in existing:
+                    digest.update(table.encode('utf-8'))
+                    for row in con.execute(sql).fetchall():
+                        digest.update(repr(tuple(row)).encode('utf-8'))
+    return (
+        str(store.settings.warehouse.resolve()),
+        str(store.db.resolve()) if store.db.exists() else str(store.db),
+        digest.hexdigest(),
+        _file_sig(rank_exit_history.INDEX),
+        _file_sig(rank_factor_study.INDEX),
+    )
+
+
+def cached_catalog(store):
+    """按实验数据指纹返回进程缓存的 Catalog（导航点击命中 < 3 ms，重命名/新运行毫秒级失效）。"""
+    key = _catalog_fingerprint(store)
+    hit = _CATALOG_CACHE.get(key)
+    if hit is not None:
+        hit.store = store
+        return hit
+    built = Catalog(store)
+    if len(_CATALOG_CACHE) >= 8:
+        _CATALOG_CACHE.clear()
+    _CATALOG_CACHE[key] = built
+    return built
 
 
 def local_date(value, clock=False):

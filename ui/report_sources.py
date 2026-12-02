@@ -63,6 +63,38 @@ def source_issue(exc):
 SOURCE_ERRORS = (OSError, ValueError, KeyError, TypeError, DuckDBError, sqlite3.Error)
 
 
+_QUALITY_INDEX_CACHE = {}
+
+
+def _stat_sig(path):
+    try:
+        st = path.stat()
+        return int(st.st_mtime_ns), int(st.st_size)
+    except OSError:
+        return None
+
+
+def cached_quality_index(settings, *, version='v7'):
+    """按仓库路径与发布清单文件指纹缓存只读 QualityIndex（避免每次切页重读 70 份月度 JSON）。"""
+    watched = (
+        PROJECT_ROOT / 'config/target_recovery_release_v1.json',
+        PROJECT_ROOT / 'config/workbench_target_recovery_v1.json',
+        PROJECT_ROOT / 'config/ml_complete_release_v9.json',
+        PROJECT_ROOT / 'config/ml_disclosure_release_v8.json',
+        PROJECT_ROOT / 'config/ml_coverage_release_v7.json',
+        PROJECT_ROOT / 'config/workbench_quality_v1.json',
+    )
+    key = (str(settings.warehouse.resolve()), version, *(_stat_sig(p) for p in watched))
+    hit = _QUALITY_INDEX_CACHE.get(key)
+    if hit is not None:
+        return hit
+    built = QualityIndex(settings, version=version)
+    if len(_QUALITY_INDEX_CACHE) >= 12:
+        _QUALITY_INDEX_CACHE.clear()
+    _QUALITY_INDEX_CACHE[key] = built
+    return built
+
+
 def release_factors(version, factors=None):
     items = active_factors() if factors is None else factors
     return factors_for_version(version, items) if version in ('v8','v9',RECOVERY_VERSION) else tuple(items)

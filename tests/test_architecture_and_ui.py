@@ -169,6 +169,12 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
             self.assertIn("registry", health)
             self.assertFalse(health["has_capacity_study"])
 
+            # 同一仓库健康巡检命中进程缓存，force_refresh=True 强制重算
+            cached_health = workbench_api.workspace_health_summary(settings)
+            self.assertIs(cached_health, health)
+            refreshed_health = workbench_api.workspace_health_summary(settings, force_refresh=True)
+            self.assertIsNot(refreshed_health, health)
+
             # 无开盘集合竞价库时返回 available=False；建库后精确统计核准分布
             empty_auc = workbench_api.auction_verification_summary(settings)
             self.assertFalse(empty_auc["available"])
@@ -191,6 +197,13 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
             self.assertEqual(auc_summary["totals"]["screen_unverified"], 0)
             self.assertEqual(auc_summary["totals"]["unavailable"], 1)
             self.assertEqual(auc_summary["totals"]["total_rows"], 3)
+
+            # 元数据快路径无 auction_partitions 表时透明回退并给出正确合计
+            part_summary = workbench_api.auction_partition_summary(settings)
+            self.assertTrue(part_summary["available"])
+            self.assertEqual(part_summary["totals"]["verified_traded"], 1)
+            self.assertEqual(part_summary["totals"]["verified_no_trade"], 1)
+            self.assertEqual(part_summary["totals"]["flagged"], 1)
 
     @unittest.skipIf(importlib.util.find_spec("streamlit") is None, "需要安装 streamlit 工作台依赖")
     def test_four_workspace_ui_routing_and_components(self):

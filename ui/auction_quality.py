@@ -7,8 +7,11 @@ import streamlit as st
 
 from quant_core.config import Settings
 from quant_core.data_api import read_auction
-from quant_core.opening_auction import releases as auction_releases
-from quant_core.workbench_api import auction_verification_summary
+from quant_core.workbench_api import (
+    auction_partition_summary,
+    auction_release_days,
+    auction_verification_summary,
+)
 from ui.components import provenance_bar, stock_code
 from ui.report_layout import facts, section
 
@@ -16,16 +19,18 @@ from ui.report_layout import facts, section
 def auction_quality_view(settings: Settings) -> None:
     """展示 2020–2026 开盘集合竞价核准覆盖全貌，并支持按日期/证券代码明细核查。"""
     section("开盘集合竞价（独立数据域）", "09:25 集合竞价价、股数与成交额 · 默认仅采信独立核准记录")
-    summary = auction_verification_summary(settings)
-    if not summary.get("available"):
+    part_summary = auction_partition_summary(settings)
+    if not part_summary.get("available"):
         st.info("本地尚未建立开盘集合竞价目录库（stock_opening_auction_v1.duckdb）。")
         return
 
-    totals = summary["totals"]
-    rows = summary["rows"]
-    first_day = min((r["first_day"] for r in rows), default="—")
-    last_day = max((r["last_day"] for r in rows), default="—")
-    verified_total = totals["verified_traded"] + totals["verified_no_trade"]
+    totals = part_summary["totals"]
+    first_day = str(totals.get("first_day", "—"))
+    last_day = str(totals.get("last_day", "—"))
+    verified_traded = int(totals.get("verified_traded", 0))
+    verified_no_trade = int(totals.get("verified_no_trade", 0))
+    verified_total = verified_traded + verified_no_trade
+    flagged_total = int(totals.get("flagged", 0))
     provenance_bar(
         dataset="opening_auction_daily",
         as_of=f"{first_day} .. {last_day}",
@@ -33,32 +38,44 @@ def auction_quality_view(settings: Settings) -> None:
     )
     facts(
         [
-            ("覆盖交易日", f"{totals['days']:,} 天"),
+            ("覆盖交易日", f"{int(totals.get('days', 0)):,} 天"),
             ("独立核准总股日", f"{verified_total:,} 行"),
-            ("核准有成交 / 零成交", f"{totals['verified_traded']:,} / {totals['verified_no_trade']:,}"),
-            ("待核暂采（screen_unverified）", f"{totals['screen_unverified']:,} 行"),
-            ("停牌/不可得", f"{totals['unavailable']:,} 行"),
+            ("核准有成交 / 零成交", f"{verified_traded:,} / {verified_no_trade:,}"),
+            ("标缺 / 停牌不可得", f"{flagged_total:,} 行"),
+            ("总记录数", f"{int(totals.get('total_rows', 0)):,} 行"),
         ]
     )
 
-    if rows:
-        status_df = pd.DataFrame(
-            [
-                {
-                    "核准状态": r["verification_status"],
-                    "细类状态": r["status"],
-                    "证券日数": r["count"],
-                    "起始日": r["first_day"],
-                    "截止日": r["last_day"],
-                }
-                for r in rows
-            ]
-        )
-        with st.expander("按核准状态与细类汇总", expanded=False):
-            st.dataframe(status_df, hide_index=True, width="stretch")
+    with st.expander(
+        "按核准状态与细类全表核查（展开时按需扫描全库并缓存）",
+        expanded=False,
+        on_change="rerun",
+        key="auction_full_breakdown_open",
+    ) as breakdown_box:
+        if breakdown_box.open:
+            detail = auction_verification_summary(settings)
+            detail_totals = detail.get("totals") or {}
+            st.caption(
+                f"全表核查结果：待核暂采（screen_unverified）{int(detail_totals.get('screen_unverified', 0)):,} 行 · "
+                f"停牌/不可得 {int(detail_totals.get('unavailable', 0)):,} 行"
+            )
+            rows = detail.get("rows") or []
+            if rows:
+                status_df = pd.DataFrame(
+                    [
+                        {
+                            "核准状态": r["verification_status"],
+                            "细类状态": r["status"],
+                            "证券日数": r["count"],
+                            "起始日": r["first_day"],
+                            "截止日": r["last_day"],
+                        }
+                        for r in rows
+                    ]
+                )
+                st.dataframe(status_df, hide_index=True, width="stretch")
 
-    rel_map = auction_releases(settings)
-    days = sorted(rel_map, reverse=True)
+    days = auction_release_days(settings)
     if not days:
         return
 

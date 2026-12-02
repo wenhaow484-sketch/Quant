@@ -34,8 +34,10 @@ def ledger_curve(store,scope,data):
 def backtest_page(settings,*,context=None,catalog=None):
     if not context:
         heading('历史回测', '在成本后净值曲线上选一天，查看该账户的收盘持仓和成交。')
+    from ui.study_catalog import cached_catalog
+
     store = LabStore(settings)
-    catalog = catalog or Catalog(store)
+    catalog = catalog or cached_catalog(store)
     target = context or catalog.target(st.session_state.pop('_open_result', None))
     with st.container(key='account_controls'):
         if context:

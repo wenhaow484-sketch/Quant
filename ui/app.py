@@ -1,5 +1,6 @@
 """Local Quant workbench with explicit research job submission."""
 
+from functools import lru_cache
 from pathlib import Path
 import sys
 
@@ -13,22 +14,41 @@ for folder in (ROOT, ROOT / 'src'):
 from quant_core.config import load_settings
 from quant_core.lab_store import LabStore
 from ui.report_layout import ASSETS, PAGE_KEYS, PAGES, component, normalize_page
-from ui.report_quality import quality_page, library_page
-from ui.research_lab import lab_page, stash_editor
 from ui.report_sources import SOURCE_ERRORS, source_issue
-from ui.today_workspace import today_page
 from ui.view_state import activate_page, saved
 from ui.stock_notes import use_names
 
 
+@lru_cache(maxsize=1)
+def _report_css() -> str:
+    return '<style>' + (ASSETS / 'report.css').read_text(encoding='utf-8') + '</style>'
+
+
+def _render_page(page, settings):
+    """按需懒加载当前激活工作区，避免冷启动时预加载全部重型模块（如 plotly / 研究目录）。"""
+    if page == '今日决策':
+        from ui.today_workspace import today_page
+        today_page(settings)
+    elif page == '因子研究':
+        from ui.report_quality import library_page
+        library_page(settings)
+    elif page == '实验与回测':
+        from ui.research_lab import lab_page
+        lab_page(settings)
+    else:
+        from ui.report_quality import quality_page
+        quality_page(settings)
+
+
 def main():
     st.set_page_config(page_title='Quant 研究工作台', layout='wide', initial_sidebar_state='collapsed')
-    st.html('<style>' + (ASSETS / 'report.css').read_text(encoding='utf-8') + '</style>')
+    st.html(_report_css())
     settings = load_settings()
     use_names(settings)
     store = LabStore(settings)
     previous_editor = st.session_state.pop('_editor_visible', None)
     if previous_editor:
+        from ui.research_lab import stash_editor
         stash_editor(store, previous_editor)
     route = st.session_state.pop('lab_route', None)
     via_button = route is not None
@@ -86,15 +106,9 @@ def main():
             '工作台导航', PAGES, horizontal=True, label_visibility='collapsed',
             key='workbench_page', on_change=navigate, width='stretch',
         )
-    views = {
-        '今日决策': today_page,
-        '因子研究': library_page,
-        '实验与回测': lab_page,
-        '数据与运维': quality_page,
-    }
     try:
         with st.container(key=PAGE_KEYS[page]):
-            views[page](settings)
+            _render_page(page, settings)
     except SOURCE_ERRORS as exc:
         st.error('此页档案待核 · ' + source_issue(exc))
     location = [page]

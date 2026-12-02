@@ -17,7 +17,7 @@ from ui.lab_results import compare,show_coverage,data_table,factor_coverage_prev
 from ui.report_layout import esc,heading,section
 from ui.record_names import rename_button
 from ui.report_sources import SOURCE_ERRORS, source_issue
-from ui.study_catalog import Catalog,CATEGORIES,FROZEN,dated_labels,local_date,study_meta
+from ui.study_catalog import Catalog,CATEGORIES,FROZEN,cached_catalog,dated_labels,local_date,study_meta
 from ui.view_state import activate_page,disclosure,named_widget_key,remember,saved,select,text_field,user_change
 from ui.lab_methods import (method_controls, task_details, diagnostic_view, FEATURE_LABELS, TARGET_LABELS,
                             STAMP_LABELS, BENCHMARK_LABELS)
@@ -691,7 +691,7 @@ def overview(store,catalog,study):
 
 def lab_page(settings):
     store=LabStore(settings)
-    catalog=Catalog(store)
+    catalog=cached_catalog(store)
     detail=st.session_state.get('lab_detail')
     if detail:
         view,link=detail
