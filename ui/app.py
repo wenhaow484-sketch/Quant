@@ -44,6 +44,8 @@ def main():
             st.session_state['_today_view'] = '盘后选股与持仓对照'
         if raw_page in ('研究实验', '实验与回测') and view == 'capacity':
             st.session_state['_lab_mode'] = '容量感知与中性化组合'
+            st.session_state['_clear_lab_active'] = True
+            st.session_state.pop('lab_detail', None)
         if raw_page in ('研究实验', '实验与回测') and view in ('model', 'account'):
             page = {'model': '模型研究', 'account': '历史回测'}[view]
         route = (page, st.query_params.get('result') or st.query_params.get('experiment'))

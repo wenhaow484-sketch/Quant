@@ -98,7 +98,28 @@ def closing_picks(settings):
         st.info('盘后任务尚未发布首份榜单。')
         return
     close = latest_quotes(settings)
-    freshness = closing_freshness_status(close['as_of'] if close else None, archive['as_of'])
+    cal_days = None
+    try:
+        from quant_core.closing_update import plan as closing_plan
+        from quant_core.market_cache import calendar_days as load_calendar_days
+        from quant_core.published_experiments import PublicationReader
+
+        task = closing_plan(settings)
+        if task and task.get('calendars'):
+            reader = PublicationReader(settings)
+            collected = []
+            for ref in task['calendars'].values():
+                if isinstance(ref, dict) and 'path' in ref and 'sha256' in ref:
+                    collected.extend(load_calendar_days(reader.file(ref)))
+            if collected:
+                cal_days = sorted({str(d)[:10] for d in collected})
+    except Exception:
+        cal_days = None
+    freshness = closing_freshness_status(
+        close['as_of'] if close else None,
+        archive['as_of'],
+        calendar_days=cal_days,
+    )
     if freshness['level'] == 'stale':
         st.error(freshness['message'])
     elif freshness['level'] == 'warning':

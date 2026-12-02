@@ -21,7 +21,13 @@ def campaign_root(settings):
     return settings.reports/'forward_momentum_v1'
 
 
+def auction_cutoff(day):
+    """沪深 A 股开盘集合竞价申报截止时刻（北京时间 09:25）。"""
+    return pd.Timestamp(day).tz_localize('Asia/Shanghai')+pd.Timedelta(hours=9,minutes=25)
+
+
 def opening(day):
+    """连续竞价开盘时刻（北京时间 09:30，供历史兼容使用；竞价撮合截止统一采用 auction_cutoff）。"""
     return pd.Timestamp(day).tz_localize('Asia/Shanghai')+pd.Timedelta(hours=9,minutes=30)
 
 

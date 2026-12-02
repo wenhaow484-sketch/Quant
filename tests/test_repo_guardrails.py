@@ -140,8 +140,8 @@ class RepoGuardrailsTests(unittest.TestCase):
         total_bytes = sum(path.stat().st_size for path in cold_start_files)
         self.assertLessEqual(
             total_bytes,
-            24 * 1024,
-            f"冷启动必读文档总计 {total_bytes} 字节超过 24 KiB 预算，请将历史流水账归档至 docs/changelog/",
+            20 * 1024,
+            f"冷启动必读文档总计 {total_bytes} 字节超过 20 KiB 预算（与 AGENTS.md 一致），请将历史流水账归档至 docs/changelog/",
         )
 
     def test_workbench_dir_isolates_tests_while_preserving_explicit_patches(self):
@@ -220,6 +220,22 @@ class RepoGuardrailsTests(unittest.TestCase):
         self.assertIn("entries", reg)
         self.assertGreaterEqual(int(reg.get("active_count", 0)), 5)
         self.assertGreaterEqual(int(reg.get("frozen_history_count", 0)), 10)
+
+    def test_formula_preview_and_publish_must_use_formula_service(self):
+        offenders: list[str] = []
+        for sub in ("ui", "scripts"):
+            for path in sorted((PROJECT_ROOT / sub).glob("*.py")):
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ImportFrom) and node.module and node.module.endswith("market_formula_store"):
+                        names = {alias.name for alias in node.names}
+                        if names & {"preview_formula", "publish_formula"}:
+                            offenders.append(f"{sub}/{path.name}")
+        self.assertEqual(
+            offenders,
+            [],
+            f"禁止绕过 quant_core.formula_service 直接调用 preview_formula/publish_formula: {offenders}",
+        )
 
 
 if __name__ == "__main__":

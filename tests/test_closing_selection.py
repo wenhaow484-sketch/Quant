@@ -96,6 +96,21 @@ class ClosingSelectionTests(unittest.TestCase):
         self.assertEqual([review['summary'][k]['valid'] for k in ('intraday','daily')], [3,2])
         self.assertIsNone(review['rows'][1]['daily'])
 
+        # 同代码不同 security_id 必须标记 identity_pending，绝不算出虚假收益
+        mismatch_review = picks.mark_previous(
+            [dict(stock_code='600000.SH', security_id='id-different', rank=1)],
+            bars,
+        )
+        self.assertEqual(mismatch_review['rows'][0]['quote_state'], 'identity_pending')
+        self.assertIsNone(mismatch_review['rows'][0]['intraday'])
+        self.assertIsNone(mismatch_review['rows'][0]['daily'])
+
+        # 集合竞价截止为 09:25 CST，09:27 不得判定为开盘前留档
+        from quant_core.forward_campaign import auction_cutoff
+
+        self.assertFalse(pd.Timestamp('2025-02-04T09:27:00+08:00') < auction_cutoff('2025-02-04'))
+        self.assertTrue(pd.Timestamp('2025-02-04T09:24:59+08:00') < auction_cutoff('2025-02-04'))
+
     def test_holdings_registration_as_of_and_distinct_crossings(self):
         with TemporaryDirectory() as tmp, patch('quant_core.lab_store.PROJECT_ROOT', Path(tmp)):
             store = LabStore(SimpleNamespace(warehouse=Path(tmp)/'data'))

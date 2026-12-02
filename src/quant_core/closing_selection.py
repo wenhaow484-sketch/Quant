@@ -9,7 +9,7 @@ import pandas as pd
 
 from . import closing_update
 from .config import PROJECT_ROOT
-from .forward_campaign import close_available, opening
+from .forward_campaign import auction_cutoff, close_available
 from .lab_store import digest
 from .lake import sha256, utc_now
 from .locking import exclusive_file_lock
@@ -65,17 +65,24 @@ def rank_close(formula, window, sessions):
 
 
 def mark_previous(top, bars):
-    """Price observations for the original picks; suspended/missing names keep their places."""
+    """Price observations for the original picks; suspended/missing/identity-mismatched names keep their places."""
     if bars.stock_code.duplicated().any():
         raise ValueError('收益报价证券重复')
+    has_sid_col = 'security_id' in bars.columns
     quotes = bars.set_index('stock_code')
     rows = []
     for pick in top:
         code = pick['stock_code']
+        pick_sid = pick.get('security_id')
         row = dict(stock_code=code, rank=pick['rank'], intraday=None, daily=None, quote_state='missing')
         if code in quotes.index:
             bar = quotes.loc[code]
-            if pd.isna(bar.identity_warning) or bar.identity_warning:
+            sid_mismatch = (
+                pick_sid is not None
+                and has_sid_col
+                and (pd.isna(bar.security_id) or str(bar.security_id) != str(pick_sid))
+            )
+            if sid_mismatch or pd.isna(bar.identity_warning) or bar.identity_warning:
                 row['quote_state'] = 'identity_pending'
             elif pd.isna(bar.is_suspended) or pd.isna(bar.trade_status_native):
                 row['quote_state'] = 'status_pending'
@@ -201,7 +208,7 @@ def _seal(settings, pool, day, next_day, sources, data, ranks, available):
     stamp = utc_now()
     if pd.Timestamp(stamp) < close_available(day) or pd.Timestamp(stamp) < pd.Timestamp(available):
         raise ValueError('行情发布或收盘时间晚于实际生成时间')
-    deadline = opening(next_day) if next_day else None
+    deadline = auction_cutoff(next_day) if next_day else None
     timing = ('calendar_pending' if deadline is None else
               'before_open' if pd.Timestamp(stamp) < deadline else 'reconstructed')
     signal = dict(signal_date=day, sealed_at=stamp, next_session=next_day, timing=timing, sources=sources,
@@ -220,7 +227,7 @@ def _review(reader, folder, day, previous_day, signal_ref, quotes_ref):
         raise ValueError('昨日榜单的评价行情日期无效')
     result = mark_previous(signal['top'], bars)
     result.update(trade_date=day, signal_date=previous_day, signal=signal_ref, quotes=quotes_ref,
-                  sealed_before_open=pd.Timestamp(signal['sealed_at']) < opening(day))
+                  sealed_before_open=pd.Timestamp(signal['sealed_at']) < auction_cutoff(day))
     return write_object(reader.settings, folder / 'reviews', result)
 
 

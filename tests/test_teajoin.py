@@ -52,6 +52,9 @@ class TeaJoinTests(unittest.TestCase):
             self.assertNotIn("unit-test-key", str(err.exception))
 
     def test_cli_blocks_live_network_calls_without_write_flag(self):
+        import os
+
+        env = {**os.environ, "PYTHONUTF8": "1"}
         with TemporaryDirectory() as temp:
             cfg = Path(temp) / "local.toml"
             cfg.write_text('[teajoin]\ntoken="unit-test-key"\n', encoding="utf-8")
@@ -60,6 +63,8 @@ class TeaJoinTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
+                errors="replace",
+                env=env,
             )
             self.assertEqual(check.returncode, 0)
             probe = subprocess.run(
@@ -67,6 +72,8 @@ class TeaJoinTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
+                errors="replace",
+                env=env,
             )
             self.assertEqual(probe.returncode, 2)
             self.assertIn("--write", probe.stderr)

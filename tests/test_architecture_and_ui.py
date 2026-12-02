@@ -194,6 +194,25 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
         self.assertTrue(callable(ui.capacity_view.capacity_study_view))
         self.assertTrue(callable(ui.today_workspace.today_page))
 
+        # 首页前瞻汇总不得将未来待到期计划日 2026-12-17 展示为“最近准时提交信号日”
+        fake_report = {
+            "expected": 21,
+            "counts": {"on_time": 2, "missing": 7},
+            "shadow": {"days": 2},
+            "days": [
+                {"signal": "2026-11-20", "scope": "registered", "state": "on_time"},
+                {"signal": "2026-11-23", "scope": "registered", "state": "on_time"},
+                {"signal": "2026-11-24", "scope": "registered", "state": "missing"},
+                {"signal": "2026-12-03", "scope": "registered", "state": "pending"},
+                {"signal": "2026-12-17", "scope": "registered", "state": "pending"},
+            ],
+        }
+        summary = ui.today_workspace.summarize_forward_report(fake_report)
+        self.assertEqual(summary["latest_submitted"], "2026-11-23")
+        self.assertEqual(summary["next_planned"], "2026-12-03")
+        self.assertEqual(summary["due_days"], 9)
+        self.assertEqual(summary["on_time"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

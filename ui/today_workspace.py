@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -20,6 +21,40 @@ from ui.report_sources import SOURCE_ERRORS, source_issue
 from ui.view_state import select
 
 
+def summarize_forward_report(report: dict[str, Any]) -> dict[str, Any]:
+    """按实际状态拆分前瞻留档统计，严禁将未来待到期计划日展示为已提交实绩。"""
+    days_raw = report.get("days")
+    days: list[dict[str, Any]] = [d for d in days_raw if isinstance(d, dict)] if isinstance(days_raw, list) else []
+    registered_days = [d for d in days if d.get("scope", "registered") == "registered"]
+    pool = registered_days if registered_days else days
+
+    submitted = [str(d["signal"]) for d in pool if d.get("state") == "on_time" and d.get("signal")]
+    missing_list = [str(d["signal"]) for d in pool if d.get("state") == "missing" and d.get("signal")]
+    pending_list = [
+        str(d["signal"])
+        for d in pool
+        if d.get("state") in ("pending", "source_gap", "inputs_ready") and d.get("signal")
+    ]
+    counts_raw = report.get("counts")
+    counts: dict[str, Any] = counts_raw if isinstance(counts_raw, dict) else {}
+    on_time_count = int(counts.get("on_time", len(submitted)))
+    missing_count = int(counts.get("missing", len(missing_list)))
+    due_days = on_time_count + missing_count
+    expected = int(report.get("expected", len(pool)) or len(pool))
+    shadow_raw = report.get("shadow")
+    shadow: dict[str, Any] = shadow_raw if isinstance(shadow_raw, dict) else {}
+    return {
+        "latest_submitted": submitted[-1] if submitted else "暂无",
+        "next_planned": pending_list[0] if pending_list else "无待到期计划",
+        "on_time": on_time_count,
+        "missing": missing_count,
+        "due_days": due_days,
+        "pending_days": len(pending_list),
+        "expected": expected,
+        "shadow_days": int(shadow.get("days", 0) or 0),
+    }
+
+
 def _forward_overview(settings: Settings) -> None:
     section("前瞻验证与影子账户跟踪", "严格防前视实盘留档 · 盘前提交与开盘后估值核对")
     try:
@@ -28,17 +63,19 @@ def _forward_overview(settings: Settings) -> None:
         st.warning("前瞻验证档案待核 · " + source_issue(exc))
         return
 
-    counts = report.get("counts") or {}
-    shadow = report.get("shadow") or {}
-    days = report.get("days") or []
-    latest_signal = days[-1]["signal"] if days else "暂无"
+    metrics = summarize_forward_report(report)
+    due_label = (
+        f"{metrics['on_time']} / {metrics['due_days']} 日（总登记 {metrics['expected']} 日）"
+        if int(str(metrics["due_days"])) > 0
+        else f"0 / 0 日（总登记 {metrics['expected']} 日）"
+    )
     facts(
         [
-            ("最近前瞻信号日", latest_signal),
-            ("登记决策日数", f"{report.get('expected', 0):,} 天"),
-            ("按时提交预测", f"{counts.get('on_time', 0):,} 日"),
-            ("到期缺失", f"{counts.get('missing', 0):,} 日"),
-            ("影子结算估值日", f"{shadow.get('days', 0):,} 日"),
+            ("最近准时提交信号日", str(metrics["latest_submitted"])),
+            ("下一待到期计划信号", str(metrics["next_planned"])),
+            ("已到期按时交卷", due_label),
+            ("到期缺失", f"{metrics['missing']} 日"),
+            ("影子结算估值日", f"{metrics['shadow_days']} 日"),
         ]
     )
 

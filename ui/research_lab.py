@@ -737,7 +737,15 @@ def lab_page(settings):
             st.warning('链接中的运行未找到。')
         else:
             open_study(store,catalog.runs[target]['study_id'],'history',run=target,opened_link=True)
-    study=st.query_params.get('study') or saved(store,'lab').get('active')
+    explicit_capacity = (
+        st.session_state.pop('_clear_lab_active', False)
+        or st.query_params.get('view') == 'capacity'
+    )
+    if explicit_capacity:
+        st.session_state['_lab_mode'] = '容量感知与中性化组合'
+        study = None
+    else:
+        study = st.query_params.get('study') or saved(store,'lab').get('active')
     try:
         from ui import rank_exit_history, rank_factor_study
         if study==rank_factor_study.STUDY:
