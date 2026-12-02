@@ -205,6 +205,26 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
             self.assertEqual(part_summary["totals"]["verified_no_trade"], 1)
             self.assertEqual(part_summary["totals"]["flagged"], 1)
 
+            # 构造 auction_partitions 元数据表验证月度趋势聚合与缓存
+            with duckdb.connect(str(auc_db)) as con:
+                con.execute(
+                    """CREATE TABLE auction_partitions (
+                           trade_date DATE, version VARCHAR, manifest_path VARCHAR,
+                           manifest_sha256 VARCHAR, data_path VARCHAR,
+                           expected BIGINT, traded BIGINT, no_trade BIGINT, flagged BIGINT
+                       )"""
+                )
+                con.execute(
+                    "INSERT INTO auction_partitions VALUES ('2026-10-30', 'v1', '', '', '', 5000, 4900, 80, 20)"
+                )
+                con.execute(
+                    "INSERT INTO auction_partitions VALUES ('2026-11-30', 'v1', '', '', '', 5100, 5020, 70, 10)"
+                )
+            monthly = workbench_api.auction_monthly_series(settings)
+            self.assertEqual([m["month"] for m in monthly], ["2026-10", "2026-11"])
+            self.assertEqual(monthly[0]["verified_traded"], 4900)
+            self.assertAlmostEqual(monthly[0]["verified_ratio"], 4980 / 5000, places=5)
+
     @unittest.skipIf(importlib.util.find_spec("streamlit") is None, "需要安装 streamlit 工作台依赖")
     def test_four_workspace_ui_routing_and_components(self):
         from ui.components import stock_code, value_label
@@ -289,6 +309,78 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
         self.assertIn("接续 2026-10 整月归档", by_domain["盘后日线与估值（当月逐日增量）"])
         self.assertIn("2021-01 .. 2026-10（70 月 · target_recovery_v1）", by_domain["PIT 财务与估值特征（主区）"])
         self.assertIn("2012-01 .. 2020-12（108 月）", by_domain["早期财务三表底稿与市值（历史回补）"])
+
+        # 验证 .streamlit/config.toml 已启用热重载并排除 .tmp/.git
+        import tomllib
+        from quant_core.config import PROJECT_ROOT
+
+        st_cfg = tomllib.loads((PROJECT_ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
+        self.assertEqual(st_cfg["server"]["fileWatcherType"], "auto")
+        self.assertTrue(st_cfg["server"]["runOnSave"])
+        self.assertIn(".tmp", st_cfg["server"]["folderWatchBlacklist"])
+
+        # 验证「数据与运维」三组交互式 Plotly 动态图表正确生成（若环境装有 plotly）
+        if importlib.util.find_spec("plotly") is not None:
+            from ui.data_ops_charts import (
+                build_asset_timeline_figure,
+                build_auction_monthly_figure,
+                build_storage_distribution_figure,
+            )
+
+            tl_fig = build_asset_timeline_figure(
+                {
+                    "historical_daily": {
+                        "available": True,
+                        "months": 178,
+                        "first_month": "2012-01",
+                        "latest_month": "2026-10",
+                        "reader": "market_factor_store.current_market",
+                    },
+                    "closing_daily": {
+                        "available": True,
+                        "sessions": 21,
+                        "first_day": "2026-11-02",
+                        "latest_day": "2026-11-30",
+                        "reader": "data_api.read_closing_day",
+                    },
+                }
+            )
+            self.assertIsNotNone(tl_fig)
+            self.assertEqual(len(tl_fig.data), 2)
+
+            st_fig = build_storage_distribution_figure(
+                {
+                    "active_domains": {"opening_auction": {"size_bytes": 10 * 1024 * 1024}},
+                    "legacy_groups": {"legacy_monthly_market": {"count": 100, "size_bytes": 500 * 1024 * 1024}},
+                }
+            )
+            self.assertIsNotNone(st_fig)
+            self.assertEqual(len(st_fig.data), 1)
+
+            auc_fig = build_auction_monthly_figure(
+                [
+                    {
+                        "month": "2026-10",
+                        "days": 18,
+                        "verified_traded": 88000,
+                        "verified_no_trade": 1500,
+                        "flagged": 200,
+                        "total_rows": 89700,
+                        "verified_ratio": 89500 / 89700,
+                    },
+                    {
+                        "month": "2026-11",
+                        "days": 21,
+                        "verified_traded": 105000,
+                        "verified_no_trade": 1600,
+                        "flagged": 180,
+                        "total_rows": 106780,
+                        "verified_ratio": 106600 / 106780,
+                    },
+                ]
+            )
+            self.assertIsNotNone(auc_fig)
+            self.assertEqual(len(auc_fig.data), 4)
 
         # 策略注册表：低成交金额保留运行中，五因子前瞻已标为暂停且折叠归档
         specs = load_strategies()

@@ -19,9 +19,14 @@ from ui.view_state import activate_page, saved
 from ui.stock_notes import use_names
 
 
-@lru_cache(maxsize=1)
-def _report_css() -> str:
+@lru_cache(maxsize=4)
+def _read_report_css(mtime_ns: int) -> str:
     return '<style>' + (ASSETS / 'report.css').read_text(encoding='utf-8') + '</style>'
+
+
+def _report_css() -> str:
+    """按文件修改时间缓存样式，热重载修改 report.css 时即时生效。"""
+    return _read_report_css((ASSETS / 'report.css').stat().st_mtime_ns)
 
 
 def _render_page(page, settings):

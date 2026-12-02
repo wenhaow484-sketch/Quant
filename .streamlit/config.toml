@@ -2,7 +2,9 @@
 address = "127.0.0.1"
 headless = true
 enableStaticServing = false
-fileWatcherType = "none"
+fileWatcherType = "auto"
+runOnSave = true
+folderWatchBlacklist = [".tmp", ".git", ".quant-workbench", "__pycache__"]
 
 [browser]
 gatherUsageStats = false

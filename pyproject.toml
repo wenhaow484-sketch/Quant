@@ -48,6 +48,7 @@ files = [
     "ui/today_workspace.py",
     "ui/warehouse_health.py",
     "ui/auction_quality.py",
+    "ui/data_ops_charts.py",
 ]
 
 [tool.setuptools.packages.find]

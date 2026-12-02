@@ -8,11 +8,13 @@ import streamlit as st
 from quant_core.config import Settings
 from quant_core.data_api import read_auction
 from quant_core.workbench_api import (
+    auction_monthly_series,
     auction_partition_summary,
     auction_release_days,
     auction_verification_summary,
 )
 from ui.components import provenance_bar, stock_code
+from ui.data_ops_charts import CHART_CONFIG, build_auction_monthly_figure
 from ui.report_layout import facts, section
 
 
@@ -45,6 +47,10 @@ def auction_quality_view(settings: Settings) -> None:
             ("总记录数", f"{int(totals.get('total_rows', 0)):,} 行"),
         ]
     )
+
+    monthly_fig = build_auction_monthly_figure(auction_monthly_series(settings))
+    if monthly_fig is not None:
+        st.plotly_chart(monthly_fig, width="stretch", config=CHART_CONFIG)
 
     with st.expander(
         "按核准状态与细类全表核查（展开时按需扫描全库并缓存）",

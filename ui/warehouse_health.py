@@ -11,6 +11,11 @@ from quant_core.config import Settings
 from quant_core.schemas import SCHEMAS
 from quant_core.workbench_api import auction_partition_summary, workspace_health_summary
 from ui.components import provenance_bar
+from ui.data_ops_charts import (
+    CHART_CONFIG,
+    build_asset_timeline_figure,
+    build_storage_distribution_figure,
+)
 from ui.report_layout import facts, section
 
 DOMAIN_LABELS: dict[str, str] = {
@@ -120,6 +125,17 @@ def data_assets_overview(settings: Settings) -> None:
             ),
         ]
     )
+
+    timeline_fig = build_asset_timeline_figure(datasets)
+    storage_fig = build_storage_distribution_figure(audit)
+    if timeline_fig is not None and storage_fig is not None:
+        chart_left, chart_right = st.columns([1.65, 1.0], gap="medium")
+        chart_left.plotly_chart(timeline_fig, width="stretch", config=CHART_CONFIG)
+        chart_right.plotly_chart(storage_fig, width="stretch", config=CHART_CONFIG)
+    elif timeline_fig is not None:
+        st.plotly_chart(timeline_fig, width="stretch", config=CHART_CONFIG)
+    elif storage_fig is not None:
+        st.plotly_chart(storage_fig, width="stretch", config=CHART_CONFIG)
 
     ds_rows = dataset_overview_rows(datasets)
     if ds_rows:
