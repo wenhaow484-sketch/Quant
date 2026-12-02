@@ -29,7 +29,16 @@ check_untyped_defs = true
 ignore_missing_imports = true
 follow_imports = "silent"
 cache_dir = ".tmp/mypy-cache"
-files = ["src/quant_core/security_day.py"]
+files = [
+    "src/quant_core/security_day.py",
+    "src/quant_core/locking.py",
+    "src/quant_core/http_guard.py",
+    "src/quant_core/schemas.py",
+    "src/quant_core/data_api.py",
+    "src/quant_core/universe_rules.py",
+    "src/quant_core/research_stats.py",
+    "ui/components.py",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

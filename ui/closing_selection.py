@@ -2,11 +2,14 @@
 import pandas as pd
 import streamlit as st
 
-from quant_core.closing_holdings import holding_report, save_holdings
+from quant_core.closing_holdings import holding_report, parse_codes, save_holdings
 from quant_core.closing_selection import latest, read_day
 from quant_core.closing_update import latest as latest_quotes
 from quant_core.lab_store import LabStore
+from quant_core.stock_names import annotate, names_for_display
 from quant_core.stock_pools import LABELS
+from quant_core.universe_rules import closing_freshness_status
+from ui.components import provenance_bar
 from ui.report_layout import facts, grid_table, section
 
 
@@ -42,18 +45,30 @@ def _positions(store, signal, snapshot, checks, editable):
         st.info('这一天还没有持仓登记，暂时无法判断哪些持仓掉出前四。')
     if editable:
         version = snapshot['id'] if snapshot else 0
+        has_existing = bool(snapshot and snapshot['codes'])
         editor = st.expander('登记或修改持仓') if snapshot else st.container()
         with editor:
             with st.form(f'closing_holdings_{day}_{version}'):
                 codes = st.text_area(f'{day} 收盘持仓代码', value=' '.join(snapshot['codes']) if snapshot else '',
                                      placeholder='如 000001.SZ、600000.SH', max_chars=4000,
-                                     help='用空格、逗号或换行分隔。清空并保存表示确认空仓。')
+                                     help='用空格、逗号或换行分隔。若原有持仓需清空，请勾选下方确认框。')
+                confirm_clear = (
+                    st.checkbox('确认清空全部已登记持仓（防止误删）', value=False)
+                    if has_existing
+                    else True
+                )
                 if st.form_submit_button('保存持仓'):
                     try:
+                        parsed = parse_codes(codes)
+                        if has_existing and not parsed and not confirm_clear:
+                            raise ValueError('检测到提交为空仓，请先勾选“确认清空全部已登记持仓”后再保存。')
                         save_holdings(store, day, codes, version)
                     except ValueError as exc:
                         st.error(str(exc))
                     else:
+                        names = names_for_display(store.settings)
+                        preview = '、'.join(annotate(c, names) for c in parsed) if parsed else '空仓'
+                        st.success(f'已保存持仓：{preview}')
                         st.rerun()
 
 
@@ -83,14 +98,24 @@ def closing_picks(settings):
         st.info('盘后任务尚未发布首份榜单。')
         return
     close = latest_quotes(settings)
-    if not close or close['as_of'] != archive['as_of']:
-        st.warning(f"排名已发布至 {archive['as_of']}，最新行情为 {close['as_of'] if close else '待核'}。")
+    freshness = closing_freshness_status(close['as_of'] if close else None, archive['as_of'])
+    if freshness['level'] == 'stale':
+        st.error(freshness['message'])
+    elif freshness['level'] == 'warning':
+        st.warning(freshness['message'])
     dates = sorted(archive['days'], reverse=True)
     day = st.selectbox('榜单交易日', dates, key='closing_picks_day_'+pool)
     signal, review = read_day(settings, archive, day)
     store = LabStore(settings)
     snapshot, checks = holding_report(store, archive, signal, review)
     stamp = pd.Timestamp(signal['sealed_at']).tz_convert('Asia/Shanghai')
+    provenance_bar(
+        dataset=f'low_amount_closing_v1/{pool}',
+        as_of=day,
+        generated_at=f'{stamp:%Y-%m-%d %H:%M} CST',
+        sha256=archive['days'][day]['signal']['sha256'],
+        mode=TIMING[signal['timing']],
+    )
     st.caption(f"{day} 收盘榜单 · {TIMING[signal['timing']]} · 实际生成于北京时间 {stamp:%Y-%m-%d %H:%M}"
                + (f" · 下一交易日 {signal['next_session']}" if signal['next_session'] else ''))
     if close and any(d in close['days'] and close['days'][d]['data'] != ref

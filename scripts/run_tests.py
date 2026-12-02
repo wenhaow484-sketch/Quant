@@ -41,13 +41,17 @@ def run():
     with tempfile.TemporaryDirectory(prefix='t', dir=scratch) as directory:
         work = Path(directory)
         config = work / 'settings.toml'
+        workbench = work / 'workbench'
         config.write_text('[paths]\ndata_root=' + json.dumps((work / 'data').as_posix()), encoding='utf-8')
         try:
             tempfile.tempdir = str(work)
             os.chdir(work)
-            with patch.dict(os.environ, {'QUANT_CONFIG': str(config)}):
+            with patch.dict(os.environ, {'QUANT_CONFIG': str(config), 'QUANT_WORKBENCH_DIR': str(workbench)}):
                 os.environ.pop('QUANT_DATA_ROOT', None)
-                synthetic = runner.run(loader.discover(str(root / 'tests')))
+                from quant_core import market_formula_store
+                with patch.object(market_formula_store, '_draft_file',
+                                  lambda: workbench / 'market_formula_draft.json'):
+                    synthetic = runner.run(loader.discover(str(root / 'tests')))
             live = runner.run(loader.real) if loader.real.countTestCases() else None
         finally:
             os.chdir(original_directory)

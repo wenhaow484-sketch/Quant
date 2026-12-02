@@ -5,12 +5,20 @@ import pandas as pd
 import streamlit as st
 
 from quant_core.config import PROJECT_ROOT
+from quant_core.data_api import read_pinned_parquet
 from quant_core.lab_spec import BASE_FEE
 from quant_core.published_experiments import PublicationReader
 from quant_core.stock_pools import FULL, MAIN, LABELS
+from ui.components import capacity_risk_banner, provenance_bar
 from ui.report_layout import heading, grid_table
 from ui.report_sources import SOURCE_ERRORS, source_issue
 from ui.stock_notes import stock_frame
+
+
+@st.cache_data(max_entries=32)
+def _cached_parquet(path: str, digest: str, columns: tuple[str, ...] | None = None) -> pd.DataFrame:
+    _ = digest  # 按文件 SHA-256 绑定缓存键
+    return read_pinned_parquet(path, columns=columns)
 
 STUDY = 'rank_exit_history_v1'
 TITLE = '低成交金额 · 每日排名退出'
@@ -75,7 +83,15 @@ def show_commission_comparison(reader, registered, rule, current, orders):
             if key!=rule and (commission_basis(book)!=commission_basis(current)
                               or book['spec']['costs']['commission']==current['spec']['costs']['commission']):
                 raise ValueError('账本的区间、交易规则或行情不满足单独比较佣金的条件')
-            ledger = orders if key==rule else pd.read_parquet(reader.file(book['outputs']['orders']),columns=['status','gross'])
+            ledger = (
+                orders
+                if key == rule
+                else _cached_parquet(
+                    str(reader.file(book['outputs']['orders'])),
+                    book['outputs']['orders']['sha256'],
+                    ('status', 'gross'),
+                )
+            )
             costs, stats = book['spec']['costs'], book['summary']
             gross = ledger.loc[ledger.status.eq('simulated'),'gross']
             brokerage = (gross*costs['commission']).clip(lower=costs['minimum']).sum()
@@ -105,18 +121,35 @@ def report(settings,rule=None):
 def show_ledger(reader,rec,title=None,registered=None,rule=None,score_label='过去 20 日平均成交金额'):
     spec, stats = rec['spec'],rec['summary']
     heading(title or account_title(spec),commission_label(spec)+' · '+rec['start']+' 至 '+rec['end']+' · 全历史模拟')
+    provenance_bar(
+        dataset=rec.get('kind', STUDY),
+        as_of=rec.get('end'),
+        sha256=rec['outputs']['orders']['sha256'],
+        mode='绑定历史模拟账本',
+    )
     st.write(f'每天收盘按{score_label}排序。最多持有 4 只，买入前 4 名，跌出前 {spec["keep"]} 名次日尝试卖出。买入仅用前一收盘已有空位及现金。')
     if spec.get('no_entry_months') == [1,4]:
         st.write('按开盘成交日期判断，一月和四月暂停买入。已有持仓继续按排名卖出和估值，空位从下一个允许买入的交易日开始补。')
-    orders = pd.read_parquet(reader.file(rec['outputs']['orders']))
+    orders = _cached_parquet(str(reader.file(rec['outputs']['orders'])), rec['outputs']['orders']['sha256'])
     fills = orders.loc[orders.status.eq('simulated')]
     over_day = int(fills.day_volume_share.gt(1).sum())
-    if over_day:
-        st.warning(f'{len(fills):,} 笔模拟成交中有 {over_day:,} 笔超过全天成交量，实际资金无法按该账本完整成交。')
-    a,b,c = st.columns(3)
+    large_fills = int(stats.get('large_fills', fills.day_volume_share.gt(0.01).sum()))
+    stale_at_end = float(stats.get('stale_at_end', 0.0))
+    end_equity = float(stats.get('end_equity', spec['initial'] * (1.0 + stats['net_return'])))
+    capacity_risk_banner(
+        total_fills=len(fills),
+        large_fills=large_fills,
+        over_day_fills=over_day,
+        stale_at_end=stale_at_end,
+        end_equity=end_equity,
+        in_sample_note='历史区间曾用于因子筛选，非严格独立样本外盲测',
+        has_benchmark=False,
+    )
+    a,b,c,d = st.columns(4)
     a.metric('报价模拟累计扣费收益',f"{stats['net_return']:+,.2%}")
     b.metric('全期最大回撤',f"{stats['drawdown']:.2%}")
     c.metric('费用与滑点合计',f"{stats['costs']:,.0f} 元")
+    d.metric('超日量 1% / 超全天量',f"{large_fills:,} / {over_day:,} 笔")
     if registered:
         show_commission_comparison(reader,registered,rule,rec,orders)
     if spec.get('entry_comparison'):
@@ -162,13 +195,15 @@ def show_ledger(reader,rec,title=None,registered=None,rule=None,score_label='过
             grid_table([dict(reason=labels.get(k,k),n=v) for k,v in counts.items()],[('reason','未成交原因'),('n','笔数')])
             st.caption(f"十月末复权锚点 {p['anchored_codes']}/{p['witness_codes']} 只股票。")
             if p['price_rows']!=p['verified_price_rows'] or p['anchored_codes']!=p['witness_codes']:
-                checks = pd.read_parquet(reader.file(outputs['price_checks']))
+                checks = _cached_parquet(
+                    str(reader.file(outputs['price_checks'])), outputs['price_checks']['sha256']
+                )
                 pending = checks.loc[~(checks.anchor_matches & checks.daily_matches)]
                 st.dataframe(stock_frame(pending.rename(columns={'date':'日期','stock_code':'证券代码',
                     'anchor_matches':'锚点匹配','daily_matches':'当日报价匹配'})),hide_index=True)
 
     def table(key):
-        return pd.read_parquet(reader.file(outputs[key]))
+        return _cached_parquet(str(reader.file(outputs[key])), outputs[key]['sha256'])
 
     nav = table('nav').set_index('date')
     st.line_chart(nav.equity.div(spec['initial']).rename('扣费净值'))

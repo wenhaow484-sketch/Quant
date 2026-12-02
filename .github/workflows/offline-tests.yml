@@ -25,9 +25,9 @@ jobs:
         run: python -m pip install -r requirements-research-lab.txt -e ".[workbench,filings,checks]"
       - name: Check active Python code
         run: python -m ruff check src scripts ui tests
-      - name: Check formatting of the security-day reader and views
+      - name: Check formatting of typed boundaries and guardrails
         run: python -m ruff format --check src/quant_core/security_day.py ui/security_day.py tests/test_security_day.py tests/browser_security_day.py
-      - name: Check reader types
+      - name: Check reader and governance types
         run: python -m mypy
       - name: Run isolated synthetic tests
         run: python scripts/run_tests.py

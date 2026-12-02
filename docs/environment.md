@@ -70,6 +70,10 @@ Windows 受限会话在 Streamlit AppTest 建立 asyncio 本机 socketpair 时�
 
 认证信息只从`PANDA_DATA_USERNAME` / `PANDA_DATA_PASSWORD`、兼容的`DEFAULT_USERNAME` / `DEFAULT_PASSWORD`或本地配置的`[pandadata]`节读取。密码和Token不得作为CLI参数、聊天内容、日志或Git文件保存。网关配置即使被`PANDA_DATA_BASE_URL`覆盖，也必须通过官方固定域名、标准端口及无认证信息/路径/查询参数检查。
 
+TeaJoin 中转的 Key 放在同一份本机 `config/local.toml` 的 `[teajoin]` 下，字段名为 `token`。运行 `python scripts/teajoin.py check` 可纯本地核对配置；`probe` 与 `query` 会发送真实外网请求并可能激活 Key 有效期，必须显式附带 `--write`。[连接与龙虎榜查询](lhb.md#teajoin-中转)
+
+iFinD 开盘竞价访问凭据仅通过环境变量 `IFIND_API_ACCESS_TOKEN` / `IFIND_API_REFRESH_TOKEN` 提供，不落盘至仓库文件。个人工作区默认在 `.quant-workbench/`，可通过环境变量 `QUANT_WORKBENCH_DIR` 覆盖（`scripts/run_tests.py` 在合成测试中自动将其隔离至临时目录）。
+
 真实小样本采集需要有效账号、接口权限及可用网关：
 
 ```powershell
@@ -99,7 +103,7 @@ python scripts/warehouse.py sample --write --https-only
 
 适配器去掉 SDK 登录请求中冗余的 Basic Authorization，避免发送可还原原密码的 Basic 头；JSON 登录仍发送用户名和密码 MD5，业务接口仍发送 Token。HTTP 下这些信息缺少传输保护，MD5 和 Token 仍有被截获、重放的风险；去掉 Basic 头不等于获得 HTTPS 保护。若服务拒绝这种登录方式，应报告失败，不能静默恢复 Basic。
 
-网络控制默认240次/分钟、每日4GB上限，串行并统计认证、失败和重试。无法确认供应商计费口径时，按HTTP体×2＋每请求4096字节保守估算，另留100MB外部余量；崩溃或未知传输仍占完整响应预留。该估算不是已核实账单，其他客户端或数据根的用量仍需协调。默认取消单次/月度/全局业务调用次数门槛；旧计划预算和全部已用统计不变。`--max-new-calls 0`明确缓存重放，省略此参数则按所选任务和流量/速率门执行。
+网络控制依据实际接口分模块，分钟与日线各有独立的频率和流量预算，详见[分钟库额度与对账](minute_bars.md#额度与对账)。认证和其他尚未核对额度的接口沿用模板中的保守参数。跨进程账本保留失败、重试及未结请求预留，其他客户端产生的流量需要与账号后台对照。`--max-new-calls 0` 明确指定缓存重放。
 
 此次权限调整完成317项全量离线回归及30项权限/计量专项回归，原测试保留并更新旧权限断言，新增9项测试。覆盖超过旧30/64/7000次门槛、统计跨重启、零请求重放、域名/重定向/Token保护、80%上限、未知传输预留，以及只释放旧次数门槛暂停而不放开质量/身份阻断。使用合成数据并禁止网络；实际新增业务/认证均0，1,517个既有数据文件和台账哈希未变，70个月/209任务冻结计划验证通过，SDK及本地配置未改。此结果仅验证权限和控制机制，不是新的金融数据验收。
 

@@ -10,7 +10,7 @@ import sqlite3
 import subprocess
 from uuid import uuid4
 
-from .config import PROJECT_ROOT, within_root
+from .config import PROJECT_ROOT, within_root, workbench_dir
 from .lab_spec import ARCHIVES, title, variants
 from .lab_studies import Studies, ensure_studies, exists, roots
 from .lake import json_new
@@ -46,7 +46,7 @@ def now():
 class LabStore(Studies):
     def __init__(self,settings):
         self.settings=settings
-        self.workspace=PROJECT_ROOT/'.quant-workbench'
+        self.workspace=workbench_dir(PROJECT_ROOT)
         self.db=self.workspace/'workspace.sqlite3'
         self.output=within_root(settings.warehouse,'models/research_lab_v1')
 

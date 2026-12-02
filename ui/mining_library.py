@@ -6,7 +6,7 @@ import subprocess
 import pandas as pd
 import streamlit as st
 
-from quant_core.config import PROJECT_ROOT
+from quant_core.config import PROJECT_ROOT, workbench_dir
 from quant_core.factor_mining import read_status, release, state_dir
 from quant_core.lab_store import active_process
 from quant_core.locking import exclusive_file_lock
@@ -32,7 +32,7 @@ def launch(settings,horizons,operation):
         python=Path(os.environ.get('QUANT_LAB_PYTHON',env/('Scripts/python.exe' if os.name=='nt' else 'bin/python')))
         if not python.is_file():
             raise ValueError('请配置 QUANT_LAB_PYTHON 研究解释器')
-        log=PROJECT_ROOT/'.quant-workbench'/'mining'/ 'worker.log'
+        log=workbench_dir(PROJECT_ROOT)/'mining'/ 'worker.log'
         log.parent.mkdir(parents=True,exist_ok=True)
         with log.open('ab') as out:
             proc=subprocess.Popen([str(python),'-u','-B',str(PROJECT_ROOT/'scripts/factor_mining.py'),operation,

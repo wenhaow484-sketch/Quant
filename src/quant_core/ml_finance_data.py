@@ -35,6 +35,7 @@ def _check_population(frame,manifest,price_volume_only):
 
 
 def load_month(month,*,settings=None,price_volume_only=False,include_fallback=False,version='v4'):
+    """读取冻结财务发布（注意：因历史兼容默认仍为旧版 v4；新研究请统一改用 quant_core.data_api.read_financial(..., version='latest')）。"""
     reader,release,manifest=_month_reference(month,version,settings)
     refs=manifest['outputs']
     with duckdb.connect(config={'threads':2,'memory_limit':'1000MB'}) as con:

@@ -101,8 +101,8 @@ class RankAccount:
         equity = self.cash + sum(h.mark for h in self.holdings.values())
         if self.cash < -.000001 or len(self.holdings) > self.size or not positive(equity):
             raise ValueError('现金、权益或持仓上限不符')
-        self.nav.append(dict(date=day, cash=self.cash, equity=equity, positions=len(self.holdings),
-                             gross_traded=turnover, costs=costs, stale_value=stale))
+        self.nav.append(dict(date=day, cash=self.cash, equity=equity, stress_equity=equity - stale,
+                             positions=len(self.holdings), gross_traded=turnover, costs=costs, stale_value=stale))
 
 
 def reentries(orders, dates, window=5):
@@ -130,10 +130,19 @@ def reentries(orders, dates, window=5):
 def account_stats(nav, orders, initial):
     values = np.r_[initial, nav.equity.to_numpy()]
     fills = orders.loc[orders.status.eq('simulated')]
+    end_equity = float(values[-1])
+    stale_at_end = float(nav.stale_value.iloc[-1]) if 'stale_value' in nav.columns and len(nav) else 0.0
+    end_stress_equity = (
+        float(nav.stress_equity.iloc[-1])
+        if 'stress_equity' in nav.columns and len(nav)
+        else end_equity - stale_at_end
+    )
     return dict(days=len(nav), net_return=values[-1]/initial-1,
                 drawdown=float((values/np.maximum.accumulate(values)-1).min()),
                 costs=float(nav.costs.sum()), sells=int(fills.side.eq('sell').sum()),
-                failed=int(orders.status.ne('simulated').sum()), end_equity=values[-1],
+                failed=int(orders.status.ne('simulated').sum()), end_equity=end_equity,
+                end_stress_equity=end_stress_equity,
+                stale_share_at_end=stale_at_end / end_equity if end_equity > 0 else 0.0,
                 mean_cash_weight=float((nav.cash/nav.equity).mean()))
 
 

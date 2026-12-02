@@ -2,6 +2,8 @@
 
 以历史时点的沪深普通 A 股为研究范围，保留相关退市证券。仓库包含行情与财务数据工程、因子研究、可复现选股实验、日线撮合账户和本地 Streamlit 工作台。
 
+工作台「数据质量 → 龙虎榜」可按日期、股票和上榜原因查询事件及席位，初始范围与集合竞价对齐。PandaData 历史回补、TeaJoin 查询命令及账户额度见[龙虎榜录入与核对](docs/lhb.md)。
+
 ## 当前研究
 
 - 47 项日线量价假设中，20 项通过两段 IC、RankIC 双门槛并去重入库，8 项在两个后续区间仍双双过线。「因子库 → 单因子准入」可核对所有成功与失败结果，「研究实验」按日期展开实验、训练版本和回测账户。[逐因子证据和六组扣费回测](docs/factor_mining.md)
@@ -16,6 +18,10 @@
 - 加入经公告核验的应计因子后，固定历史对照的成本后日均差为 +0.24 个基点，21 日和 42 日分块区间均跨零。季度财报双向抽样和该项实验可在研究实验目录的历史专题核对。[研究结果与局限](docs/financial_review.md)
 
 ## 快速开始
+
+沪深普通 A 股的普通、后复权 1 分钟线正在按冻结交易日向前回补。在工作台「数据质量 → 分钟行情」可查个股及分钟、日线各自的当日用量。运行 `python scripts/minute_bars.py status --billing` 可查看已登记的日期、行数、缺口和分模块额度。[分钟库与查询示例](docs/minute_bars.md)
+
+iFinD 的每日开盘集合竞价另存为独立日表。在同一页面可查已入库日期的竞价价、股数和金额。运行 `python scripts/opening_auction.py status` 查看当前任务窗口与七年（2020–2026）已发布覆盖进度；程序读数统一推荐调用 `quant_core.data_api.read_auction()`（默认 `verified_only=True`）。[开盘竞价查询与字段](docs/opening_auction.md)
 
 在仓库根目录使用 Python 3.12。首次使用时根据模板建立本机配置。若已有本地配置，请直接检查数据根。
 
@@ -57,7 +63,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\workbench.ps1 -Act
 | `docs/`、`archive/` | 实现与证据说明，历史本机归档 |
 | `<data_root>/warehouse_v1/` | Raw、Core、Mart、模型、质量报告与 DuckDB 目录 |
 
-新任务先读[工作规范](AGENTS.md)、[当前状态](docs/PROJECT_STATE.md)及[长期路线](docs/ROADMAP.md)。本轮评审的完成范围和暂缓理由见[建议逐项交付](docs/review_delivery.md)。系统边界见[架构](docs/architecture.md)。字段、单位、修订和历史可得时间见[数据契约](docs/data_contract.md)及[数据字典](docs/data_dictionary.md)。未决风险见[问题清单](docs/open_issues.md)。
+新任务冷启动只需先读[工作规范](AGENTS.md)、[当前状态快照](docs/PROJECT_STATE.md)及[术语对照表](docs/glossary.md)，其余长文档按任务域按需查阅。程序读取已发布数据统一推荐 `quant_core.data_api` 与机器可读契约 `quant_core.schemas`。本轮评审的完成范围和暂缓理由见[建议逐项交付](docs/review_delivery.md)。系统边界见[架构](docs/architecture.md)。字段、单位、修订和历史可得时间见[数据契约](docs/data_contract.md)及[数据字典](docs/data_dictionary.md)。未决风险见[问题清单](docs/open_issues.md)。
 
 ## 回测时序与研究契约对照
 

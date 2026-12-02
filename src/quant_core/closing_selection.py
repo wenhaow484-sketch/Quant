@@ -3,9 +3,9 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
+import duckdb
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
 
 from . import closing_update
 from .config import PROJECT_ROOT
@@ -99,8 +99,13 @@ def mark_previous(top, bars):
     return dict(rows=rows, summary=summary)
 
 
-def _read(reader, ref, columns):
-    return pq.ParquetFile(reader.file(ref)).read(columns=columns).to_pandas()
+def _read(reader, ref, columns=None):
+    projection = '*' if columns is None else ','.join('"' + str(c).replace('"', '""') + '"' for c in columns)
+    with duckdb.connect() as con:
+        return con.execute(
+            f'SELECT {projection} FROM read_parquet(?, hive_partitioning=false)',
+            [str(reader.file(ref))],
+        ).df()
 
 
 class ClosingInputs:
@@ -278,7 +283,7 @@ def publish_pools(settings, *, through=None, pool='both'):
             if 'signal' not in entry:
                 parent = full['days'][day]['signal']
                 signal = reader.json(parent)
-                ranks = pool_ranks(pq.ParquetFile(reader.file(signal['data'])).read().to_pandas(), MAIN)
+                ranks = pool_ranks(_read(reader, signal['data']), MAIN)
                 sources = signal['sources'] | dict(full_signal=parent, pool=MAIN, pool_contract='shsz_ordinary_except_star_v1')
                 path = settings.mart / KIND / MAIN / day / (digest(sources) + '.parquet')
                 data = save_partition(settings, ranks, path)

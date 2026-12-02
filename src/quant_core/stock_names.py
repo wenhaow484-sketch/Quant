@@ -6,7 +6,6 @@ import re
 
 import duckdb
 import pandas as pd
-import pyarrow.parquet as pq
 
 from .config import PROJECT_ROOT
 from .locking import exclusive_file_lock
@@ -62,7 +61,9 @@ def _raw_names(reader, receipt, observations, *, day=None, wanted=None, first=No
         return
     file = reader.file(dict(path=meta['parquet_path'],sha256=meta['parquet_sha256']))
     cols = ['symbol','name'] + ([] if day else ['date'])
-    frame = pq.ParquetFile(file).read(columns=cols).to_pandas()
+    projection = ','.join('"' + c + '"' for c in cols)
+    with duckdb.connect() as con:
+        frame = con.execute(f'SELECT {projection} FROM read_parquet(?, hive_partitioning=false)', [str(file)]).df()
     if wanted is not None:
         frame = frame.loc[frame.symbol.isin(wanted)]
     frame = frame.loc[frame.name.notna() & frame.name.astype(str).str.strip().ne('')].copy()
@@ -156,7 +157,11 @@ def publish_names(settings):
             changed = sorted(sources)
         for d in changed:
             entry = close['days'][d]
-            rows = pq.ParquetFile(reader.file(entry['data'])).read(columns=['stock_code','identity_warning']).to_pandas()
+            with duckdb.connect() as con:
+                rows = con.execute(
+                    'SELECT stock_code, identity_warning FROM read_parquet(?, hive_partitioning=false)',
+                    [str(reader.file(entry['data']))],
+                ).df()
             codes = set(rows.stock_code)
             for code,warning in rows.itertuples(index=False,name=None):
                 if pd.isna(warning) or warning:

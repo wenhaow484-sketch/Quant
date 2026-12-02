@@ -1,5 +1,27 @@
 # 第一版数据字典与字段映射
 
+`lhb_events` 是上榜事件，`lhb_seats` 是原报买卖排名、累计与空席位占位，`lhb_coverage` 保存每个接口、每个日期的接收及补查状态。席位上的 `event_match` 记录与榜单的对应依据。[龙虎榜字段与时间](lhb.md#字段与时间)
+
+竞价的 `source_channel` 记录采用的接口。`confirmation_sha256` 可追溯用于核对股数的另一条回包。`screen_volume_as_reported`、`screen_amount_as_reported` 和 `screen_raw_sha256` 保留智能选股原始报价及回包指纹。[竞价字段及单位](opening_auction.md#数据及时间)
+
+小成交量复核的分区增加 `named_review_outcome` 和 `named_review_raw_sha256`，可区分两条行情回包均报零、点名报零、两边股数相同、点名修订股数及冲突或精度待核。已确认的数值来自 `source_channel`，智能选股原报值单独保留。[竞价字段及单位](opening_auction.md#数据及时间)
+
+旧 iFinD 账号后续复核的来源、回包和原始股数另存为 `free_review_channel`、`free_review_raw_sha256` 和 `free_reported_volume_shares`，复核结果在 `free_review_outcome`。明确零股折合零元，正数按当天不复权开盘价计算金额。[竞价字段及单位](opening_auction.md#数据及时间)
+
+独立日表 `opening_auction_daily` 每个交易日、每只证券一行，记录 iFinD 开盘集合竞价股数、人民币成交额、核验后的成交价及来源。`amount_basis` 区分供应商原值、按开盘价计算和预览明确报零。[竞价字段、单位和状态](opening_auction.md#数据及时间)
+
+正式视图用 `verification_status` 区分 `verified`、`screen_unverified` 和 `unavailable`。暂采行的 `status` 为 `screen_provisional`，`screen_publication_sha256` 指向本版暂采清单。原始状态保存在 `screen_prior_status`，原报股数和金额分别保存在 `screen_volume_as_reported`、`screen_amount_as_reported`，`screen_amount_differs` 标记原报金额与计算金额的差异。
+
+`minute_post_derived` 提供单列来源标识「推算后复权」和逐价字段。以收盘为例，`close` 是选定值，`close_lower`、`close_upper` 是可行上下界，`close_is_unique` 表示上下界相等。开、高、低使用同一组后缀。[字段、数据来源与验收](minute_bars.md#推算后复权)
+
+普通和后复权 1 分钟的字段、版本键、可用单位及逐证券日状态见[分钟字段映射](minute_bars.md#字段与验收)。
+
+`ifind_amount_basis=snapshot_cumulative_within_half_yuan` 表示逐一核对 240 个分钟终点的快照累计股数和成交额，累计股数一致，整数元累计额与快照相差至多半元且收盘总额相同。按实际精度保留原始金额。[快照与分钟终点的口径](minute_bars.md#八个剩余证券日的分钟价差)
+
+`minute_coverage` 中，`opening_check`、`first_traded_at` 和 `leading_empty_minutes` 记录采用的日开盘核对方法、首个有成交分钟及此前的空分钟数。`ifind_daily_trades` 与 `ifind_amount_basis` 分别给出 iFinD 全天成交笔数和成交额的比较精度。只有经此核对收录的普通分钟记录才有这组覆盖字段。[取值和验收条件](minute_bars.md#首个有成交分钟的独立核对)
+
+`minute_rechecked_bars` 提供有单股回包佐证的复查分钟线。`price_source` 标示「供应商单股复查」，`quality_status` 沿用正式覆盖表标记，`has_trades` 表示该分钟的 `num_trades` 大于零。[复查范围及价格口径](minute_bars.md#历史超时请求的逐股复查)
+
 财务补缺研究版的 `ordinary_book_cny` 是截至信号日已核对的归母普通股账面净资产，保留正负号。按归母权益减去计入权益的优先股、永续债及其他非普通权益，或以同一版合并权益明细核对。BP 分母仍用同日供应商正市值。利润率所用的 `assets_prior_end_cny`、`parent_equity_prior_end_cny` 对应上年同一季度的期末，须区分年末比较列、调整后期初和同季度期末。[字段来源、案例与读取命令](target_recovery_v1.md)
 
 V9 沿用八个模型列及其单位。在 `component_use` 中，`part` 为金额所属期末，`carrier` 为承载金额的报告期，`pub` 为这版金额的公告日，`last_day` 为其可用于研究的最后信号日（含当天）。`received` 记载来源取得时间。合并表金额统一为人民币元。实际修复旧值时，`fixes` 记录旧金额、新金额、来源及适用区间，`feature_changes` 按证券日列出依赖它的因子怎样变化。`gap_decisions` 保存每项尚缺及已恢复的理由，`opening_reconciliations` 保留同一原页中上年末与调整后期初的两列及供应商版本。[V9 口径、原页例子及验收](ml_complete_v9.md)

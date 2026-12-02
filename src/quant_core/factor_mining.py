@@ -3,9 +3,9 @@ import json
 import os
 from pathlib import Path
 
+import duckdb
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
 
 from .lab_store import digest, now
 from .lake import json_new, parquet_new, sha256
@@ -16,6 +16,13 @@ from .mining_labels import MiningLabels
 from .mining_panel import MiningPanel
 from .mining_stats import aggregate, choose, clean_table, daily_stats, paired_stats, stability
 from .published_experiments import PublicationReader
+
+
+def _read_parquet(path, columns=None):
+    """通过 DuckDB 读取 Parquet，避免在 pandadata（NumPy 1.26）环境中触发 PyArrow 导入冲突。"""
+    projection = '*' if columns is None else ','.join('"' + str(c).replace('"', '""') + '"' for c in columns)
+    with duckdb.connect() as db:
+        return db.execute(f'SELECT {projection} FROM read_parquet(?, hive_partitioning=false)', [str(path)]).df()
 
 SCREEN = ('2013-01-01','2020-12-31')
 CONFIRM = ('2021-01-01','2023-12-31')
@@ -87,14 +94,14 @@ class Study:
             receipt = file.with_suffix('.json')
             if receipt.is_file():
                 path = self.reader.file(json.loads(receipt.read_bytes()))
-                daily = pd.read_parquet(path)
+                daily = _read_parquet(path)
             else:
                 p = self.panel.partition(month)
                 l = self.labels.partition(month)
                 names = sorted({k for group in by_h.values() for k in group})
                 cols = ['security_id','stock_code','trade_date','entry_candidate']
-                features = pq.ParquetFile(self.reader.file(p['data'])).read(columns=cols+names).to_pandas()
-                labels = pd.read_parquet(self.reader.file(l['data']))
+                features = _read_parquet(self.reader.file(p['data']), cols + names)
+                labels = _read_parquet(self.reader.file(l['data']))
                 daily = daily_stats(features,labels,by_h,span[1])
                 self.save_table(file,daily)
             collected.append(daily)
@@ -123,7 +130,7 @@ class Study:
             if not receipt.is_file():
                 ref = self.panel.partition(month)['data']
                 columns = ['trade_date','entry_candidate',*existing,*ordered]
-                frame = pd.read_parquet(self.reader.file(ref),columns=columns)
+                frame = _read_parquet(self.reader.file(ref), columns)
                 rows = []
                 for _,day in frame.loc[frame.entry_candidate].groupby('trade_date'):
                     for i,name in enumerate(ordered):
@@ -135,7 +142,7 @@ class Study:
                 table = pd.DataFrame(rows,columns=['factor','peer','abs_rank']).groupby(['factor','peer'],as_index=False).agg(
                     value=('abs_rank','sum'),days=('abs_rank','size'))
                 self.save_table(path,table)
-            parts.append(pd.read_parquet(self.reader.file(json.loads(receipt.read_bytes()))))
+            parts.append(_read_parquet(self.reader.file(json.loads(receipt.read_bytes()))))
             self.update(stage='deduplicate',month=month)
         table = pd.concat(parts,ignore_index=True).groupby(['factor','peer']).sum()
         return table.value.div(table.days).to_dict()

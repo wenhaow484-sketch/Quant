@@ -102,7 +102,7 @@ data_root/
 
 2026-10-28[容量阶段](bulk_capacity_results.md)复用TaskStore/Raw，新增独立state/bulk_capacity_202306_v1.duckdb，campaign与30次预算固定，输入发布/样本/业务参数冻结；实际28次请求，旧台账不迁移。bulk_capacity及runner实现逐档拆分/重复、按预期键验证、容量类异常拆小和限流/日限额延期恢复；预期按来源引用运行时展开，避免台账重复存大键列表。容量试验不调用Core/Mart发布，剩余全市场只保存不可执行优化计划。
 
-provider的安全opener共用request_control：按warehouse的api_control.duckdb持久管理请求启动、上海日期流量预留及冷却；认证、失败和重试均计数。默认240/min、4GB保守估算上限和100MB外部余量，单响应64MiB；未知计费按HTTP体×2加每请求4096字节估算，崩溃仍占完整响应预留。OS文件锁跨进程管理同一warehouse，不记录体内容、认证头、账号或Token，不修改SDK。估算不保证等于账户账单，其他客户端/数据根仍须协调用量。
+provider 的入口通过同一数据仓库的 `api_control.duckdb` 和操作系统文件锁协调请求。A 股分钟、日线的频率、冷却和日流量各自计算；两模块以实收响应正文和未结响应预留估算用量。认证与其他尚未核对额度的接口沿用 240 次/分钟、4 GB/日和原有保守估算。账本保存字节数与请求编号，凭编号可与单独保存的来源回执对照。其他客户端或数据根的用量需另行与账号后台核对。[分模块计量](minute_bars.md#额度与对账)
 
 2026-11-01起采用AGENTS.md的项目长期采集权限，取消30/64次单次、100次月度和7000次全局等默认累计次数门槛。TaskStore/CollectionBudget仍在请求前持久记录尝试，保留原预算字段、campaign绑定、失败和恢复历史，不改冻结计划或清零。历史budget及execution_authorized字段不再充当逐次许可，运行用量报告列budget_enforced=false；独立运行可显式设置max_new_calls，None为无限次数、0为仅缓存。恢复仅释放已退休次数/授权门槛造成的暂停并记事件，不释放质量、身份或供应商限流暂停，不重置任务尝试次数。同一已绑定campaign仍需原调度上下文维护全局统计，不能绕开台账。
 

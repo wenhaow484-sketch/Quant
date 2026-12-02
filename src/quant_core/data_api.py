@@ -1,0 +1,313 @@
+"""面向研究、工作台与 AI 代理的唯一权威只读数据门面（Golden Path）。
+
+统一收口日线收盘、1 分钟行情、开盘集合竞价、PIT 财务特征与龙虎榜的只读查询入口，
+屏蔽底层多套历史发布指针、默认旧版本陷阱（如 ml_finance_data 默认 v4）与空研究视图（lake research.*）。
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pandas as pd
+
+from .config import PROJECT_ROOT, Settings, load_settings
+
+READ_DUCKDB_CONFIG: dict[str, str | bool | int | float | list[str]] = {
+    "threads": 2,
+    "memory_limit": "384MB",
+    "temp_directory": "",
+    "autoload_known_extensions": False,
+    "autoinstall_known_extensions": False,
+}
+
+
+def read_pinned_parquet(
+    path: Path | str,
+    *,
+    columns: list[str] | tuple[str, ...] | None = None,
+) -> pd.DataFrame:
+    """以受限内存的 DuckDB 只读读取已验哈希 Parquet，供 UI 与研究复用（零 PyArrow 依赖）。"""
+    projection = "*" if columns is None else ",".join('"' + str(c).replace('"', '""') + '"' for c in columns)
+    with duckdb.connect(config=READ_DUCKDB_CONFIG) as con:
+        return con.execute(
+            f"SELECT {projection} FROM read_parquet(?, hive_partitioning=false)",
+            [str(path)],
+        ).df()
+
+FINANCIAL_LATEST_VERSION = "target_recovery_v1"
+SUPPORTED_FINANCIAL_VERSIONS: tuple[str, ...] = (
+    "latest",
+    "target_recovery_v1",
+    "v9",
+    "v8",
+    "v7",
+    "v6",
+    "v5",
+    "v4",
+)
+
+
+def _resolve_settings(settings: Settings | None) -> Settings:
+    return load_settings() if settings is None else settings
+
+
+def read_closing_day(
+    settings: Settings | None = None,
+    day: str | None = None,
+) -> pd.DataFrame:
+    """读取已发布盘后日线（默认最新已发布收盘日），按 stock_code 升序返回。"""
+    from . import closing_update
+
+    resolved = _resolve_settings(settings)
+    release = closing_update.latest(resolved)
+    if not release:
+        raise FileNotFoundError("尚无已发布的盘后收盘数据（closing_update_v1）")
+    target = day or release["as_of"]
+    if target not in release["days"]:
+        raise KeyError(f"盘后发布中不包含交易日 {target}（当前范围 {release['dates'][0]}..{release['as_of']}）")
+    frame = closing_update.load_day(resolved, target, release=release)
+    frame.attrs["dataset"] = "closing_update_v1"
+    frame.attrs["trade_date"] = target
+    frame.attrs["release_sha256"] = release["release"]["sha256"]
+    return frame
+
+
+def read_closing_range(
+    settings: Settings | None = None,
+    *,
+    day_from: str,
+    day_to: str,
+    symbols: list[str] | tuple[str, ...] | None = None,
+) -> pd.DataFrame:
+    """按日期区间读取已发布的盘后日线分区并合并，支持股票代码过滤。"""
+    from . import closing_update
+
+    start = date.fromisoformat(day_from).isoformat()
+    end = date.fromisoformat(day_to).isoformat()
+    if start > end:
+        raise ValueError("day_from 不能晚于 day_to")
+    resolved = _resolve_settings(settings)
+    release = closing_update.latest(resolved)
+    if not release:
+        raise FileNotFoundError("尚无已发布的盘后收盘数据（closing_update_v1）")
+    days = [d for d in release["dates"] if start <= d <= end]
+    if not days:
+        return pd.DataFrame()
+    wanted = {code.strip().upper() for code in symbols} if symbols else None
+    parts: list[pd.DataFrame] = []
+    for day in days:
+        frame = closing_update.load_day(resolved, day, release=release)
+        if wanted is not None:
+            frame = frame.loc[frame["stock_code"].isin(wanted)]
+        parts.append(frame)
+    result = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+    result.attrs["dataset"] = "closing_update_v1"
+    result.attrs["range"] = (days[0], days[-1])
+    result.attrs["release_sha256"] = release["release"]["sha256"]
+    return result
+
+
+def read_minute(
+    settings: Settings | None = None,
+    *,
+    day_from: str,
+    day_to: str,
+    adjustment: str = "plain",
+    symbol: str | None = None,
+    limit: int = 1000,
+) -> pd.DataFrame:
+    """只读查询已验收的 1 分钟行情分区（plain / post / coverage / post_derived）。"""
+    from . import minute_catalog
+
+    resolved = _resolve_settings(settings)
+    rows = minute_catalog.bars(
+        resolved,
+        date.fromisoformat(day_from).isoformat(),
+        date.fromisoformat(day_to).isoformat(),
+        adjustment,
+        symbol=symbol.strip().upper() if symbol else None,
+        limit=limit,
+    )
+    frame = pd.DataFrame(rows)
+    frame.attrs["dataset"] = "stock_minute_v1"
+    frame.attrs["adjustment"] = adjustment
+    return frame
+
+
+def read_auction(
+    settings: Settings | None = None,
+    *,
+    day_from: str,
+    day_to: str,
+    stock_code: str | None = None,
+    verified_only: bool = True,
+    limit: int = 6000,
+) -> pd.DataFrame:
+    """只读查询正式开盘集合竞价视图。
+
+    默认 verified_only=True，仅返回独立核准行（status IN ('traded', 'no_trade') 且非 screen_unverified），
+    避免研究代码在不知情的情况下混入智能选股暂采报价。
+    """
+    from . import opening_auction
+
+    start = date.fromisoformat(day_from).isoformat()
+    end = date.fromisoformat(day_to).isoformat()
+    if start > end:
+        raise ValueError("day_from 不能晚于 day_to")
+    if not 1 <= limit <= 200_000:
+        raise ValueError("limit 须在 1 到 200,000 之间")
+    resolved = _resolve_settings(settings)
+    db_file = resolved.state / (opening_auction.KIND + ".duckdb")
+    if not db_file.is_file():
+        return pd.DataFrame()
+    clauses = ["trade_date BETWEEN ? AND ?"]
+    params: list[Any] = [start, end]
+    if stock_code:
+        clauses.append("stock_code = ?")
+        params.append(stock_code.strip().upper())
+    with opening_auction.catalog(resolved, read_only=True) as db:
+        has_public = bool(
+            db.execute("SELECT 1 FROM duckdb_views() WHERE view_name='opening_auction_daily'").fetchone()
+        )
+        if not has_public:
+            return pd.DataFrame()
+        cols = [row[0] for row in db.execute("DESCRIBE opening_auction_daily").fetchall()]
+        has_verification = "verification_status" in cols
+        if verified_only:
+            if has_verification:
+                clauses.append("verification_status = 'verified'")
+            else:
+                clauses.append("status IN ('traded', 'no_trade')")
+        where = " AND ".join(clauses)
+        frame = db.execute(
+            f"SELECT * FROM opening_auction_daily WHERE {where} ORDER BY trade_date, stock_code LIMIT ?",
+            [*params, limit],
+        ).df()
+    frame.attrs["dataset"] = opening_auction.KIND
+    frame.attrs["verified_only"] = verified_only
+    return frame
+
+
+def read_financial(
+    settings: Settings | None = None,
+    *,
+    month: str,
+    version: str = "latest",
+    price_volume_only: bool = False,
+    include_fallback: bool = False,
+) -> pd.DataFrame:
+    """按不可变发布读取月度 PIT 财务特征。
+
+    version='latest' 自动路由至当前最新已核验版本（target_recovery_v1），
+    彻底消除 ml_finance_data.load_month 默认退回旧版 v4 的隐患。
+    """
+    if version not in SUPPORTED_FINANCIAL_VERSIONS:
+        raise ValueError(f"不支持的财务发布版本 {version}，可选: {SUPPORTED_FINANCIAL_VERSIONS}")
+    resolved = _resolve_settings(settings)
+    actual_version = FINANCIAL_LATEST_VERSION if version == "latest" else version
+    if actual_version == "target_recovery_v1":
+        if include_fallback:
+            raise ValueError("target_recovery_v1 不支持 include_fallback；请显式指定 v4..v9")
+        from . import target_recovery_panel
+
+        frame = target_recovery_panel.load_month(resolved, month, price_volume_only=price_volume_only)
+        frame.attrs["dataset"] = "target_recovery_v1"
+        frame.attrs["month"] = month
+        return frame
+    from . import ml_finance_data
+
+    frame = ml_finance_data.load_month(
+        month,
+        settings=resolved,
+        price_volume_only=price_volume_only,
+        include_fallback=include_fallback,
+        version=actual_version,
+    )
+    frame.attrs["dataset"] = f"ml_finance_{actual_version}"
+    return frame
+
+
+def read_lhb(
+    settings: Settings | None = None,
+    *,
+    day: str | None = None,
+    symbol: str | None = None,
+    day_from: str | None = None,
+    day_to: str | None = None,
+) -> dict[str, pd.DataFrame]:
+    """只读查询已发布龙虎榜事件、席位与覆盖表，返回 DataFrame 字典。"""
+    from . import lhb_catalog, lhb_collect
+
+    resolved = _resolve_settings(settings)
+    if not lhb_catalog.db_path(resolved).is_file():
+        return {"events": pd.DataFrame(), "seats": pd.DataFrame(), "coverage": pd.DataFrame()}
+    result = lhb_catalog.query(
+        resolved,
+        day=day,
+        symbol=symbol,
+        first=day_from or lhb_collect.START,
+        last=day_to or lhb_collect.END,
+    )
+    return {
+        "events": pd.DataFrame(result["events"]),
+        "seats": pd.DataFrame(result["seats"]),
+        "coverage": pd.DataFrame(result["coverage"]),
+    }
+
+
+def dataset_inventory(settings: Settings | None = None) -> dict[str, dict[str, Any]]:
+    """返回当前数据仓内各正式域的只读可用状态与推荐读入口，供新会话 AI 快速摸底。"""
+    from . import closing_update, lhb_catalog, minute_catalog, opening_auction
+
+    resolved = _resolve_settings(settings)
+    inventory: dict[str, dict[str, Any]] = {}
+
+    closing = closing_update.latest(resolved)
+    inventory["closing_daily"] = {
+        "available": closing is not None,
+        "sessions": len(closing["dates"]) if closing else 0,
+        "first_day": closing["dates"][0] if closing and closing["dates"] else None,
+        "latest_day": closing["as_of"] if closing else None,
+        "reader": "quant_core.data_api.read_closing_day / read_closing_range",
+    }
+
+    minute_db = minute_catalog.location(resolved)
+    minute_parts = minute_catalog.partitions(resolved, "2000-01-01", "2100-01-01") if minute_db.is_file() else []
+    inventory["minute_bars"] = {
+        "available": bool(minute_parts),
+        "sessions": len(minute_parts),
+        "first_day": minute_parts[-1]["day"] if minute_parts else None,
+        "latest_day": minute_parts[0]["day"] if minute_parts else None,
+        "reader": "quant_core.data_api.read_minute",
+    }
+
+    auction_releases = opening_auction.releases(resolved)
+    auction_days = sorted(auction_releases)
+    inventory["opening_auction"] = {
+        "available": bool(auction_days),
+        "sessions": len(auction_days),
+        "first_day": auction_days[0] if auction_days else None,
+        "latest_day": auction_days[-1] if auction_days else None,
+        "reader": "quant_core.data_api.read_auction(verified_only=True)",
+    }
+
+    lhb_info = lhb_catalog.status(resolved, billing=False) if lhb_catalog.db_path(resolved).is_file() else None
+    inventory["lhb"] = {
+        "available": bool(lhb_info and lhb_info.get("sessions")),
+        "sessions": int(lhb_info["sessions"]) if lhb_info else 0,
+        "first_day": str(lhb_info["first"]) if lhb_info and lhb_info.get("first") else None,
+        "latest_day": str(lhb_info["last"]) if lhb_info and lhb_info.get("last") else None,
+        "reader": "quant_core.data_api.read_lhb",
+    }
+
+    target_pin = Path(PROJECT_ROOT) / "config" / "target_recovery_release_v1.json"
+    v9_pin = Path(PROJECT_ROOT) / "config" / "ml_complete_release_v9.json"
+    inventory["financial_pit"] = {
+        "available": target_pin.is_file() or v9_pin.is_file(),
+        "latest_version": FINANCIAL_LATEST_VERSION if target_pin.is_file() else ("v9" if v9_pin.is_file() else None),
+        "reader": "quant_core.data_api.read_financial(month=..., version='latest')",
+    }
+    return inventory

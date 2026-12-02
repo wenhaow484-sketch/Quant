@@ -73,7 +73,7 @@ def main():
     result = dict(as_of=release['as_of'], sessions=len(release['dates']), latest_day=release['summary'][-1],
                   pending=[s['trade_date'] for s in release['summary'] if s['retry_pending']])
     if args.command == 'status':
-        import pyarrow.parquet as pq
+        import duckdb
         from quant_core.closing_selection import latest as latest_selection
         from quant_core.published_experiments import PublicationReader
         pools = [MAIN,FULL] if args.pool=='both' else [args.pool]
@@ -81,7 +81,8 @@ def main():
         result['selection'] = result['selections'][pools[0]]
         names = names_for_display(settings)
         path = PublicationReader(settings).file(release['days'][release['as_of']]['data'])
-        codes = pq.ParquetFile(path).read(columns=['stock_code']).column('stock_code').to_pylist()
+        with duckdb.connect() as db:
+            codes = [row[0] for row in db.execute('SELECT stock_code FROM read_parquet(?)', [str(path)]).fetchall()]
         result['display_names'] = dict(date=release['as_of'],matched=sum(bool(names.get(c)) for c in codes),
                                        total=len(codes),historical_matched=sum(map(bool,names.values())),historical_total=len(names))
     show(result)

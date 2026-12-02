@@ -11,6 +11,7 @@ python scripts/closing_update.py plan
 python scripts/closing_update.py update
 python scripts/closing_update.py predict --pool both
 python scripts/closing_update.py status --pool both
+python scripts/opening_auction.py after-close --write
 ```
 
 `plan` 只读，列出截至最近收盘日缺少的日期和待复查的日期。`update --through 2026-11-25` 限定已收盘截止日，`update --retry-day YYYY-MM-DD` 复查指定日。实现或口径更新后可用 `--recheck-from YYYY-MM-DD` 配合截止日重算可核对的区间，再发布独立版本。`receive-quotes` 可单独接收待补交易日的报价和状态。正式行情月末之后的新交易日按日发布，首期从 2026 年 11 月起。月内收盘更新与既有的整月验收使用独立发布清单。
