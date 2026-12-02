@@ -236,6 +236,47 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
         self.assertGreaterEqual(len(auc_cols), 3)
         self.assertTrue(all("auction" in row["字段名"].casefold() for row in auc_cols))
 
+        # 资产总览表完整区分「历史日线整月归档」与「盘后当月逐日增量」，并展示财务月份范围
+        overview_rows = ui.warehouse_health.dataset_overview_rows(
+            {
+                "historical_daily": {
+                    "available": True,
+                    "months": 178,
+                    "core_months": 179,
+                    "first_month": "2012-01",
+                    "latest_month": "2026-10",
+                    "reader": "market_factor_store.current_market",
+                },
+                "closing_daily": {
+                    "available": True,
+                    "sessions": 21,
+                    "first_day": "2026-11-02",
+                    "latest_day": "2026-11-30",
+                    "reader": "data_api.read_closing_day",
+                },
+                "financial_pit": {
+                    "available": True,
+                    "latest_version": "target_recovery_v1",
+                    "months": 70,
+                    "first_month": "2021-01",
+                    "latest_month": "2026-10",
+                    "reader": "data_api.read_financial",
+                },
+                "early_financial": {
+                    "available": True,
+                    "months": 108,
+                    "first_month": "2012-01",
+                    "latest_month": "2020-12",
+                    "reader": "early_financial_live.current",
+                },
+            }
+        )
+        by_domain = {r["数据域"]: r["覆盖范围"] for r in overview_rows}
+        self.assertIn("2012-01 .. 2026-10（178 月", by_domain["历史日线行情与标签（整月归档）"])
+        self.assertIn("接续 2026-10 整月归档", by_domain["盘后日线与估值（当月逐日增量）"])
+        self.assertIn("2021-01 .. 2026-10（70 月 · target_recovery_v1）", by_domain["PIT 财务与估值特征（主区）"])
+        self.assertIn("2012-01 .. 2020-12（108 月）", by_domain["早期财务三表底稿与市值（历史回补）"])
+
         # 策略注册表：低成交金额保留运行中，五因子前瞻已标为暂停且折叠归档
         specs = load_strategies()
         grouped = partition_strategies(specs)

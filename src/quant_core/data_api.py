@@ -303,11 +303,40 @@ def read_lhb(
 
 
 def dataset_inventory(settings: Settings | None = None) -> dict[str, dict[str, Any]]:
-    """返回当前数据仓内各正式域的只读可用状态与推荐读入口，供新会话 AI 快速摸底。"""
-    from . import closing_update, lhb_catalog, minute_catalog, opening_auction
+    """返回当前数据仓内各正式域的只读可用状态与推荐读入口，供新会话 AI 与工作台快速摸底。"""
+    import json
+
+    from . import (
+        closing_update,
+        early_financial_live,
+        lhb_catalog,
+        market_factor_store,
+        minute_catalog,
+        opening_auction,
+    )
+    from .published_experiments import PublicationReader
 
     resolved = _resolve_settings(settings)
+    reader = PublicationReader(resolved)
     inventory: dict[str, dict[str, Any]] = {}
+
+    hist_months: list[str] = []
+    hist_core_months = 0
+    try:
+        _, mf_body = market_factor_store.current_market(resolved)
+        if isinstance(mf_body, dict):
+            hist_months = sorted(str(m) for m in (mf_body.get("months") or {}))
+            hist_core_months = len(mf_body.get("core_months") or {})
+    except (OSError, ValueError, KeyError):
+        hist_months = []
+    inventory["historical_daily"] = {
+        "available": bool(hist_months),
+        "months": len(hist_months),
+        "core_months": hist_core_months or len(hist_months),
+        "first_month": hist_months[0] if hist_months else None,
+        "latest_month": hist_months[-1] if hist_months else None,
+        "reader": "quant_core.market_factor_store.current_market / market_factor_sources",
+    }
 
     closing = closing_update.latest(resolved)
     inventory["closing_daily"] = {
@@ -318,16 +347,6 @@ def dataset_inventory(settings: Settings | None = None) -> dict[str, dict[str, A
         "reader": "quant_core.data_api.read_closing_day / read_closing_range",
     }
 
-    minute_db = minute_catalog.location(resolved)
-    minute_parts = minute_catalog.partitions(resolved, "2000-01-01", "2100-01-01") if minute_db.is_file() else []
-    inventory["minute_bars"] = {
-        "available": bool(minute_parts),
-        "sessions": len(minute_parts),
-        "first_day": minute_parts[-1]["day"] if minute_parts else None,
-        "latest_day": minute_parts[0]["day"] if minute_parts else None,
-        "reader": "quant_core.data_api.read_minute",
-    }
-
     auction_releases = opening_auction.releases(resolved)
     auction_days = sorted(auction_releases)
     inventory["opening_auction"] = {
@@ -336,6 +355,16 @@ def dataset_inventory(settings: Settings | None = None) -> dict[str, dict[str, A
         "first_day": auction_days[0] if auction_days else None,
         "latest_day": auction_days[-1] if auction_days else None,
         "reader": "quant_core.data_api.read_auction(verified_only=True)",
+    }
+
+    minute_db = minute_catalog.location(resolved)
+    minute_parts = minute_catalog.partitions(resolved, "2000-01-01", "2100-01-01") if minute_db.is_file() else []
+    inventory["minute_bars"] = {
+        "available": bool(minute_parts),
+        "sessions": len(minute_parts),
+        "first_day": minute_parts[-1]["day"] if minute_parts else None,
+        "latest_day": minute_parts[0]["day"] if minute_parts else None,
+        "reader": "quant_core.data_api.read_minute",
     }
 
     lhb_info = lhb_catalog.status(resolved, billing=False) if lhb_catalog.db_path(resolved).is_file() else None
@@ -349,9 +378,37 @@ def dataset_inventory(settings: Settings | None = None) -> dict[str, dict[str, A
 
     target_pin = Path(PROJECT_ROOT) / "config" / "target_recovery_release_v1.json"
     v9_pin = Path(PROJECT_ROOT) / "config" / "ml_complete_release_v9.json"
+    fin_months: list[str] = []
+    if target_pin.is_file():
+        try:
+            pin_doc = json.loads(target_pin.read_bytes())
+            panel = reader.json(pin_doc["panel"])
+            fin_months = sorted(str(m) for m in reader.json(panel["outputs"]["months"]))
+        except (OSError, ValueError, KeyError):
+            fin_months = []
     inventory["financial_pit"] = {
         "available": target_pin.is_file() or v9_pin.is_file(),
         "latest_version": FINANCIAL_LATEST_VERSION if target_pin.is_file() else ("v9" if v9_pin.is_file() else None),
+        "months": len(fin_months),
+        "first_month": fin_months[0] if fin_months else None,
+        "latest_month": fin_months[-1] if fin_months else None,
         "reader": "quant_core.data_api.read_financial(month=..., version='latest')",
+    }
+
+    early_fin_pin = Path(PROJECT_ROOT) / "config" / "early_financial_release_v2.json"
+    early_fin_months: list[str] = []
+    if early_fin_pin.is_file():
+        try:
+            early_ref = json.loads(early_fin_pin.read_bytes())
+            early_report, _, _ = early_financial_live.current(reader, early_ref)
+            early_fin_months = sorted(str(m) for m in (early_report.get("months") or {}))
+        except (OSError, ValueError, KeyError):
+            early_fin_months = []
+    inventory["early_financial"] = {
+        "available": bool(early_fin_months),
+        "months": len(early_fin_months),
+        "first_month": early_fin_months[0] if early_fin_months else None,
+        "latest_month": early_fin_months[-1] if early_fin_months else None,
+        "reader": "quant_core.early_financial_live.current",
     }
     return inventory

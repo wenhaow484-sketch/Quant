@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pandas as pd
 import streamlit as st
 
@@ -10,6 +12,46 @@ from quant_core.schemas import SCHEMAS
 from quant_core.workbench_api import auction_verification_summary, workspace_health_summary
 from ui.components import provenance_bar
 from ui.report_layout import facts, section
+
+DOMAIN_LABELS: dict[str, str] = {
+    "historical_daily": "历史日线行情与标签（整月归档）",
+    "closing_daily": "盘后日线与估值（当月逐日增量）",
+    "opening_auction": "开盘集合竞价（09:25）",
+    "minute_bars": "1 分钟行情（普通/后复权）",
+    "lhb": "龙虎榜（事件与席位）",
+    "financial_pit": "PIT 财务与估值特征（主区）",
+    "early_financial": "早期财务三表底稿与市值（历史回补）",
+}
+
+
+def dataset_overview_rows(datasets: dict[str, dict[str, Any]]) -> list[dict[str, str]]:
+    """将 dataset_inventory() 格式化为清晰无歧义的资产覆盖表行（区分全历史整月归档与当月逐日增量）。"""
+    hist_latest = (datasets.get("historical_daily") or {}).get("latest_month")
+    rows: list[dict[str, str]] = []
+    for name, meta in datasets.items():
+        if name == "historical_daily" and meta.get("months"):
+            core_m = int(meta.get("core_months") or meta["months"])
+            extra = f"，含预热共 {core_m} 月" if core_m > int(meta["months"]) else ""
+            coverage_text = f"{meta.get('first_month')} .. {meta.get('latest_month')}（{int(meta['months']):,} 月{extra}）"
+        elif name == "closing_daily" and meta.get("sessions"):
+            tail = f"，接续 {hist_latest} 整月归档" if hist_latest else ""
+            coverage_text = f"{meta.get('first_day')} .. {meta.get('latest_day')}（{int(meta['sessions']):,} 日{tail}）"
+        elif meta.get("sessions"):
+            coverage_text = f"{meta.get('first_day')} .. {meta.get('latest_day')}（{int(meta['sessions']):,} 日）"
+        elif meta.get("months"):
+            ver = f" · {meta['latest_version']}" if meta.get("latest_version") else ""
+            coverage_text = f"{meta.get('first_month')} .. {meta.get('latest_month')}（{int(meta['months']):,} 月{ver}）"
+        else:
+            coverage_text = str(meta.get("latest_version") or "—")
+        rows.append(
+            {
+                "数据域": DOMAIN_LABELS.get(name, name),
+                "状态": "可用" if meta.get("available") else "未就绪",
+                "覆盖范围": coverage_text,
+                "唯一推荐读入口": str(meta.get("reader") or "—"),
+            }
+        )
+    return rows
 
 
 def schema_catalog_rows(table_name: str, *, query: str = "") -> list[dict[str, str]]:
@@ -54,12 +96,21 @@ def data_assets_overview(settings: Settings) -> None:
     auc_totals = auction_stat.get("totals") or {}
     auc_verified = auc_totals.get("verified_traded", 0) + auc_totals.get("verified_no_trade", 0)
     auc_unverified = auc_totals.get("screen_unverified", 0)
+    hist_meta = datasets.get("historical_daily") or {}
+    closing_meta = datasets.get("closing_daily") or {}
+    if hist_meta.get("months"):
+        daily_summary = (
+            f"{hist_meta.get('first_month')}..{hist_meta.get('latest_month')}（{int(hist_meta['months']):,} 月）"
+            + (f" + 增量 {int(closing_meta['sessions'])} 日" if closing_meta.get("sessions") else "")
+        )
+    else:
+        daily_summary = f"仅增量 {int(closing_meta.get('sessions', 0))} 日"
     facts(
         [
+            ("日线行情全历史", daily_summary),
             ("开盘竞价独立核准", f"{auc_verified:,} 行（待核 {auc_unverified:,}）" if auction_stat.get("available") else "未建库"),
             ("1 分钟行情已发布", f"{(datasets.get('minute_bars') or {}).get('sessions', 0):,} 日"),
             ("龙虎榜已登记", f"{(datasets.get('lhb') or {}).get('sessions', 0):,} 日"),
-            ("活跃域库 / 历史封存", f"{len(active_dbs)} 个 / {legacy_count:,} 个"),
             (
                 "单层财务库 v10",
                 f"已物化 {v10.get('month_count', 0)} 月" if v10.get("materialized") else "未物化（自动走四层链）",
@@ -67,28 +118,7 @@ def data_assets_overview(settings: Settings) -> None:
         ]
     )
 
-    domain_labels = {
-        "closing_daily": "盘后收盘日线与估值",
-        "opening_auction": "开盘集合竞价（09:25）",
-        "minute_bars": "1 分钟行情（普通/后复权）",
-        "lhb": "龙虎榜（事件与席位）",
-        "financial_pit": "PIT 财务三表与估值特征",
-    }
-    ds_rows = []
-    for name, meta in datasets.items():
-        coverage_text = (
-            f"{meta.get('first_day')} .. {meta.get('latest_day')}（{meta.get('sessions'):,} 日）"
-            if meta.get("sessions")
-            else str(meta.get("latest_version") or "—")
-        )
-        ds_rows.append(
-            {
-                "数据域": domain_labels.get(name, name),
-                "状态": "可用" if meta.get("available") else "未就绪",
-                "覆盖范围": coverage_text,
-                "唯一推荐读入口": meta.get("reader", "—"),
-            }
-        )
+    ds_rows = dataset_overview_rows(datasets)
     if ds_rows:
         st.dataframe(pd.DataFrame(ds_rows), hide_index=True, width="stretch")
 
@@ -122,7 +152,7 @@ def data_assets_overview(settings: Settings) -> None:
             for domain, info in active_dbs.items()
         ]
         with st.expander(
-            f"目录库体量与历史封存分布（总计 {audit.get('total_bytes', 0) / (1024**3):.2f} GiB）",
+            f"目录库体量与历史封存分布（活跃 {len(active_dbs)} 个 / 历史封存 {legacy_count:,} 个 · 总计 {audit.get('total_bytes', 0) / (1024**3):.2f} GiB）",
             expanded=False,
         ):
             st.dataframe(pd.DataFrame(db_rows), hide_index=True, width="stretch")
