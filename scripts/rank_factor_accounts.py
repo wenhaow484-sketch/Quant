@@ -4,10 +4,10 @@ import json
 from pathlib import Path
 
 import pandas as pd
-import pyarrow.parquet as pq
 
 import _bootstrap
 from quant_core.config import load_settings
+from quant_core.data_api import read_pinned_parquet
 from quant_core.experiment_samples import KEYS
 from quant_core.lake import sha256
 from quant_core.market_factor_store import write_object
@@ -38,8 +38,8 @@ def score_versions(settings, through):
         phase = next((k for k,(a,b) in periods.items() if a[:7] <= month <= b[:7]), None)
         if phase is None:
             continue
-        panel = pq.ParquetFile(reader.file(ref)).read(columns=KEYS+['entry_candidate', *FACTORS]).to_pandas()
-        labels = pq.ParquetFile(reader.file(admission['labels'][month])).read(columns=KEYS+label_cols).to_pandas()
+        panel = read_pinned_parquet(reader.file(ref), columns=KEYS + ['entry_candidate', *FACTORS])
+        labels = read_pinned_parquet(reader.file(admission['labels'][month]), columns=KEYS + label_cols)
         codes = {c for c in panel.stock_code.unique() if allowed(c,MAIN)}
         left = panel.loc[panel.stock_code.isin(codes)].reset_index(drop=True)
         right = labels.loc[labels.stock_code.isin(codes)].reset_index(drop=True)

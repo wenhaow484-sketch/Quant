@@ -43,6 +43,7 @@ logs/
 
 # 数据与模型绝不随代码提交
 data/
+!/src/quant_core/data/
 db/
 raw/
 parquet/

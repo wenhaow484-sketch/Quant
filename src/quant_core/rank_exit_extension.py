@@ -1,7 +1,8 @@
 """Continue a running account into daily releases using a single-vintage price witness."""
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
+
+from .data_api import read_pinned_parquet
 
 from .closing_selection import ClosingInputs
 from .forward_inputs import ReceiptSource, observations
@@ -51,8 +52,10 @@ def extend(settings, close, task, book, signal_day, prior, picks, retired, rate,
         witness_refs = receipts.references
     else:
         witness = frozen_witness(inputs.reader, witness_refs, signal_day, pd.Timestamp(dates[-1]), codes)
-    anchor = pq.ParquetFile(inputs.reader.file(inputs.anchor)).read(
-        columns=['trade_date','stock_code','post_chain','open_post','close_post','identity_warning']).to_pandas()
+    anchor = read_pinned_parquet(
+        inputs.reader.file(inputs.anchor),
+        columns=['trade_date', 'stock_code', 'post_chain', 'open_post', 'close_post', 'identity_warning'],
+    )
     anchor = anchor.loc[anchor.trade_date.eq(signal_day) & anchor.stock_code.isin(codes)]
     chains = {}
     for row in anchor.itertuples():
@@ -68,7 +71,7 @@ def extend(settings, close, task, book, signal_day, prior, picks, retired, rate,
     for day in dates:
         date = pd.Timestamp(day)
         ranked = rankings[day]
-        group = pq.ParquetFile(inputs.reader.file(close['days'][day]['data'])).read(columns=columns).to_pandas()
+        group = read_pinned_parquet(inputs.reader.file(close['days'][day]['data']), columns=columns)
         group = group.loc[group.stock_code.isin(codes)].merge(ranked, on='stock_code', validate='one_to_one')
         verified = []
         for row in group.itertuples():

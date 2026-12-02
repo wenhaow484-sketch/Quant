@@ -3,7 +3,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
+
+from .data_api import read_pinned_parquet
 
 from . import closing_update
 from .forward_inputs import ReceiptSource
@@ -29,7 +30,7 @@ def closing_scores(settings, reader, pins, admission, factors, through):
     flags = ['identity_warning','entry_candidate','is_suspended','trade_status_native','units_verified']
     fields = ['stock_code','trade_date','open_post','close_post','amount_cny', *flags]
     def load(ref, cols):
-        frame = pq.ParquetFile(reader.file(ref)).read(columns=cols).to_pandas()
+        frame = read_pinned_parquet(reader.file(ref), columns=cols)
         return frame.loc[frame.stock_code.map(lambda c: allowed(c,MAIN))].copy()
     history = pd.concat([load(market['months'][month]['data'],fields+['security_id','post_chain'])
                          for month in sorted({d[:7] for d in warm})],ignore_index=True)
@@ -88,7 +89,7 @@ def closing_scores(settings, reader, pins, admission, factors, through):
 
 
 def extend_account(reader, extension, factor, book, signal_day, prior, picks, retired, rate):
-    frame = pd.read_parquet(reader.file(extension['data']))
+    frame = read_pinned_parquet(reader.file(extension['data']))
     selections = []
     if frame.trade_date.min() <= signal_day or frame.trade_date.max() != pd.Timestamp(extension['through']):
         raise ValueError('账户续算日期与评分版本不符')

@@ -8,7 +8,8 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
+
+from .data_api import read_pinned_parquet
 
 from .lab_market_formulas import catalog
 from .lab_store import digest
@@ -117,7 +118,7 @@ class MiningPanel:
     def _load(self, month):
         ref = self.market['months'][month]['data']
         cols = KEYS+FLAGS+list(FIELDS)+list(self.baseline.values())+['feature_available_at','earliest_decision_at']
-        return pq.ParquetFile(self.reader.file(ref)).read(columns=cols).to_pandas()
+        return read_pinned_parquet(self.reader.file(ref), columns=cols)
 
     def partition(self, month):
         target = self.folder/month
@@ -151,7 +152,7 @@ class MiningPanel:
                     out[key] = -data.loc[selected,field].to_numpy(dtype=float,na_value=np.nan)
                 for key,job in self.previous.items():
                     part = self.reader.json(job['months'][month])
-                    old = pq.ParquetFile(self.reader.file(part['data'])).read(columns=KEYS+['value']).to_pandas()
+                    old = read_pinned_parquet(self.reader.file(part['data']), columns=KEYS + ['value'])
                     old = old.sort_values(['security_id','trade_date'],ignore_index=True)
                     pd.testing.assert_frame_equal(out[KEYS],old[KEYS],check_dtype=False)
                     out[key] = old.value

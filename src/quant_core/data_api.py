@@ -211,6 +211,12 @@ def read_financial(
     if actual_version == "target_recovery_v1":
         if include_fallback:
             raise ValueError("target_recovery_v1 不支持 include_fallback；请显式指定 v4..v9")
+        # 优先读取单层物化版 financial_canonical_v10（零四层补丁开销），未物化时透明回退 target_recovery_panel
+        from . import financial_canonical
+
+        canonical = financial_canonical.latest_release(resolved)
+        if canonical is not None and month in canonical["months"]:
+            return financial_canonical.load_month(resolved, month, price_volume_only=price_volume_only)
         from . import target_recovery_panel
 
         frame = target_recovery_panel.load_month(resolved, month, price_volume_only=price_volume_only)

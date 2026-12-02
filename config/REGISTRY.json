@@ -1,0 +1,367 @@
+{
+  "kind": "config_lifecycle_registry_v1",
+  "active_count": 8,
+  "frozen_history_count": 64,
+  "entries": [
+    {
+      "file": "annual_recovery_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1229
+    },
+    {
+      "file": "backtest_contract_abc.json",
+      "status": "frozen_history",
+      "size_bytes": 3956
+    },
+    {
+      "file": "csmar_financial_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 614
+    },
+    {
+      "file": "csmar_financial_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 2076
+    },
+    {
+      "file": "csmar_four_age_experiment_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 3829
+    },
+    {
+      "file": "csmar_four_age_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1731
+    },
+    {
+      "file": "csmar_indicator_candidates_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 6604
+    },
+    {
+      "file": "csmar_indicator_candidates_v2.json",
+      "status": "frozen_history",
+      "size_bytes": 9405
+    },
+    {
+      "file": "csmar_indicator_dictionaries_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1833
+    },
+    {
+      "file": "csmar_indicator_history_release_v2.json",
+      "status": "frozen_history",
+      "size_bytes": 1100
+    },
+    {
+      "file": "csmar_indicator_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 751
+    },
+    {
+      "file": "csmar_sector_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 273
+    },
+    {
+      "file": "csmar_sector_statements_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 6728
+    },
+    {
+      "file": "early_201907_review_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 737
+    },
+    {
+      "file": "early_financial_release_v2.json",
+      "status": "frozen_history",
+      "size_bytes": 198
+    },
+    {
+      "file": "early_history_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 874
+    },
+    {
+      "file": "financial_balance_locators_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1451
+    },
+    {
+      "file": "financial_balance_scope_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1238
+    },
+    {
+      "file": "financial_balance_source_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 2578
+    },
+    {
+      "file": "financial_cutoff_audit_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1508
+    },
+    {
+      "file": "financial_cutoff_audit_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 4556
+    },
+    {
+      "file": "financial_expansion_v2.json",
+      "status": "frozen_history",
+      "size_bytes": 1079
+    },
+    {
+      "file": "financial_exploration_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1910
+    },
+    {
+      "file": "financial_exploration_repair_v2.json",
+      "status": "frozen_history",
+      "size_bytes": 1630
+    },
+    {
+      "file": "financial_exploration_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 2748
+    },
+    {
+      "file": "financial_notice_scope_v3.json",
+      "status": "frozen_history",
+      "size_bytes": 1073
+    },
+    {
+      "file": "financial_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1016
+    },
+    {
+      "file": "financial_release_v2.json",
+      "status": "frozen_history",
+      "size_bytes": 1620
+    },
+    {
+      "file": "financial_release_v3.json",
+      "status": "frozen_history",
+      "size_bytes": 2023
+    },
+    {
+      "file": "financial_repair_known_holds_v2.json",
+      "status": "frozen_history",
+      "size_bytes": 528
+    },
+    {
+      "file": "financial_repair_release_v2.json",
+      "status": "frozen_history",
+      "size_bytes": 2230
+    },
+    {
+      "file": "financial_review_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 574
+    },
+    {
+      "file": "financial_review_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 532
+    },
+    {
+      "file": "market_factor_seam_baseline_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 436
+    },
+    {
+      "file": "market_formula_inputs_v1.json",
+      "status": "active",
+      "size_bytes": 2151
+    },
+    {
+      "file": "ml_complete_release_v9.json",
+      "status": "active",
+      "size_bytes": 4796
+    },
+    {
+      "file": "ml_coverage_release_v7.json",
+      "status": "frozen_history",
+      "size_bytes": 1522
+    },
+    {
+      "file": "ml_disclosure_release_v8.json",
+      "status": "frozen_history",
+      "size_bytes": 2441
+    },
+    {
+      "file": "ml_finance_release_v4.json",
+      "status": "frozen_history",
+      "size_bytes": 1428
+    },
+    {
+      "file": "ml_finance_v4.json",
+      "status": "frozen_history",
+      "size_bytes": 1523
+    },
+    {
+      "file": "ml_parent_release_v6.json",
+      "status": "frozen_history",
+      "size_bytes": 1995
+    },
+    {
+      "file": "ml_profit_release_v5.json",
+      "status": "frozen_history",
+      "size_bytes": 1446
+    },
+    {
+      "file": "pandadata_capabilities_v1.json",
+      "status": "active",
+      "size_bytes": 100305
+    },
+    {
+      "file": "price_volume_experiment_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 5517
+    },
+    {
+      "file": "profit_pilot_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1231
+    },
+    {
+      "file": "profit_pilot_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1035
+    },
+    {
+      "file": "quarterly_experiment_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 7626
+    },
+    {
+      "file": "research_methods_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1137
+    },
+    {
+      "file": "research_reference_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1440
+    },
+    {
+      "file": "research_sources_v1.json",
+      "status": "active",
+      "size_bytes": 711
+    },
+    {
+      "file": "sample_plan.json",
+      "status": "frozen_history",
+      "size_bytes": 1894
+    },
+    {
+      "file": "security_attribution_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 173
+    },
+    {
+      "file": "selection_increment_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 980
+    },
+    {
+      "file": "selection_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1780
+    },
+    {
+      "file": "selection_size_control_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 760
+    },
+    {
+      "file": "selection_style_inputs_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 620
+    },
+    {
+      "file": "selection_style_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 168
+    },
+    {
+      "file": "settings.example.toml",
+      "status": "active",
+      "size_bytes": 1724
+    },
+    {
+      "file": "style_cap_events_v2.json",
+      "status": "frozen_history",
+      "size_bytes": 2087
+    },
+    {
+      "file": "style_cap_release_v2.json",
+      "status": "frozen_history",
+      "size_bytes": 2912
+    },
+    {
+      "file": "style_cap_v2.json",
+      "status": "frozen_history",
+      "size_bytes": 3303
+    },
+    {
+      "file": "style_characteristics_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 7011
+    },
+    {
+      "file": "style_coverage_events_v3.json",
+      "status": "frozen_history",
+      "size_bytes": 3264
+    },
+    {
+      "file": "style_coverage_release_v3.json",
+      "status": "frozen_history",
+      "size_bytes": 1697
+    },
+    {
+      "file": "style_coverage_v3.json",
+      "status": "frozen_history",
+      "size_bytes": 928
+    },
+    {
+      "file": "style_event_followthrough_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1369
+    },
+    {
+      "file": "style_release_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1461
+    },
+    {
+      "file": "style_share_evidence_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 3213
+    },
+    {
+      "file": "target_recovery_inputs_v1.json",
+      "status": "frozen_history",
+      "size_bytes": 1472
+    },
+    {
+      "file": "target_recovery_release_v1.json",
+      "status": "active",
+      "size_bytes": 1421
+    },
+    {
+      "file": "workbench_quality_v1.json",
+      "status": "active",
+      "size_bytes": 211
+    },
+    {
+      "file": "workbench_target_recovery_v1.json",
+      "status": "active",
+      "size_bytes": 212
+    }
+  ]
+}
