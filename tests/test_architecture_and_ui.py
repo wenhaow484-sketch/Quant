@@ -190,9 +190,35 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
 
         import ui.capacity_view
         import ui.today_workspace
+        import ui.warehouse_health
+        from quant_core.strategy_registry import load_strategies, partition_strategies
 
         self.assertTrue(callable(ui.capacity_view.capacity_study_view))
         self.assertTrue(callable(ui.today_workspace.today_page))
+        self.assertTrue(callable(ui.warehouse_health.warehouse_health_view))
+
+        # 策略注册表：低成交金额保留运行中，五因子前瞻已标为暂停且折叠归档
+        specs = load_strategies()
+        grouped = partition_strategies(specs)
+        self.assertEqual([s.id for s in grouped["active"]], ["low_amount_closing_v1"])
+        self.assertEqual([s.id for s in grouped["inactive"]], ["forward_selection_v1"])
+        self.assertEqual(grouped["inactive"][0].status, "paused")
+
+        # 轻量顶部状态条正确汇总最新日期并提示异常
+        line_ok, has_gap = ui.today_workspace.compact_data_status_line(
+            {
+                "registry": {
+                    "datasets": {
+                        "closing_daily": {"available": True, "latest_day": "2026-11-30"},
+                        "opening_auction": {"available": True, "latest_day": "2026-11-30", "sessions": 1674},
+                        "minute_bars": {"available": True, "latest_day": "2026-11-27", "sessions": 522},
+                    }
+                }
+            }
+        )
+        self.assertFalse(has_gap)
+        self.assertIn("2026-11-30", line_ok)
+        self.assertIn("数据与运维", line_ok)
 
         # 首页前瞻汇总不得将未来待到期计划日 2026-12-17 展示为“最近准时提交信号日”
         fake_report = {

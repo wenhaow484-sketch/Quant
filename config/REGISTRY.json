@@ -1,6 +1,6 @@
 {
   "kind": "config_lifecycle_registry_v1",
-  "active_count": 8,
+  "active_count": 9,
   "frozen_history_count": 64,
   "entries": [
     {
@@ -292,6 +292,11 @@
       "file": "settings.example.toml",
       "status": "active",
       "size_bytes": 1724
+    },
+    {
+      "file": "strategies_registry.json",
+      "status": "active",
+      "size_bytes": 904
     },
     {
       "file": "style_cap_events_v2.json",

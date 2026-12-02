@@ -10,7 +10,7 @@
 | --- | --- | --- | --- | --- |
 | **历史日线行情与标签** | 2012-01 至 2026-10（178 月） | 全期 178 个月及 5/10/20 日开盘报价标签验收完成 | 保留历史退市身份；无北交所；仍为 `candidate` 研究口径 | `market_factor_sources` / [历史行情因子](market_factor_history.md) |
 | **盘后日线与估值** | 2026-11-02 至 2026-11-30（21 日，工作日 20:30 增量） | 11-30 覆盖 5,223 股（归母 EP 5,085、BP 5,164）；增量已含开盘竞价 | 盘后原表保留 ST，研究过滤统一走 `universe_rules.eligible_universe()` | `data_api.read_closing_day()` · `python scripts/closing_update.py status` |
-| **开盘集合竞价** | 2020-01-02 至 2026-11-30（1,674 日）+ 盘后日增 | 8,001,570 股日中 **6,678,039 项独立核准**，1,295,909 项标 `screen_unverified`（合并 99.65%）；企业密钥已停用 | `data_api.read_auction()` 默认 `verified_only=True`；**已接入 `capacity_portfolio.py` 实测容量回测** | `data_api.read_auction()` · `python scripts/opening_auction.py status` |
+| **开盘集合竞价** | 2020-01-02 至 2026-11-30（1,674 日）+ 盘后日增 | **7,978,370 股日 100% 独立核准**（7,752,720 成交 + 225,650 零成交，`screen_unverified` 已清零，仅余 23,200 停牌行不可得）；已换用正式版 iFinD 密钥 | `data_api.read_auction()` 默认 `verified_only=True`、无默认截断；已接入 `capacity_portfolio.py` 实测容量回测 | `data_api.read_auction()` · `python scripts/opening_auction.py status` |
 | **1 分钟行情（普通/后复权）** | 2013–2026-11-27 冻结 3,375 日（从近到远回补中） | 2026-12-02 实盘库读回已发布 **522 个交易日**（`2024-10-08` 至 `2026-11-27`）；实时进度以 `data_api.dataset_inventory()` 为准 | 分模块+全账户 5 GiB/日、300 次/分钟计量；可用于下一步 VWAP/TWAP 执行建模 | `data_api.read_minute()` · `python scripts/minute_bars.py status --billing` |
 | **龙虎榜（事件/席位）** | 2020-01-02 至 2026-11-30（1,674 日） | 2026-12-02 实盘库读回已登记全部 **1,674 个交易日**；缺行与空席位明细以 `status` 为准 | `available_at` 历史披露时点待核；TeaJoin CLI 须显式 `--write` | `data_api.read_lhb()` · `python scripts/lhb.py status` |
 | **PIT 财务与估值特征** | 历史主区间（V9 + 补缺） | V9 + `profit_pilot` / `annual_recovery` / `target_recovery_v1`；已备好单层物化器 `financial_canonical_v10` | `data_api.read_financial(..., version='latest')` 物化后自动走 v10 单文件快路径，未物化时透明回退 | `data_api.read_financial(month=..., version='latest')` · `scripts/materialize_financial_v10.py` |
@@ -23,7 +23,7 @@
 | **同池多因子对照（50 股 / 21 相位）** | 2025-01 至 2026-10：5 因子 XGBoost 相对 `IdentityHash` 成本后日均仅 **+1.41 bp**，21/42 日分块 CI 均跨零；加入公告核验应计因子增量 **+0.24 bp**（跨零） | 未证明统计显著成本后 Alpha；行业历史公开时点待证 | [selection_increment_v1.md](selection_increment_v1.md) · [financial_review.md](financial_review.md) |
 | **自动量价挖掘（47 项假设）** | 20 项过初筛双门槛，8 项在后续两段均过线；20 因子 XGBoost 与五因子等权扣费中位数均低于单因子 | 初筛 188 组缺多重检验校正与市值中性化；`2013–2026-10` 已反复查看，属开发集 | [factor_mining.md](factor_mining.md) · [single_factor_gate.md](single_factor_gate.md) |
 | **低成交金额 Top4 排名退出** | 主板+创业板 2013–2026-11-27 报价模拟：万一 `+4,554.58%` / 万三 `+4,144.00%`；叠加 1/4 月空仓年化 `35.89%` | **`UNTRADABLE_QUOTE_ONLY`**：98.4% 成交超日量 1%，209–442 笔超全天 100%，且已被实测竞价容量回测证伪（100 万现金闲置 97.8%） | [rank_exit_history.md](rank_exit_history.md) |
-| **盘后选股与前瞻验证** | 盘后低成交金额双池每日 20:30 封榜；三动量与五因子前瞻已于 11-18/19 登记，首批 20 日收益最早 12-17 收盘后评价 | 前瞻仅 21 决策日检验力不足，缺外部只读哈希锚定；工作台已升级至顶层「今日决策」展示 | [closing_update.md](closing_update.md) · [forward_selection.md](forward_selection.md) |
+| **多策略前瞻与盘后跟踪** | 统一注册表 `config/strategies_registry.json` 管理：当前活跃 `低成交金额 Top4`（20:30 封榜）；`五因子前瞻与影子账户`（2026-11-18 登记，已交卷 2/9 日）已按需标为 **已暂停** 只读留档 | 未定型策略暂停不占首屏，待新短线/高逻辑策略定型后统一接入多策略注册表；Windows 计划任务核查无残留五因子自动前瞻任务 | [closing_update.md](closing_update.md) · [forward_selection.md](forward_selection.md) |
 
 ## 三、工程防错与治理进度（2026-12-02）
 

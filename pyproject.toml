@@ -38,6 +38,7 @@ files = [
     "src/quant_core/universe_rules.py",
     "src/quant_core/research_stats.py",
     "src/quant_core/formula_service.py",
+    "src/quant_core/strategy_registry.py",
     "src/quant_core/capacity_portfolio.py",
     "src/quant_core/catalog_registry.py",
     "src/quant_core/financial_canonical.py",
@@ -45,6 +46,7 @@ files = [
     "ui/components.py",
     "ui/capacity_view.py",
     "ui/today_workspace.py",
+    "ui/warehouse_health.py",
 ]
 
 [tool.setuptools.packages.find]

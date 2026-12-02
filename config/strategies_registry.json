@@ -1,0 +1,26 @@
+{
+  "kind": "strategy_registry_v1",
+  "description": "「今日决策」统一多策略前瞻与影子监控注册表。新增已定型短线或多因子策略时在此登记即可接入统一监控视图。",
+  "strategies": [
+    {
+      "id": "low_amount_closing_v1",
+      "name": "低成交金额 Top4（盘后选股与持仓对照）",
+      "status": "active",
+      "view_kind": "closing_picks",
+      "category": "日频量价 · 盘后前瞻",
+      "cadence": "每日 20:30 封榜",
+      "summary": "主板+创业板 / 沪深普通 A 股每日 20:30 封榜，跟踪前十排名、持仓跌出前四及昨日原榜报价表现。",
+      "notes": "历史回测存在极低流动性容量瓶颈，实盘参考须结合开盘竞价容量。"
+    },
+    {
+      "id": "forward_selection_v1",
+      "name": "五因子前瞻与影子账户对照（XGBoost / Ridge / Hash）",
+      "status": "paused",
+      "view_kind": "forward_selection",
+      "category": "月度/20日多因子 · 影子模拟",
+      "cadence": "已暂停（保留只读档案）",
+      "summary": "2026-11-18 登记的 21 交易日三组对照纸面账本（策略未定型，已按要求标为已暂停并只读留档）。",
+      "notes": "等待新短线或高逻辑策略定型后再另行登记正式前瞻。"
+    }
+  ]
+}

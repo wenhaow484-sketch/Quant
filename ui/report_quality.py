@@ -38,8 +38,8 @@ def quality_page(settings):
         else:
             view = select(store, "quality", "domain", "质量视图", views, kind="radio", label_visibility="collapsed")
     if view == "仓库健康巡检":
-        from ui.today_workspace import _warehouse_health
-        _warehouse_health(settings)
+        from ui.warehouse_health import warehouse_health_view
+        warehouse_health_view(settings)
         return
     if view == "龙虎榜":
         from ui.lhb_quality import lhb_quality

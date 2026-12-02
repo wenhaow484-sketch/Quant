@@ -41,7 +41,7 @@ def main():
         if raw_page in ('因子库', '因子研究') and view == 'admission':
             st.session_state['_factor_view'] = '单因子准入'
         if raw_page in ('因子库', '今日决策') and view == 'closing-picks':
-            st.session_state['_today_view'] = '盘后选股与持仓对照'
+            st.session_state['_today_strategy'] = 'low_amount_closing_v1'
         if raw_page in ('研究实验', '实验与回测') and view == 'capacity':
             st.session_state['_lab_mode'] = '容量感知与中性化组合'
             st.session_state['_clear_lab_active'] = True

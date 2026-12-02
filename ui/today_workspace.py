@@ -1,4 +1,10 @@
-"""「今日决策」顶层工作区：收口盘后选股、持仓核对、前瞻验证与仓库健康度总览。"""
+"""「今日决策」顶层工作区：统一多策略前瞻与影子账户监控中心。
+
+设计原则：
+1. 将「盘后选股」与各类「前瞻验证/影子账户」收口至同一策略注册表（`config/strategies_registry.json`），
+   按 `运行中 / 已暂停 / 历史归档` 分层展示，支持后续无缝挂载多个已定型短线策略；
+2. 顶部仅保留一行轻量数据就绪状态条，完整仓库健康巡检统一收口至顶层「数据与运维」，消除重复入口。
+"""
 
 from __future__ import annotations
 
@@ -12,9 +18,15 @@ from quant_core.config import PROJECT_ROOT, Settings
 from quant_core.forward_selection_campaign import status as forward_status
 from quant_core.lab_store import LabStore
 from quant_core.published_experiments import PublicationReader
+from quant_core.strategy_registry import (
+    STATUS_LABELS,
+    StrategySpec,
+    load_strategies,
+    partition_strategies,
+    strategy_table_rows,
+)
 from quant_core.workbench_api import workspace_health_summary
 from ui.closing_selection import closing_picks
-from ui.components import provenance_bar
 from ui.forward_selection import show_finance_inputs
 from ui.report_layout import facts, heading, section
 from ui.report_sources import SOURCE_ERRORS, source_issue
@@ -55,8 +67,36 @@ def summarize_forward_report(report: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def compact_data_status_line(summary: dict[str, Any]) -> tuple[str, bool]:
+    """生成「今日决策」顶部单行数据就绪摘要（完整巡检统一在「数据与运维」）。"""
+    reg_raw = summary.get("registry")
+    registry: dict[str, Any] = reg_raw if isinstance(reg_raw, dict) else {}
+    ds_raw = registry.get("datasets")
+    datasets: dict[str, Any] = ds_raw if isinstance(ds_raw, dict) else {}
+    closing = datasets.get("closing_daily") or {}
+    auction = datasets.get("opening_auction") or {}
+    minute = datasets.get("minute_bars") or {}
+
+    parts: list[str] = []
+    has_gap = False
+    if closing.get("available"):
+        parts.append(f"盘后收盘 {closing.get('latest_day')}")
+    else:
+        parts.append("盘后收盘未就绪")
+        has_gap = True
+    if auction.get("available"):
+        parts.append(f"开盘竞价 {auction.get('latest_day')}（{auction.get('sessions', 0):,}日）")
+    else:
+        parts.append("开盘竞价未就绪")
+        has_gap = True
+    if minute.get("available"):
+        parts.append(f"1分钟 {minute.get('latest_day')}（{minute.get('sessions', 0):,}日）")
+    line = "数据状态：" + " · ".join(parts) + "（完整巡检见顶层「数据与运维」）"
+    return line, has_gap
+
+
 def _forward_overview(settings: Settings) -> None:
-    section("前瞻验证与影子账户跟踪", "严格防前视实盘留档 · 盘前提交与开盘后估值核对")
+    section("五因子前瞻与影子账户历史留档", "已暂停 · 仅作只读历史证据留存")
     try:
         report = forward_status(settings)
     except SOURCE_ERRORS as exc:
@@ -90,97 +130,62 @@ def _forward_overview(settings: Settings) -> None:
         st.warning("前瞻明细加载待核 · " + source_issue(exc))
 
 
-def _warehouse_health(settings: Settings) -> None:
-    section("仓库与目录库健康度总览", "统一只读主注册表 · 跨盘可移植性检查")
-    summary = workspace_health_summary(settings)
-    registry = summary["registry"]
-    audit = registry.get("state_duckdb_audit") or {}
-    datasets = registry.get("datasets") or {}
-    v10 = summary.get("financial_canonical_v10") or {}
-    provenance_bar(
-        dataset=registry.get("kind", "warehouse_master_registry_v1"),
-        as_of=registry.get("generated_at", "")[:19].replace("T", " ") + " UTC",
-        mode="实时只读巡检",
-    )
-
-    active_dbs = audit.get("active_domains") or {}
-    legacy_groups = audit.get("legacy_groups") or {}
-    legacy_count = sum(int(g.get("count", 0)) for g in legacy_groups.values())
-    facts(
-        [
-            ("活跃域目录库", f"{len(active_dbs)} 个"),
-            ("历史封存月度/桥接库", f"{legacy_count:,} 个（总计 {audit.get('total_bytes', 0) / (1024**3):.2f} GiB）"),
-            (
-                "统一单层财务库 v10",
-                f"已物化 {v10.get('month_count', 0)} 个月" if v10.get("materialized") else "未物化（自动回退四层补丁）",
-            ),
-            (
-                "容量感知组合报告",
-                summary["capacity_window"] if summary["has_capacity_study"] else "尚未发布",
-            ),
-        ]
-    )
-
-    ds_rows = []
-    for name, meta in datasets.items():
-        ds_rows.append(
-            {
-                "数据集": name,
-                "状态": "可用" if meta.get("available") else "未就绪",
-                "覆盖范围": (
-                    f"{meta.get('first_day')} .. {meta.get('latest_day')} ({meta.get('sessions')} 日)"
-                    if meta.get("sessions")
-                    else str(meta.get("latest_version") or "—")
-                ),
-                "推荐唯一读入口": meta.get("reader", "—"),
-            }
-        )
-    if ds_rows:
-        st.dataframe(pd.DataFrame(ds_rows), hide_index=True, width="stretch")
-
-    if active_dbs:
-        db_rows = [
-            {
-                "活跃域": domain,
-                "相对路径": info["relative_path"],
-                "大小(MB)": round(info["size_bytes"] / (1024 * 1024), 2),
-            }
-            for domain, info in active_dbs.items()
-        ]
-        with st.expander("活跃域 DuckDB 与历史封存库体量分布"):
-            st.dataframe(pd.DataFrame(db_rows), hide_index=True, width="stretch")
-            if legacy_groups:
-                leg_rows = [
-                    {
-                        "历史分组": group,
-                        "文件数": g["count"],
-                        "总大小(MB)": round(g["size_bytes"] / (1024 * 1024), 2),
-                    }
-                    for group, g in legacy_groups.items()
-                ]
-                st.dataframe(pd.DataFrame(leg_rows), hide_index=True, width="stretch")
+def _render_strategy_panel(settings: Settings, spec: StrategySpec) -> None:
+    if spec.view_kind == "closing_picks":
+        closing_picks(settings)
+    elif spec.view_kind == "forward_selection":
+        _forward_overview(settings)
+    else:
+        st.info(f"策略「{spec.name}」已登记（状态：{STATUS_LABELS.get(spec.status, spec.status)}），等待接入专属视图。")
 
 
 def today_page(settings: Settings) -> None:
-    """顶层工作区：今日决策（盘后选股、前瞻跟踪、仓库健康度）。"""
-    heading("今日决策", "每日盘后选股与持仓核对、前瞻验证进度与数据新鲜度一站式视图。")
-    store = LabStore(settings)
-    views = ["盘后选股与持仓对照", "前瞻验证与影子跟踪", "数据与仓库健康总览"]
-    with st.container(key="today_views"):
-        view = select(
-            store,
-            "today",
-            "domain",
-            "今日决策视图",
-            views,
-            kind="radio",
-            label_visibility="collapsed",
-            force=st.session_state.pop("_today_view", None),
-        )
-    if view == "前瞻验证与影子跟踪":
-        _forward_overview(settings)
-        return
-    if view == "数据与仓库健康总览":
-        _warehouse_health(settings)
-        return
-    closing_picks(settings)
+    """顶层工作区：今日决策（统一多策略前瞻与影子账户监控中心）。"""
+    heading("今日决策", "统一监控所有已定型策略的每日信号、持仓核对与前瞻表现（未定型策略默认暂停折叠）。")
+
+    try:
+        status_line, has_gap = compact_data_status_line(workspace_health_summary(settings))
+        if has_gap:
+            st.warning(status_line)
+        else:
+            st.caption(status_line)
+    except SOURCE_ERRORS as exc:
+        st.warning("基础数据状态待核 · " + source_issue(exc))
+
+    strategies = load_strategies()
+    groups = partition_strategies(strategies)
+    active = groups["active"]
+    inactive = groups["inactive"]
+
+    section("运行中策略", f"{len(active)} 个活跃 · 新增定型策略统一在 config/strategies_registry.json 登记")
+    if not active:
+        st.info("当前没有处于「运行中」的策略。请在「实验与回测」敲定策略后，在策略注册表中启用前瞻跟踪。")
+    elif len(active) == 1:
+        chosen = active[0]
+        st.caption(f"当前运行：**{chosen.name}** · {chosen.category} · {chosen.cadence}")
+        _render_strategy_panel(settings, chosen)
+    else:
+        st.dataframe(pd.DataFrame(strategy_table_rows(active)), hide_index=True, width="stretch")
+        store = LabStore(settings)
+        labels = {s.id: s.name for s in active}
+        with st.container(key="today_views"):
+            selected_id = select(
+                store,
+                "today",
+                "active_strategy",
+                "切换运行中策略",
+                list(labels),
+                labeler=labels.get,
+                kind="radio",
+                label_visibility="collapsed",
+                force=st.session_state.pop("_today_strategy", None),
+            )
+        chosen = next(s for s in active if s.id == selected_id)
+        _render_strategy_panel(settings, chosen)
+
+    if inactive:
+        with st.expander(f"已暂停 / 历史归档策略（{len(inactive)} 个，只读留档）", expanded=False):
+            st.dataframe(pd.DataFrame(strategy_table_rows(inactive)), hide_index=True, width="stretch")
+            for spec in inactive:
+                if st.checkbox(f"展开只读档案：{spec.name}", value=False, key=f"inactive_view_{spec.id}"):
+                    _render_strategy_panel(settings, spec)

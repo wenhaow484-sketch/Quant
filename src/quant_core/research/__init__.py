@@ -7,6 +7,7 @@ from .. import (
     lab_training,
     rank_exit,
     research_stats,
+    strategy_registry,
     top4_portfolio,
     universe_rules,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "lab_training",
     "rank_exit",
     "research_stats",
+    "strategy_registry",
     "top4_portfolio",
     "universe_rules",
 ]
