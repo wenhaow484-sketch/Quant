@@ -73,19 +73,29 @@ def market_library(settings):
         market_cards(view)
     section("自定义行情公式")
     formula_editor(settings, view)
-    if not view:
-        return
-    section("已登记公式", f"{len(view.formulas)} 个版本")
-    st.button("刷新公式任务状态")
-    if not view.formulas:
-        st.caption("当前行情版本尚无已登记公式。")
-        return
-    for key, record in view.formulas.items():
-        sha = record["definition"]["sha256"]
-        state = JOB_STATES.get(record["state"], record["state"])
-        with st.expander(f"{record['name']} · {sha[:12]} · {state}"):
-            st.code(record["expression"], language=None)
-            st.write(f"已发布 {len(record['months'])} / {len(view.parts)} 个月。")
-            st.caption("公式定义 SHA-256 · " + sha)
-            if record.get("error"):
-                st.error("任务未完成 · " + str(record["error"]))
+    if view:
+        section("已登记公式", f"{len(view.formulas)} 个版本")
+        st.button("刷新公式任务状态")
+        if not view.formulas:
+            st.caption("当前行情版本尚无已登记公式。")
+        else:
+            for key, record in view.formulas.items():
+                sha = record["definition"]["sha256"]
+                state = JOB_STATES.get(record["state"], record["state"])
+                with st.expander(f"{record['name']} · {sha[:12]} · {state}"):
+                    st.code(record["expression"], language=None)
+                    st.write(f"已发布 {len(record['months'])} / {len(view.parts)} 个月。")
+                    st.caption("公式定义 SHA-256 · " + sha)
+                    if record.get("error"):
+                        st.error("任务未完成 · " + str(record["error"]))
+    with st.expander("历史行情因子覆盖矩阵与早期验收参考（原历史行情/动量覆盖）", expanded=False):
+        from quant_core.published_experiments import PublicationReader
+        from ui.early_history import show_early_history
+        from ui.market_factors import market_quality
+        from ui.report_sources import source_issue
+
+        market_quality(settings)
+        try:
+            show_early_history(PublicationReader(settings), "quality")
+        except SOURCE_ERRORS as exc:
+            st.warning("早期行情来源待核 · " + source_issue(exc))

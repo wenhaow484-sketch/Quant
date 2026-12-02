@@ -123,7 +123,7 @@ def closing_quality(settings):
     try:
         release = latest(settings)
         if not release:
-            st.info("尚无已发布的逐日收盘数据。已发布的整月版本可在「历史行情因子」查看。")
+            st.info("尚无已发布的逐日收盘数据。已发布的整月因子版本可在「因子研究 → 行情因子与公式」折叠参考中查看。")
             return
         summary = {row["trade_date"]: row for row in release["summary"]}
         dates = sorted(release["dates"], reverse=True)
@@ -139,7 +139,7 @@ def closing_quality(settings):
                    f"　·　EP 或 BP 有缺失 {len(dates) - complete_days('ep_complete', 'bp_complete')} 日")
         with st.expander("逐日覆盖与发布口径"):
             stamp = pd.Timestamp(release["published_at"]).tz_convert("Asia/Shanghai")
-            st.caption(f"逐日增量版本发布于北京时间 {stamp:%Y-%m-%d %H:%M}。整月因子和收益标签另见「历史行情因子」。"
+            st.caption(f"逐日增量版本发布于北京时间 {stamp:%Y-%m-%d %H:%M}。整月因子和收益标签另见「因子研究 → 行情因子与公式」。"
                        "当日沪深普通 A 股范围取交易名单与停牌名单的并集。")
             if release.get("release"):
                 st.caption("收盘数据版本 SHA-256 · " + release["release"]["sha256"])

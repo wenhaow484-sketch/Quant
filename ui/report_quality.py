@@ -7,9 +7,11 @@ from ui.view_state import saved, select, user_change, widget_key
 
 from quant_core.workbench_factors import finance_label
 from ui.report_layout import component, count, esc, grid_table, heading, pct, section
-from ui.early_history import show_early_history
 from ui.early_financial_inputs import show_early_financial_inputs
 from ui.report_sources import QualityIndex, REASONS, SOURCE_ERRORS, current_finance_version, source_issue
+
+QUALITY_VIEWS = ("资产总览与字段字典", "开盘集合竞价", "1 分钟行情", "最新收盘数据", "龙虎榜", "财务与估值")
+LIBRARY_VIEWS = ("单因子准入", "行情因子与公式", "财务与冻结因子目录")
 
 
 def why_list(why):
@@ -19,12 +21,20 @@ def why_list(why):
 
 
 def quality_page(settings):
-    heading('数据与运维', '历史行情、收盘、财务、分钟与龙虎榜覆盖核验及仓库健康巡检。')
-    views = ["历史行情因子", "最新收盘数据", "财务与估值", "分钟行情", "龙虎榜", "仓库健康巡检"]
+    heading('数据与运维', '底层原始数据资产覆盖、字段字典（schemas）与各域明细核查。')
+    views = list(QUALITY_VIEWS)
     store = LabStore(settings)
     with st.container(key='quality_views'):
         linked_view = st.query_params.get('view')
-        linked_labels = {'closing': '最新收盘数据', 'minute': '分钟行情', 'lhb': '龙虎榜', 'health': '仓库健康巡检'}
+        linked_labels = {
+            'overview': '资产总览与字段字典',
+            'health': '资产总览与字段字典',
+            'auction': '开盘集合竞价',
+            'closing': '最新收盘数据',
+            'minute': '1 分钟行情',
+            'lhb': '龙虎榜',
+            'finance': '财务与估值',
+        }
         if linked_view in linked_labels:
             # Save preferences only when the user changes views after opening a direct link.
             link_key = f'{linked_view}_link_view'
@@ -37,29 +47,25 @@ def quality_page(settings):
                             label_visibility="collapsed", key=link_key, on_change=choose_from_link)
         else:
             view = select(store, "quality", "domain", "质量视图", views, kind="radio", label_visibility="collapsed")
-    if view == "仓库健康巡检":
-        from ui.warehouse_health import warehouse_health_view
-        warehouse_health_view(settings)
+    if view == "资产总览与字段字典":
+        from ui.warehouse_health import data_assets_overview
+        data_assets_overview(settings)
+        return
+    if view == "开盘集合竞价":
+        from ui.auction_quality import auction_quality_view
+        auction_quality_view(settings)
         return
     if view == "龙虎榜":
         from ui.lhb_quality import lhb_quality
         lhb_quality(settings)
         return
-    if view == "分钟行情":
+    if view == "1 分钟行情":
         from ui.minute_quality import minute_quality
         minute_quality(settings)
         return
     if view == "最新收盘数据":
         from ui.closing_quality import closing_quality
         closing_quality(settings)
-        return
-    if view == "历史行情因子":
-        from ui.market_factors import market_quality
-        market_quality(settings)
-        try:
-            show_early_history(PublicationReader(settings), "quality")
-        except SOURCE_ERRORS as exc:
-            st.warning("早期行情来源待核 · " + source_issue(exc))
         return
     finance_quality(settings)
     try:
@@ -214,17 +220,10 @@ def factor_cards(factors, rows, changes=None, opened=None):
 
 
 def library_page(settings):
-    heading('因子研究', '单因子准入检验、行情公式目录与 PIT 财务因子字典（盘后选股已提升至「今日决策」）。')
+    heading('因子研究', '单因子准入检验、行情公式目录与 PIT 财务因子字典（策略盘后跟踪统一收口在「今日决策」）。')
     with st.container(key='library_views'):
-        view = select(LabStore(settings), "library", "domain", "因子库视图", ["单因子准入", "行情因子与公式", "财务与冻结因子目录", "盘后选股"],
+        view = select(LabStore(settings), "library", "domain", "因子库视图", list(LIBRARY_VIEWS),
                       kind="radio", label_visibility="collapsed", force=st.session_state.pop('_factor_view',None))
-    if view == '盘后选股':
-        st.info('日常盘后选股、持仓核对与前瞻跟踪已升级为顶层「今日决策」工作区，以下为兼容快捷视图。')
-        from ui.closing_selection import closing_picks
-        closing_picks(settings)
-        return
-    if st.query_params.get('view') == 'closing-picks':
-        del st.query_params['view']
     if view == "单因子准入":
         from ui.mining_library import library
         library(settings)

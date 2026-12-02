@@ -169,6 +169,29 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
             self.assertIn("registry", health)
             self.assertFalse(health["has_capacity_study"])
 
+            # 无开盘集合竞价库时返回 available=False；建库后精确统计核准分布
+            empty_auc = workbench_api.auction_verification_summary(settings)
+            self.assertFalse(empty_auc["available"])
+
+            auc_db = settings.state / "stock_opening_auction_v1.duckdb"
+            with duckdb.connect(str(auc_db)) as con:
+                con.execute(
+                    """CREATE VIEW opening_auction_daily AS
+                       SELECT '2026-11-30' AS trade_date, '000001.SZ' AS stock_code, 'verified' AS verification_status, 'traded' AS status
+                       UNION ALL
+                       SELECT '2026-11-30', '000002.SZ', 'verified', 'no_trade'
+                       UNION ALL
+                       SELECT '2026-11-30', '000003.SZ', 'unavailable', 'suspended_missing_auction'"""
+                )
+            auc_summary = workbench_api.auction_verification_summary(settings)
+            self.assertTrue(auc_summary["available"])
+            self.assertEqual(auc_summary["totals"]["days"], 1)
+            self.assertEqual(auc_summary["totals"]["verified_traded"], 1)
+            self.assertEqual(auc_summary["totals"]["verified_no_trade"], 1)
+            self.assertEqual(auc_summary["totals"]["screen_unverified"], 0)
+            self.assertEqual(auc_summary["totals"]["unavailable"], 1)
+            self.assertEqual(auc_summary["totals"]["total_rows"], 3)
+
     @unittest.skipIf(importlib.util.find_spec("streamlit") is None, "需要安装 streamlit 工作台依赖")
     def test_four_workspace_ui_routing_and_components(self):
         from ui.components import stock_code, value_label
@@ -188,14 +211,30 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
         self.assertEqual(value_label("status", "simulated"), "已模拟成交")
         self.assertEqual(value_label("status", "auction_capacity_zero"), "竞价可用容量不足一手")
 
+        import ui.auction_quality
         import ui.capacity_view
+        import ui.report_quality
         import ui.today_workspace
         import ui.warehouse_health
         from quant_core.strategy_registry import load_strategies, partition_strategies
 
+        self.assertTrue(callable(ui.auction_quality.auction_quality_view))
         self.assertTrue(callable(ui.capacity_view.capacity_study_view))
         self.assertTrue(callable(ui.today_workspace.today_page))
+        self.assertTrue(callable(ui.warehouse_health.data_assets_overview))
         self.assertTrue(callable(ui.warehouse_health.warehouse_health_view))
+
+        # 「因子研究」移除重复的盘后选股入口；「数据与运维」以资产与字段字典为默认首页，并将开盘集合竞价升为一级页
+        self.assertNotIn("盘后选股", ui.report_quality.LIBRARY_VIEWS)
+        self.assertEqual(ui.report_quality.LIBRARY_VIEWS, ("单因子准入", "行情因子与公式", "财务与冻结因子目录"))
+        self.assertEqual(ui.report_quality.QUALITY_VIEWS[0], "资产总览与字段字典")
+        self.assertEqual(ui.report_quality.QUALITY_VIEWS[1], "开盘集合竞价")
+        self.assertNotIn("历史行情因子", ui.report_quality.QUALITY_VIEWS)
+
+        # 交互式字段字典直接驱动自 quant_core.schemas，按关键词可精准过滤
+        auc_cols = ui.warehouse_health.schema_catalog_rows("opening_auction_daily", query="auction")
+        self.assertGreaterEqual(len(auc_cols), 3)
+        self.assertTrue(all("auction" in row["字段名"].casefold() for row in auc_cols))
 
         # 策略注册表：低成交金额保留运行中，五因子前瞻已标为暂停且折叠归档
         specs = load_strategies()
