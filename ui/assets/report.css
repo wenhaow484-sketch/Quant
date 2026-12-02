@@ -117,6 +117,14 @@
 }
 .stock-code{font-variant-numeric:tabular-nums;white-space:nowrap}
 .stock-note{color:#40584f;user-select:none;white-space:nowrap}
+[class*="st-key-strategy_card_"]{border:1px solid var(--desk-rule);background:var(--desk-sheet);border-radius:8px;padding:18px 20px;box-shadow:0 2px 6px #273e2b08}
+.strategy-card-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.strategy-card-head h3{margin:0;padding:0;color:var(--desk-ink);font:700 20px/1.35 var(--desk-heading)}
+.strategy-card-meta{margin:6px 0 8px;color:var(--desk-muted);font-size:13px}
+.strategy-card-summary{margin:0 0 12px;color:var(--desk-secondary);font-size:14px;line-height:1.55}
+.strategy-card-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:0 0 12px;padding:12px 0;border-block:1px solid var(--desk-rule);font-variant-numeric:tabular-nums}
+.strategy-card-metrics dt{color:var(--desk-muted);font-size:12px;margin:0 0 2px}
+.strategy-card-metrics dd{color:var(--desk-ink);font-size:15px;font-weight:650;margin:0}
 @media(max-width:680px){
   .report-table td .stock-note{display:block;font-size:.88em}
   :is(.st-key-page_today,.st-key-page_factors,.st-key-page_experiments):has(.st-key-closing_picks_pool) .report-table th{white-space:normal}

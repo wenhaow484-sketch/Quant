@@ -204,6 +204,13 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
         self.assertEqual([s.id for s in grouped["inactive"]], ["forward_selection_v1"])
         self.assertEqual(grouped["inactive"][0].status, "paused")
 
+        # 默认进入「今日决策」停留在策略总览卡片页（selected=None），点击卡片或显式 ID 才进详情
+        self.assertIsNone(ui.today_workspace.resolve_selected_strategy(specs, None))
+        self.assertIsNone(ui.today_workspace.resolve_selected_strategy(specs, "unknown_id"))
+        picked = ui.today_workspace.resolve_selected_strategy(specs, "low_amount_closing_v1")
+        self.assertIsNotNone(picked)
+        self.assertEqual(picked.view_kind, "closing_picks")
+
         # 轻量顶部状态条正确汇总最新日期并提示异常
         line_ok, has_gap = ui.today_workspace.compact_data_status_line(
             {
