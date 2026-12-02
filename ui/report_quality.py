@@ -20,20 +20,31 @@ def why_list(why):
 
 def quality_page(settings):
     heading('数据质量', '')
-    views = ["历史行情因子", "最新收盘数据", "财务与估值"]
+    views = ["历史行情因子", "最新收盘数据", "财务与估值", "分钟行情", "龙虎榜"]
     store = LabStore(settings)
     with st.container(key='quality_views'):
-        if st.query_params.get('view') == 'closing':
-            # Following the daily report link should not replace the user's preferred quality view.
+        linked_view = st.query_params.get('view')
+        linked_labels = {'closing': '最新收盘数据', 'minute': '分钟行情', 'lhb': '龙虎榜'}
+        if linked_view in linked_labels:
+            # Save preferences only when the user changes views after opening a direct link.
+            link_key = f'{linked_view}_link_view'
             def choose_from_link():
-                selected = st.session_state['closing_link_view']
+                selected = st.session_state[link_key]
                 st.query_params.pop('view', None)
                 st.session_state[widget_key('quality', 'domain')] = selected
                 user_change(store, 'quality', domain=selected)
-            view = st.radio("质量视图", views, index=views.index("最新收盘数据"), horizontal=True,
-                            label_visibility="collapsed", key='closing_link_view', on_change=choose_from_link)
+            view = st.radio("质量视图", views, index=views.index(linked_labels[linked_view]), horizontal=True,
+                            label_visibility="collapsed", key=link_key, on_change=choose_from_link)
         else:
             view = select(store, "quality", "domain", "质量视图", views, kind="radio", label_visibility="collapsed")
+    if view == "龙虎榜":
+        from ui.lhb_quality import lhb_quality
+        lhb_quality(settings)
+        return
+    if view == "分钟行情":
+        from ui.minute_quality import minute_quality
+        minute_quality(settings)
+        return
     if view == "最新收盘数据":
         from ui.closing_quality import closing_quality
         closing_quality(settings)
