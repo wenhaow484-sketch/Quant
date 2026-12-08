@@ -2,13 +2,13 @@
 import pandas as pd
 import streamlit as st
 
+from quant_core.closing_freshness import publication_freshness
 from quant_core.closing_holdings import holding_report, parse_codes, save_holdings
 from quant_core.closing_selection import latest, read_day
 from quant_core.closing_update import latest as latest_quotes
 from quant_core.lab_store import LabStore
 from quant_core.stock_names import annotate, names_for_display
 from quant_core.stock_pools import LABELS
-from quant_core.universe_rules import closing_freshness_status
 from ui.components import provenance_bar
 from ui.report_layout import facts, grid_table, section
 
@@ -29,7 +29,7 @@ def signed(value):
     return '—' if value is None else f'{value:+.2%}'
 
 
-def _positions(store, signal, snapshot, checks, editable):
+def _positions(store, signal, snapshot, checks, editable, pool):
     day = signal['signal_date']
     if snapshot:
         stamp = pd.Timestamp(snapshot['recorded_at']).tz_convert('Asia/Shanghai')
@@ -62,7 +62,7 @@ def _positions(store, signal, snapshot, checks, editable):
                         parsed = parse_codes(codes)
                         if has_existing and not parsed and not confirm_clear:
                             raise ValueError('检测到提交为空仓，请先勾选“确认清空全部已登记持仓”后再保存。')
-                        save_holdings(store, day, codes, version)
+                        save_holdings(store, day, codes, version, pool=pool)
                     except ValueError as exc:
                         st.error(str(exc))
                     else:
@@ -98,32 +98,13 @@ def closing_picks(settings):
         st.info('盘后任务尚未发布首份榜单。')
         return
     close = latest_quotes(settings)
-    cal_days = None
-    try:
-        from quant_core.closing_update import plan as closing_plan
-        from quant_core.market_cache import calendar_days as load_calendar_days
-        from quant_core.published_experiments import PublicationReader
-
-        task = closing_plan(settings)
-        if task and task.get('calendars'):
-            reader = PublicationReader(settings)
-            collected = []
-            for ref in task['calendars'].values():
-                if isinstance(ref, dict) and 'path' in ref and 'sha256' in ref:
-                    collected.extend(load_calendar_days(reader.file(ref)))
-            if collected:
-                cal_days = sorted({str(d)[:10] for d in collected})
-    except Exception:
-        cal_days = None
-    freshness = closing_freshness_status(
-        close['as_of'] if close else None,
-        archive['as_of'],
-        calendar_days=cal_days,
-    )
+    freshness = publication_freshness(settings, close, archive)
     if freshness['level'] == 'stale':
         st.error(freshness['message'])
     elif freshness['level'] == 'warning':
         st.warning(freshness['message'])
+    elif freshness['state'] in ('pending_release', 'holiday'):
+        st.caption(freshness['message'])
     dates = sorted(archive['days'], reverse=True)
     day = st.selectbox('榜单交易日', dates, key='closing_picks_day_'+pool)
     signal, review = read_day(settings, archive, day)
@@ -155,7 +136,7 @@ def closing_picks(settings):
              if review else '暂无昨日榜单'))])
     tab = st.radio('盘后明细', ['今日前十', '我的持仓', '昨日收益'], horizontal=True, key='closing_picks_panel')
     if tab == '我的持仓':
-        _positions(store, signal, snapshot, checks, day == dates[0] and close and day == close['as_of'])
+        _positions(store, signal, snapshot, checks, day == freshness['editable_day'], pool)
     elif tab == '昨日收益':
         _previous(review)
     else:

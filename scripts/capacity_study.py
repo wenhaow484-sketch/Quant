@@ -10,19 +10,28 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from quant_core.capacity_portfolio import latest_capacity_study, run_capacity_study
+from quant_core.capacity_inputs import capture_inputs
 from quant_core.config import load_settings
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["status", "run"])
+    parser.add_argument("action", choices=["status", "freeze", "run"])
     parser.add_argument("--start-month", default="2021-01")
     parser.add_argument("--end-month", default="2026-10")
+    parser.add_argument("--inputs-sha", help="重放已冻结的输入清单（完整 SHA-256）")
+    parser.add_argument("--initial-cash", type=float, default=100_000, help="小资金对照本金（元），同时保留百万元对照")
     parser.add_argument("--write", action="store_true", help="将只读回测结果发布写入 reports/capacity_portfolio_study_v1")
     parser.add_argument("--out", default="", help="可选：将完整 JSON 导出到指定只读路径（不写入仓库目录）")
     args = parser.parse_args()
+    if (args.action == "freeze" or args.out) and not args.write:
+        parser.error("写入输入快照或导出文件需要 --write")
 
     settings = load_settings()
+    if args.action == "freeze":
+        _, ref = capture_inputs(settings, args.start_month, args.end_month, persist=True)
+        print(json.dumps(ref, ensure_ascii=False))
+        return 0
     if args.action == "status":
         doc = latest_capacity_study(settings)
         if not doc:
@@ -37,6 +46,8 @@ def main() -> int:
         start_month=args.start_month,
         end_month=args.end_month,
         publish=args.write,
+        inputs_sha=args.inputs_sha,
+        initial_cash=args.initial_cash,
     )
     if args.out:
         out_path = Path(args.out)

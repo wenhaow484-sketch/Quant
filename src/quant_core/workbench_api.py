@@ -14,7 +14,7 @@ from typing import Any
 import duckdb
 import pandas as pd
 
-from .capacity_portfolio import latest_capacity_study
+from .capacity_portfolio import STUDY_KIND as CAPACITY_STUDY_KIND, latest_capacity_study
 from .catalog_registry import build_master_registry
 from .config import PROJECT_ROOT, Settings, load_settings
 from .data_api import READ_DUCKDB_CONFIG
@@ -284,12 +284,17 @@ def _health_fingerprint(resolved: Settings) -> tuple[Any, ...]:
         resolved.state / "closing_quotes_v1.duckdb",
         resolved.reports / "closing_update_v1" / "current.json",
         resolved.reports / "market_factor_history_v1" / "current.json",
-        resolved.reports / "capacity_portfolio_v1" / "latest.json",
         resolved.reports / "financial_canonical_v10" / "current.json",
         Path(PROJECT_ROOT) / "config" / "target_recovery_release_v1.json",
         Path(PROJECT_ROOT) / "config" / "early_financial_release_v2.json",
     )
-    return (str(resolved.warehouse.resolve()), *(_file_sig(p) for p in watched))
+    # The small immutable-release pointer contains the report's content fingerprint.
+    # A copied pointer may have the same size and timestamp as the preceding one.
+    try:
+        capacity_pointer = (resolved.reports / CAPACITY_STUDY_KIND / "current.json").read_bytes()
+    except FileNotFoundError:
+        capacity_pointer = None
+    return (str(resolved.warehouse.resolve()), capacity_pointer, *(_file_sig(p) for p in watched))
 
 
 def workspace_health_summary(

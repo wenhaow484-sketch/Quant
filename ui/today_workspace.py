@@ -3,7 +3,7 @@
 设计原则：
 1. 默认首屏只展示「策略总览卡片列表」（按运行中 / 已暂停分层，不直接展开任何策略详情），
    点击具体策略卡片后才进入该策略的完整详情页，顶部带面包屑一键返回总览；
-2. 顶部仅保留一行轻量数据就绪状态条，完整仓库健康巡检统一收口在「数据与运维」，消除重复入口；
+2. 顶部仅保留一行轻量数据就绪状态条，覆盖与缺口详情见「数据与运维」，消除重复入口；
 3. 策略注册表由 `config/strategies_registry.json` 驱动，后续定型多个短线策略时按卡片网格平铺扩展。
 """
 
@@ -14,6 +14,7 @@ from typing import Any
 
 import streamlit as st
 
+from quant_core.closing_freshness import publication_freshness
 from quant_core.closing_selection import latest as latest_closing_picks
 from quant_core.closing_selection import read_day as read_closing_pick_day
 from quant_core.closing_update import latest as latest_closing_quotes
@@ -69,7 +70,7 @@ def summarize_forward_report(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def compact_data_status_line(summary: dict[str, Any]) -> tuple[str, bool]:
-    """生成「今日决策」顶部单行数据就绪摘要（完整巡检统一在「数据与运维」）。"""
+    """生成「今日决策」顶部单行数据就绪摘要（覆盖详情见「数据与运维」）。"""
     reg_raw = summary.get("registry")
     registry: dict[str, Any] = reg_raw if isinstance(reg_raw, dict) else {}
     ds_raw = registry.get("datasets")
@@ -92,7 +93,7 @@ def compact_data_status_line(summary: dict[str, Any]) -> tuple[str, bool]:
         has_gap = True
     if minute.get("available"):
         parts.append(f"1分钟 {minute.get('latest_day')}（{minute.get('sessions', 0):,}日）")
-    line = "数据状态：" + " · ".join(parts) + "（完整巡检见顶层「数据与运维」）"
+    line = "数据状态：" + " · ".join(parts) + "（覆盖详情见「数据与运维」）"
     return line, has_gap
 
 
@@ -116,7 +117,7 @@ def strategy_card_metrics(settings: Settings, spec: StrategySpec) -> list[tuple[
             day = str(archive["as_of"])
             signal, review = read_closing_pick_day(settings, archive, day)
             close = latest_closing_quotes(settings)
-            close_day = str(close["as_of"]) if close and close.get("as_of") else "—"
+            freshness = publication_freshness(settings, close, archive)
             intra = (review or {}).get("summary", {}).get("intraday", {}).get("mean")
             intra_text = "暂无昨日榜" if intra is None else f"{float(intra):+.2%}"
             ranked = int(signal.get("ranked", 0) or 0)
@@ -124,7 +125,7 @@ def strategy_card_metrics(settings: Settings, spec: StrategySpec) -> list[tuple[
                 ("最新榜单日", day),
                 ("昨日开盘至收盘", intra_text),
                 ("可评分股数", f"{ranked:,} 只"),
-                ("收盘行情对齐", "已对齐" if close_day == day else f"行情 {close_day}"),
+                ("盘后榜单状态", freshness["label"]),
             ]
         if spec.view_kind == "forward_selection":
             metrics = summarize_forward_report(forward_status(settings))

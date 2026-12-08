@@ -13,7 +13,8 @@ import duckdb
 from .config import PROJECT_ROOT
 from .locking import exclusive_file_lock
 
-CONTROL_CATEGORIES = ('client_daily_limit', 'client_rate_limit', 'client_cooldown', 'response_size_limit')
+CONTROL_CATEGORIES = ('client_daily_limit', 'client_rate_limit', 'client_cooldown', 'response_size_limit',
+                      'history_billing_day_ended')
 BILLING_TIMEZONE = timezone(timedelta(hours=8))
 FUND_MODULE = 'market_funds'
 MARKET_MODULES = ('stock_minute', 'stock_daily', FUND_MODULE)
@@ -98,13 +99,15 @@ def load_request_policy(settings):
 
 
 class RequestController:
-    def __init__(self, settings, policy=None, *, clock=time.time, sleep=time.sleep, market_policy=None, account_policy=None):
+    def __init__(self, settings, policy=None, *, clock=time.time, sleep=time.sleep, market_policy=None,
+                 account_policy=None, admission_until=None):
         self.settings = settings
         self.policy = policy or load_request_policy(settings)
         self.market_policy = market_policy or MarketModulePolicy(response_cap_bytes=self.policy.response_cap_bytes,
                                                                  cooldown_seconds=self.policy.cooldown_seconds)
         self.account_policy = account_policy or MarketModulePolicy(response_cap_bytes=self.policy.response_cap_bytes)
         self.clock, self.sleep = clock, sleep
+        self.admission_until = admission_until
         self.path = settings.state / 'api_control.duckdb'
 
     @contextmanager
@@ -191,6 +194,8 @@ class RequestController:
         while True:
             with self._connection() as con:
                 now = self.clock()
+                if self.admission_until is not None and now >= self.admission_until:
+                    raise RequestControlError('history_billing_day_ended')
                 day = datetime.fromtimestamp(now, BILLING_TIMEZONE).date().isoformat()
                 if now < self._state(con,'account_day_blocked_until'):
                     raise RequestControlError('client_daily_limit')

@@ -1,5 +1,7 @@
 """The close sheet uses exchange sessions, frozen lists and explicitly registered holdings."""
 import json
+from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -15,9 +17,23 @@ from quant_core.market_factor_store import save_partition, write_object
 from quant_core.market_formula import compile_formula
 from quant_core.stock_pools import FULL, MAIN, allowed, pool_ranks
 from quant_core.stock_names import _observe, _resolve, annotate
+from quant_core.universe_rules import CHINA_TZ
 
 
 EXPR = '-log(rolling_mean(amount_cny,20))'
+
+
+@contextmanager
+def holding_publications(day, sessions, now):
+    close = {'as_of': day}
+    archive = {'as_of': day}
+    calendar = {'dates': sessions, 'tracking_from': sessions[0], 'through': now.date().isoformat()}
+    with patch('quant_core.closing_holdings.closing_update.latest', return_value=close), \
+            patch('quant_core.closing_holdings.closing_selection.latest', return_value=archive), \
+            patch('quant_core.closing_holdings.closing_update.plan', return_value=calendar), \
+            patch('quant_core.closing_freshness.datetime') as clock:
+        clock.now.return_value = now
+        yield close, archive, calendar, clock
 
 
 def sample(days, n=12):
@@ -118,7 +134,8 @@ class ClosingSelectionTests(unittest.TestCase):
             self.assertEqual(parse_codes('000001.sz，600000 600000.SH\n000002'), ['000001.SZ','000002.SZ','600000.SH'])
             with self.assertRaises(ValueError):
                 save_holdings(store,'2025-02-04','920001.BJ',0)
-            save_holdings(store,'2025-02-04','600000 600001 600002 600003',0)
+            with holding_publications('2025-02-04', ['2025-02-04'], datetime(2025,2,4,21,tzinfo=CHINA_TZ)):
+                save_holdings(store,'2025-02-04','600000 600001 600002 600003',0)
             self.assertIsNone(holdings_as_of(store,'2025-02-03'))
             original = holdings_as_of(store,'2025-02-05')
             prior = sample(['2025-02-04'],3).assign(rank=[2,5,4])
@@ -127,11 +144,36 @@ class ClosingSelectionTests(unittest.TestCase):
                              ['fell_out','outside','inside','unranked'])
             absent = compare_holdings(original, ranks.iloc[1:], prior)[0]
             self.assertEqual((absent['state'], absent['previous'], absent['rank']), ('unranked',2,None))
-            save_holdings(store,'2025-02-06','',original['id'])
-            self.assertEqual(holdings_as_of(store,'2025-02-07')['codes'], [])
-            self.assertEqual(holdings_as_of(store,'2025-02-05'),original)
-            with self.assertRaisesRegex(ValueError,'另一页面'):
-                save_holdings(store,'2025-02-06','600004',original['id'])
+            with holding_publications('2025-02-06', ['2025-02-06'], datetime(2025,2,6,21,tzinfo=CHINA_TZ)):
+                save_holdings(store,'2025-02-06','',original['id'])
+                self.assertEqual(holdings_as_of(store,'2025-02-07')['codes'], [])
+                self.assertEqual(holdings_as_of(store,'2025-02-05'),original)
+                with self.assertRaisesRegex(ValueError,'另一页面'):
+                    save_holdings(store,'2025-02-06','600004',original['id'])
+
+    def test_holdings_save_rechecks_calendar_pool_publication_and_cutoff(self):
+        day, today = '2026-12-01', '2026-12-02'
+        now = datetime(2026,12,2,14,tzinfo=CHINA_TZ)
+        with TemporaryDirectory() as tmp, patch('quant_core.lab_store.PROJECT_ROOT', Path(tmp)), \
+                holding_publications(day, [day,today], now) as (close, archive, cal, clock):
+            store = LabStore(SimpleNamespace(warehouse=Path(tmp)/'data'))
+            save_holdings(store,day,'600000',0,pool=MAIN)
+            original = holdings_as_of(store,day)
+            clock.now.return_value = now.replace(hour=21)
+            with self.assertRaisesRegex(ValueError,'滞后'):
+                save_holdings(store,day,'',original['id'],pool=MAIN)
+            cal['through'] = day
+            cal['dates'] = [day]
+            with self.assertRaisesRegex(ValueError,'日历'):
+                save_holdings(store,day,'',original['id'],pool=MAIN)
+            close['as_of'] = today
+            with self.assertRaisesRegex(ValueError,'日期对齐'):
+                save_holdings(store,day,'',original['id'],pool=MAIN)
+            archive['as_of'] = today
+            cal.update(dates=[day,today], through=today)
+            with self.assertRaisesRegex(ValueError,'不能登记'):
+                save_holdings(store,day,'',original['id'],pool=MAIN)
+            self.assertEqual(holdings_as_of(store,today),original)
 
     def test_published_lists_survive_retries_revisions_and_missed_days(self):
         with TemporaryDirectory() as tmp:

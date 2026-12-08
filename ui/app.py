@@ -1,6 +1,7 @@
 """Local Quant workbench with explicit research job submission."""
 
 from functools import lru_cache
+import os
 from pathlib import Path
 import sys
 
@@ -10,6 +11,13 @@ ROOT = Path(__file__).resolve().parents[1]
 for folder in (ROOT, ROOT / 'src'):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
+
+# Streamlit watches imported sources in PYTHONPATH as well as the entry script's folder.
+# The isolated desktop interpreter adds src to sys.path above; register it for reloads too.
+_watch_src = str(ROOT / 'src')
+_watch_paths = [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p]
+if _watch_src not in _watch_paths:
+    os.environ['PYTHONPATH'] = os.pathsep.join([_watch_src, *_watch_paths])
 
 from quant_core.config import load_settings
 from quant_core.lab_store import LabStore
@@ -41,8 +49,8 @@ def _render_page(page, settings):
         from ui.research_lab import lab_page
         lab_page(settings)
     else:
-        from ui.report_quality import quality_page
-        quality_page(settings)
+        from ui.warehouse_health import data_assets_overview
+        data_assets_overview(settings)
 
 
 def main():

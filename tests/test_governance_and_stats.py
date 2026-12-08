@@ -264,11 +264,21 @@ class UniverseAndResearchStatsTests(unittest.TestCase):
     def test_closing_freshness_detects_silent_stale_schedule(self):
         tz = timezone(timedelta(hours=8))
         wed_night = datetime(2026, 12, 2, 21, 0, tzinfo=tz)
-        self.assertEqual(closing_freshness_status("2026-12-02", "2026-12-02", now=wed_night)["level"], "ok")
-        self.assertEqual(closing_freshness_status("2026-12-01", "2026-12-01", now=wed_night)["level"], "warning")
-        stale = closing_freshness_status("2026-11-26", "2026-11-26", now=wed_night)
+        sessions = ["2026-11-26", "2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02"]
+        def check(day, **kwargs):
+            return closing_freshness_status(day, day, now=wed_night, calendar_days=sessions, **kwargs)
+        self.assertEqual(check("2026-12-02")["editable_day"], "2026-12-02")
+        self.assertEqual(check("2026-12-01")["level"], "warning")
+        self.assertIsNone(check("2026-12-01")["editable_day"])
+        stale = check("2026-11-26")
         self.assertEqual(stale["level"], "stale")
         self.assertEqual(stale["weekday_lag"], 4)
+        self.assertIsNone(stale["editable_day"])
+        self.assertIsNone(check("2026-12-03")["editable_day"])
+        for evidence in (None, ["2026-11-23", "2026-11-24"]):
+            unknown = closing_freshness_status("2026-11-24", "2026-11-24", now=wed_night, calendar_days=evidence)
+            self.assertEqual(unknown["state"], "calendar_unknown")
+            self.assertIsNone(unknown["editable_day"])
 
         # 国庆假期（2026-10-05）传入正式交易日历不应误报滞后
         cal = ["2026-09-29", "2026-09-30", "2026-10-09", "2026-10-12"]
@@ -281,6 +291,7 @@ class UniverseAndResearchStatsTests(unittest.TestCase):
         self.assertEqual(holiday["level"], "ok")
         self.assertEqual(holiday["state"], "holiday")
         self.assertEqual(holiday["weekday_lag"], 0)
+        self.assertEqual(holiday["editable_day"], "2026-09-30")
 
         # 交易日 17:00（早于 20:30 发布点）仅更新至上一交易日应显示 pending_release 而非滞后
         pre_publish = closing_freshness_status(
@@ -291,6 +302,7 @@ class UniverseAndResearchStatsTests(unittest.TestCase):
         )
         self.assertEqual(pre_publish["level"], "ok")
         self.assertEqual(pre_publish["state"], "pending_release")
+        self.assertIsNone(pre_publish["editable_day"])
 
     def test_validate_economic_formula_blocks_mixed_post_and_unadjusted_shares(self):
         from quant_core.formula_service import (

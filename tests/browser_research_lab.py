@@ -20,6 +20,20 @@ from ui.study_catalog import Catalog,dated_labels
 
 def choose(page,label,value,*,container=None):
     widget = container if container is not None else page
+    data_domains = {'最新收盘数据':'daily', '开盘集合竞价':'opening_auction', '1 分钟行情':'minute_bars',
+                    '分钟行情':'minute_bars', '龙虎榜':'lhb', '财务与估值':'finance'}
+    if label == '质量视图' and value in data_domains:
+        domain = data_domains[value]
+        back = page.get_by_role('button', name='← 返回研究数据总览', exact=True)
+        if back.is_visible():
+            back.click()
+        detail = page.locator(f'.st-key-cov_detail_{domain}_all').get_by_role('button').first
+        key = 'cov_finance_overview' if domain == 'finance' else f'cov_profile_{domain}'
+        if not detail.is_visible():
+            page.locator('.st-key-' + key).get_by_role('button').first.click()
+        if '收起' not in detail.inner_text():
+            detail.click()
+        return
     if label in ('因子库视图','质量视图','查看因子证据'):
         group=widget.get_by_role('radiogroup',name=label,exact=True)
         group.get_by_text(value,exact=True).click()

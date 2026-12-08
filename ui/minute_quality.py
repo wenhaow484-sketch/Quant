@@ -2,9 +2,11 @@
 
 import json
 from decimal import Decimal
+import warnings
 import pandas as pd
 import streamlit as st
 from quant_core.workbench_api import DuckDBError
+from quant_core.data_api import read_minute
 
 from quant_core.minute_catalog import DERIVED, DERIVED_LABEL, derived_partitions, partitions, read_rows
 from quant_core.minute_job import START, END, job_folder
@@ -121,6 +123,22 @@ def show_disputed_minute(reader, external, day, code):
                            file_name=f"{day}_{code}_分钟对照.csv", mime="text/csv", on_click="ignore")
 
 
+def _minute_price_preview(reader, partition, table, symbol=None):
+    day = partition["day"]
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=r"read_minute\(", category=UserWarning)
+        frame = read_minute(reader.settings, day_from=day, day_to=day, adjustment=table,
+                            symbol=symbol, limit=240 if symbol else 20)
+    if frame.attrs["release_sha256_by_day"].get(day) != partition["ref"]["sha256"]:
+        raise ValueError("minute_preview_release_changed")
+    scope = symbol or "全市场预览"
+    st.caption(f"{scope} · 已显示 {len(frame):,} / {frame.attrs['total_rows']:,} 根分钟线")
+    if not symbol and not frame.empty:
+        labels = {"stock_code": "股票代码", "bar_time": "分钟", "open": "开", "high": "高", "low": "低", "close": "收"}
+        st.dataframe(frame[list(labels)].rename(columns=labels), hide_index=True)
+    return frame
+
+
 def show_derived_prices(reader, derived, original):
     record = reader.json(derived["ref"])
     if (record["inputs"]["source"] != original["ref"] or record["version"] != derived["version"]
@@ -133,12 +151,11 @@ def show_derived_prices(reader, derived, original):
                f"当日 {stats['excluded_suspended']:,} 只停牌。")
     st.caption("因子取自当日收盘后的日线四价。“可唯一确定”以同股当日使用同一乘数、价格取至四位小数为前提。")
     symbol = st.text_input("分钟证券代码", placeholder="例如 000001.SZ", key="minute_quality_symbol").strip().upper()
+    frame = _minute_price_preview(reader, derived, DERIVED, symbol or None)
     if symbol:
-        rows = read_rows(reader, derived["ref"], DERIVED, symbol=symbol, limit=240)
-        if rows:
-            st.write(f"{symbol} · 推算后复权 · {len(rows)} 根")
+        if not frame.empty:
+            st.write(f"{symbol} · 推算后复权 · {len(frame)} 根")
             bounds = st.checkbox("显示每个价格的上下界", key="minute_derived_bounds")
-            frame = pd.DataFrame(rows)
             display = {"分钟": frame["bar_time"]}
             formats = {}
             for field, label in (("open", "开"), ("high", "高"), ("low", "低"), ("close", "收")):
@@ -274,352 +291,384 @@ def auction_table(settings, release, symbol):
     st.caption("09:30 是竞价记录的展示标签。普通 09:31 分钟通常已含竞价成交，计算全天总量只累加普通分钟线。")
 
 
-def minute_quality(settings):
+def _minute_publication_history(settings, reader, entries, auctions):
+    """全期发布记录与供应商抽样只在打开专题记录时加载。"""
+    folder = job_folder(settings, START, END, 512)
+    target = folder / "plan.json"
+    total = ""
+    if target.is_file():
+        total = f" / {len(reader.json(json.loads(target.read_bytes()))['days']):,}"
+    if entries:
+        st.caption(f"分钟线已登记 {len(entries):,}{total} 个交易日 · {entries[-1]['day']} 至 {entries[0]['day']}")
+    if auctions:
+        state = auction_job_path(settings) / "run.json"
+        job = json.loads(state.read_bytes()) if state.is_file() else {}
+        mcp_job = settings.reports / AUCTION_KIND / "jobs" / "mcp_20130104_20261127"
+        st.caption(f"iFinD 开盘集合竞价已登记 {len(auctions):,} 个交易日。")
+        formal_file=mcp_job/"preview"/"recent_publication"/"published_latest.json"
+        if formal_file.is_file():
+            formal_ref = json.loads(formal_file.read_bytes())["ref"]
+            formal=reader.json(formal_ref)
+            screen_ref=next(iter(auctions.values()),{}).get("screen_ref")
+            provisional=0
+            if screen_ref:
+                screen=reader.json(screen_ref)
+                provisional=(screen["added"] if screen["base"]==formal_ref else
+                             provisional_count(settings,formal["first"],formal["last"]))
+            st.caption(f"{formal['first']} 至 {formal['last']} 已发布 {formal['sessions']:,} 个交易日。"
+                       f"已核准量额 {formal['usable']:,} 项，含已核准零成交 {formal['statuses'].get('no_trade',0):,} 项。"
+                       f"智能选股暂采待核 {provisional:,} 项，合计可查 {formal['usable']+provisional:,} / {formal['expected']:,} 项。")
+            enterprise_dir = enterprise_review_folder(settings)
+            enterprise_file = enterprise_dir / "acceptance_latest.json"
+            enterprise_base = None
+            if enterprise_file.is_file():
+                accepted = reader.json(json.loads(enterprise_file.read_bytes()))
+                if accepted["acceptance"] == formal_ref:
+                    enterprise_base = accepted["base"]
+                    st.caption(f"企业账号本轮已从正式表读回 {accepted['cumulative']:,} 个新增股票交易日。")
+            stock_progress = enterprise_dir / "stock_progress.json"
+            stock_plan = enterprise_dir / "by_stock_plan.json"
+            if stock_plan.is_file() and stock_progress.is_file():
+                plan = reader.json(json.loads(stock_plan.read_bytes()))
+                progress = json.loads(stock_progress.read_bytes())
+                groups = progress["groups"]
+                if (plan["base"] in (formal_ref, enterprise_base) and
+                    sum(x["stocks"] for x in groups) == plan["stocks"] and
+                    sum(x["target"] for x in groups) == plan["target"]):
+                    exported = [x for x in groups if x["state"] in ("exported", "partial_csv")]
+                    files = sum(x["files"] for x in exported)
+                    shares = sum(x["numeric"] for x in exported)
+                    note = " 当天的 CSV 下载额度已用完。" if progress["status"] == "daily_csv_quota" else ""
+                    st.caption(f"按股导出已取得 {files:,} / {plan['stocks']:,} 份 CSV，"
+                               f"其中 {shares:,} 个待核股票交易日返回了竞价股数。{note}")
+            named_plan = enterprise_dir / "named_gap_plan.json"
+            named_progress = enterprise_dir / "named_gap_progress.json"
+            if named_plan.is_file() and named_progress.is_file():
+                named = reader.json(json.loads(named_plan.read_bytes()))
+                if named["base"] in (formal_ref, enterprise_base):
+                    progress = json.loads(named_progress.read_bytes())
+                    confirmed = sum(group["exact"] for group in progress["states"])
+                    label = {"ready_for_named_login":"等待企业账号登录", "collecting":"采集中",
+                             "draining":"正在保存已发请求的回包", "finished":"本轮已结束",
+                             "review_remaining":"本轮已结束，部分请求待复核",
+                             "stopped_by_user":"已按要求停止",
+                             "credential_rejected":"等待有效企业凭据",
+                             "initialization_failed":"账号连接待恢复"}.get(progress["status"], "采集已暂停")
+                    st.caption(f"按缺口点名小查询 · {label}。待查名单 {named['queued']:,} 项，"
+                               f"小查询已取得精确股数 {confirmed:,} 项。"
+                               f"另有 {named['cached']:,} 项复用先前回包。")
+            sample_file = screen_review_folder(settings) / "acceptance_latest.json"
+            if sample_file.is_file():
+                sample = reader.json(json.loads(sample_file.read_bytes()))
+                if sample["acceptance"] in (formal_ref, enterprise_base):
+                    score = sample["agreement"]["total"]
+                    st.caption(f"智能选股竞价复核已查 {sample['target']:,} 项，正式收录 "
+                               f"{sample['added']:,} 项，仍待核 {sample['pending']:,} 项。")
+                    if score["compared"]:
+                        st.caption(f"在 {score['compared']:,} 项可比数据中，智能选股对有无成交的判断"
+                                   f"与专用行情一致率为 {score['same_activity']/score['compared']:.2%}，"
+                                   f"股数完全一致率为 {score['same_shares']/score['compared']:.2%}。"
+                                   f"选股报正、专用行情报零 {score['false_positive']:,} 项，"
+                                   f"选股报零、专用行情报正 {score['false_negative']:,} 项。")
+            gap_file = gap_review_folder(settings) / "acceptance_latest.json"
+            if gap_file.is_file():
+                result = reader.json(json.loads(gap_file.read_bytes()))
+                if result["acceptance"] == formal_ref:
+                    zero = sum(group.get("no_trade", 0) for group in result["groups"].values())
+                    st.caption(f"iFinD 专项复核已从正式表读回 {result['checked']:,} 项，"
+                               f"其中 {result['added'] - zero:,} 项有成交，{zero:,} 项为零成交，"
+                               f"{len(result['pending']):,} 项仍待核。")
+        review_file = formal_file.parent / "zero_review" / "progress.json"
+        if review_file.is_file():
+            review = json.loads(review_file.read_bytes())
+            stamp = pd.Timestamp(review['updated']).tz_convert('Asia/Shanghai').strftime('%m-%d %H:%M')
+            zero = review['counts'].get('raw_zero', 0)
+            st.caption(f"智能选股报 1 至 10,000 股的复核 · 截至 {stamp}，"
+                       f"{review['answered']:,} / {review['target']:,} 个股票交易日收到点名答复，"
+                       f"其中 {zero:,} 项原始答复为零股、零元。")
+            acceptance_file = review_file.with_name("acceptance_latest.json")
+            if acceptance_file.is_file():
+                checked = reader.json(json.loads(acceptance_file.read_bytes()))
+                st.caption(f"此轮正式收录新增 {checked['new_zero']:,} 项零成交和 "
+                           f"{checked['new_positive']:,} 项有成交。其余待核项仍可查看智能选股原始报价。")
+        free_dir = review_file.parent / "free_20211201_20261130"
+        free_status = free_dir / "progress.json"
+        if free_status.is_file():
+            free = json.loads(free_status.read_bytes())
+            st.caption(f"旧 iFinD 账号五年内低成交量复核 · 已查 {free['checked']:,} / {free['target']:,} 项，"
+                       f"专用竞价字段报零 {free['zero']:,} 项，有成交 {free['positive']:,} 项，"
+                       f"已查仍缺有效股数 {free['unresolved']:,} 项。")
+            free_accepted = free_dir / "acceptance_latest.json"
+            if free_accepted.is_file():
+                free_result = reader.json(json.loads(free_accepted.read_bytes()))
+                st.caption(f"旧账号本轮已正式收录 {free_result['new_zero']:,} 项零成交和 "
+                           f"{free_result['new_positive']:,} 项有成交。有成交记录的金额按竞价股数乘当日普通开盘价计算。")
+        small_file = mcp_job / "preview" / "progress.json"
+        if small_file.is_file():
+            small = json.loads(small_file.read_bytes())
+            at = pd.Timestamp(small["updated"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
+            st.caption(f"正式版小查询截至 {at} 新核准 {small['new_numeric']:,} 个股票交易日。")
+        audit_file = mcp_job / "preview" / "coverage.json"
+        union_file = mcp_job / "preview" / "union_latest.json"
+        if union_file.is_file():
+            union = reader.json(json.loads(union_file.read_bytes())["ref"])
+            totals = union["total"]
+            at = pd.Timestamp(union["started"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
+            st.caption(f"{at} 多来源竞价原包去重（含待核） · 股数已有 {totals['volume']:,} "
+                       f"（{totals['volume_pct']:.2f}%） · 股数和金额齐全 {totals['both']:,} / "
+                       f"{totals['expected']:,} 个股票交易日（{totals['both_pct']:.2f}%）。")
+            capture_file = mcp_job / "preview" / "raw_first" / "progress.json"
+            if capture_file.is_file():
+                capture = json.loads(capture_file.read_bytes())
+                if capture.get("selection") == "all_source_missing_pairs":
+                    stamp = pd.Timestamp(capture["updated"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
+                    if capture.get("priority") == "newest_to_2020":
+                        paired, scope = capture["recent_paired"], capture["recent_target"]
+                        through = capture["scope_end"]
+                        notice = ""
+                        extension = capture_file.with_name("today_small.json")
+                        if extension.is_file():
+                            extra = json.loads(extension.read_bytes())
+                            if extra["day"] > through:
+                                scope += extra["expected"]
+                                paired += extra["with_both"]
+                                through = extra["day"]
+                                stamp = max(pd.Timestamp(capture["updated"]), pd.Timestamp(extra["updated"])).tz_convert(
+                                    "Asia/Shanghai"
+                                ).strftime("%m-%d %H:%M")
+                        final_file = capture_file.with_name("named_pass_latest.json")
+                        if final_file.is_file():
+                            done = reader.json(json.loads(final_file.read_bytes())["ref"])
+                            counts = done["total"]
+                            if (done["all_missing_keys_addressed"] and counts.get("still_missing_without_new_attempt") == 0
+                                    and done["scope_end"] == through
+                                    and done["gap_plan"] == capture["gap_plan"] and counts["target"] == scope):
+                                paired = counts["with_both"]
+                                stamp = pd.Timestamp(done["checked"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
+                                notice = (f" 本轮缺项已全部点名查询，补回 {counts['new_pairs']:,} 条。"
+                                          "这里统计原包中同时有股数和金额的记录。")
+                        st.caption(f"{stamp} 企业小查询按股票和交易日只补缺项，从 "
+                                   f"{through} 往回补到 2020 年初。这段已取得量额 "
+                                   f"{paired:,} / {scope:,}（{paired / scope:.2%}），还缺 {scope - paired:,}。{notice}")
+                        status_file = capture_file.with_name("recent_missing_by_trading_status_latest.json")
+                        if status_file.is_file():
+                            daily = reader.json(json.loads(status_file.read_bytes())["ref"])
+                            if daily["gap_plan"] == capture["gap_plan"] and daily["target"] == scope:
+                                counts = daily["by_status"]
+                                halted = sum(group.get("halted", 0) for group in counts.values())
+                                pending = counts.get("not_yet_requested_this_pass", {}).get("traded", 0)
+                                queried = sum(group.get("traded", 0) for group in counts.values()) - pending
+                                other = daily["missing"] - halted - pending - queried
+                                residual = f" 另有 {other:,} 条日线交易状态需单独核对。" if other else ""
+                                checked = pd.Timestamp(daily["checked"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
+                                st.caption(f"{checked} 按日线核对剩余缺口，停牌且全天零成交 {halted:,} 条。"
+                                           f"当天有成交的股票中，本轮已查仍缺 {queried:,} 条，待查 {pending:,} 条。{residual}")
+                    else:
+                        st.caption(f"{stamp} 企业小查询按股票和交易日只补缺项。切换后新增 "
+                                   f"{capture['numeric_since_switch']:,} 个量额齐全的股票交易日，等待正式核验。")
+        elif audit_file.is_file():
+            coverage = reader.json(json.loads(audit_file.read_bytes()))
+            totals = coverage["counts"]
+            at = pd.Timestamp(coverage["checked_at"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
+            st.caption(f"{at} 全库去重核算 · 有量额 {totals['distinct_pairs']:,} / "
+                       f"{totals['expected']:,} 个股票交易日（{coverage['coverage_percent']:.2f}%）")
+        if job.get("phase") == "waiting_quota":
+            resume = pd.Timestamp(job["resume_at"]).strftime("%Y-%m-%d %H:%M")
+            st.caption(f"基础数据接口等待月额度，预计北京时间 {resume} 续采。")
+    show_vendor_sample(settings, reader)
+    try:
+        billing = billing_today(settings)
+        for key, label in (("stock_minute", "分钟"), ("stock_daily", "日线")):
+            if key in billing["modules"]:
+                usage = billing["modules"][key]
+                st.caption(f"今日{label}模块 · {usage['transfers']:,} 次 · "
+                           f"实收 {usage['response_gib']:.2f} / {usage['budget_bytes']/1024**3:g} GiB")
+                if key == "stock_minute":
+                    st.caption(f"分钟未结预留 {usage['unfinished_transfers']:,} 笔"
+                               f"（{usage['unfinished_reserved_bytes']/1024**2:,.1f} MiB） · "
+                               f"已按实收结算的超时请求 {usage['settled_timeouts']:,} 笔 · "
+                               f"账户与模块共同可用 {usage['remaining_bytes']/1024**3:.2f} GiB")
+        if billing.get("unclassified_transfers"):
+            st.caption(f"另有 {billing['unclassified_transfers']:,} 次历史请求待归属，额度控制仍计入这些请求。")
+    except (OSError, DuckDBError):
+        st.caption("当日额度台账暂不可读。")
+    if (folder / "run.json").is_file():
+        activity = json.loads((folder / "run.json").read_bytes())
+        if activity["phase"] == "waiting_quota":
+            resume = (
+                pd.Timestamp(activity["resume_at"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
+            )
+            name = {"stock_minute": "分钟", "stock_daily": "日线", "other": "其他"}.get(activity.get("quota_module"), "原计量")
+            st.caption(f"正在等待{name}额度，预计北京时间 {resume} 复查。")
+        elif activity["phase"] == "waiting_for_close":
+            st.caption(f"历史分钟补库等待盘后更新 · {activity.get('day') or '交易日待核'} · "
+                       + "、".join(activity.get("pending", [])))
+        elif activity["phase"] == "fetching":
+            price_kind = {"get_stock_min": "普通", "get_stock_min_post": "后复权"}.get(activity.get("method"), "行情")
+            stamp = pd.Timestamp(activity["updated_at"]).tz_convert("Asia/Shanghai").strftime("%H:%M:%S")
+            st.caption(f"最近采集记录 {stamp} · {activity['day']} {price_kind} · 第 {activity['group']} / {activity['groups']} 批")
+        elif activity["phase"] == "interrupted":
+            st.warning(f"回补中断 · {activity.get('day', '')} · {activity.get('category', '')}")
+
+
+def minute_quality(settings, *, selected_day=None):
     st.subheader("沪深 A 股 1 分钟行情")
     try:
-        entries = partitions(settings, START, END)
-        auctions = auction_releases(settings)
-        if not entries and not auctions:
-            st.info("分钟线和开盘集合竞价尚无已登记的交易日。")
-            return
-        by_day = {p["day"]: p for p in entries}
         reader = PublicationReader(settings)
-        folder = job_folder(settings, START, END, 512)
-        target = folder / "plan.json"
-        total = ""
-        if target.is_file():
-            total = f" / {len(reader.json(json.loads(target.read_bytes()))['days']):,}"
-        if entries:
-            st.caption(f"分钟线已登记 {len(entries):,}{total} 个交易日 · {entries[-1]['day']} 至 {entries[0]['day']}")
-        if auctions:
-            state = auction_job_path(settings) / "run.json"
-            job = json.loads(state.read_bytes()) if state.is_file() else {}
-            mcp_job = settings.reports / AUCTION_KIND / "jobs" / "mcp_20130104_20261127"
-            st.caption(f"iFinD 开盘集合竞价已登记 {len(auctions):,} 个交易日。")
-            formal_file=mcp_job/"preview"/"recent_publication"/"published_latest.json"
-            if formal_file.is_file():
-                formal_ref = json.loads(formal_file.read_bytes())["ref"]
-                formal=reader.json(formal_ref)
-                screen_ref=next(iter(auctions.values()),{}).get("screen_ref")
-                provisional=0
-                if screen_ref:
-                    screen=reader.json(screen_ref)
-                    provisional=(screen["added"] if screen["base"]==formal_ref else
-                                 provisional_count(settings,formal["first"],formal["last"]))
-                st.caption(f"{formal['first']} 至 {formal['last']} 已发布 {formal['sessions']:,} 个交易日。"
-                           f"已核准量额 {formal['usable']:,} 项，含已核准零成交 {formal['statuses'].get('no_trade',0):,} 项。"
-                           f"智能选股暂采待核 {provisional:,} 项，合计可查 {formal['usable']+provisional:,} / {formal['expected']:,} 项。")
-                enterprise_dir = enterprise_review_folder(settings)
-                enterprise_file = enterprise_dir / "acceptance_latest.json"
-                enterprise_base = None
-                if enterprise_file.is_file():
-                    accepted = reader.json(json.loads(enterprise_file.read_bytes()))
-                    if accepted["acceptance"] == formal_ref:
-                        enterprise_base = accepted["base"]
-                        st.caption(f"企业账号本轮已从正式表读回 {accepted['cumulative']:,} 个新增股票交易日。")
-                stock_progress = enterprise_dir / "stock_progress.json"
-                stock_plan = enterprise_dir / "by_stock_plan.json"
-                if stock_plan.is_file() and stock_progress.is_file():
-                    plan = reader.json(json.loads(stock_plan.read_bytes()))
-                    progress = json.loads(stock_progress.read_bytes())
-                    groups = progress["groups"]
-                    if (plan["base"] in (formal_ref, enterprise_base) and
-                        sum(x["stocks"] for x in groups) == plan["stocks"] and
-                        sum(x["target"] for x in groups) == plan["target"]):
-                        exported = [x for x in groups if x["state"] in ("exported", "partial_csv")]
-                        files = sum(x["files"] for x in exported)
-                        shares = sum(x["numeric"] for x in exported)
-                        note = " 当天的 CSV 下载额度已用完。" if progress["status"] == "daily_csv_quota" else ""
-                        st.caption(f"按股导出已取得 {files:,} / {plan['stocks']:,} 份 CSV，"
-                                   f"其中 {shares:,} 个待核股票交易日返回了竞价股数。{note}")
-                named_plan = enterprise_dir / "named_gap_plan.json"
-                named_progress = enterprise_dir / "named_gap_progress.json"
-                if named_plan.is_file() and named_progress.is_file():
-                    named = reader.json(json.loads(named_plan.read_bytes()))
-                    if named["base"] in (formal_ref, enterprise_base):
-                        progress = json.loads(named_progress.read_bytes())
-                        confirmed = sum(group["exact"] for group in progress["states"])
-                        label = {"ready_for_named_login":"等待企业账号登录", "collecting":"采集中",
-                                 "draining":"正在保存已发请求的回包", "finished":"本轮已结束",
-                                 "review_remaining":"本轮已结束，部分请求待复核",
-                                 "stopped_by_user":"已按要求停止",
-                                 "credential_rejected":"等待有效企业凭据",
-                                 "initialization_failed":"账号连接待恢复"}.get(progress["status"], "采集已暂停")
-                        st.caption(f"按缺口点名小查询 · {label}。待查名单 {named['queued']:,} 项，"
-                                   f"小查询已取得精确股数 {confirmed:,} 项。"
-                                   f"另有 {named['cached']:,} 项复用先前回包。")
-                sample_file = screen_review_folder(settings) / "acceptance_latest.json"
-                if sample_file.is_file():
-                    sample = reader.json(json.loads(sample_file.read_bytes()))
-                    if sample["acceptance"] in (formal_ref, enterprise_base):
-                        score = sample["agreement"]["total"]
-                        st.caption(f"智能选股竞价复核已查 {sample['target']:,} 项，正式收录 "
-                                   f"{sample['added']:,} 项，仍待核 {sample['pending']:,} 项。")
-                        if score["compared"]:
-                            st.caption(f"在 {score['compared']:,} 项可比数据中，智能选股对有无成交的判断"
-                                       f"与专用行情一致率为 {score['same_activity']/score['compared']:.2%}，"
-                                       f"股数完全一致率为 {score['same_shares']/score['compared']:.2%}。"
-                                       f"选股报正、专用行情报零 {score['false_positive']:,} 项，"
-                                       f"选股报零、专用行情报正 {score['false_negative']:,} 项。")
-                gap_file = gap_review_folder(settings) / "acceptance_latest.json"
-                if gap_file.is_file():
-                    result = reader.json(json.loads(gap_file.read_bytes()))
-                    if result["acceptance"] == formal_ref:
-                        zero = sum(group.get("no_trade", 0) for group in result["groups"].values())
-                        st.caption(f"iFinD 专项复核已从正式表读回 {result['checked']:,} 项，"
-                                   f"其中 {result['added'] - zero:,} 项有成交，{zero:,} 项为零成交，"
-                                   f"{len(result['pending']):,} 项仍待核。")
-            review_file = formal_file.parent / "zero_review" / "progress.json"
-            if review_file.is_file():
-                review = json.loads(review_file.read_bytes())
-                stamp = pd.Timestamp(review['updated']).tz_convert('Asia/Shanghai').strftime('%m-%d %H:%M')
-                zero = review['counts'].get('raw_zero', 0)
-                st.caption(f"智能选股报 1 至 10,000 股的复核 · 截至 {stamp}，"
-                           f"{review['answered']:,} / {review['target']:,} 个股票交易日收到点名答复，"
-                           f"其中 {zero:,} 项原始答复为零股、零元。")
-                acceptance_file = review_file.with_name("acceptance_latest.json")
-                if acceptance_file.is_file():
-                    checked = reader.json(json.loads(acceptance_file.read_bytes()))
-                    st.caption(f"此轮正式收录新增 {checked['new_zero']:,} 项零成交和 "
-                               f"{checked['new_positive']:,} 项有成交。其余待核项仍可查看智能选股原始报价。")
-            free_dir = review_file.parent / "free_20211201_20261130"
-            free_status = free_dir / "progress.json"
-            if free_status.is_file():
-                free = json.loads(free_status.read_bytes())
-                st.caption(f"旧 iFinD 账号五年内低成交量复核 · 已查 {free['checked']:,} / {free['target']:,} 项，"
-                           f"专用竞价字段报零 {free['zero']:,} 项，有成交 {free['positive']:,} 项，"
-                           f"已查仍缺有效股数 {free['unresolved']:,} 项。")
-                free_accepted = free_dir / "acceptance_latest.json"
-                if free_accepted.is_file():
-                    free_result = reader.json(json.loads(free_accepted.read_bytes()))
-                    st.caption(f"旧账号本轮已正式收录 {free_result['new_zero']:,} 项零成交和 "
-                               f"{free_result['new_positive']:,} 项有成交。有成交记录的金额按竞价股数乘当日普通开盘价计算。")
-            small_file = mcp_job / "preview" / "progress.json"
-            if small_file.is_file():
-                small = json.loads(small_file.read_bytes())
-                at = pd.Timestamp(small["updated"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
-                st.caption(f"正式版小查询截至 {at} 新核准 {small['new_numeric']:,} 个股票交易日。")
-            audit_file = mcp_job / "preview" / "coverage.json"
-            union_file = mcp_job / "preview" / "union_latest.json"
-            if union_file.is_file():
-                union = reader.json(json.loads(union_file.read_bytes())["ref"])
-                totals = union["total"]
-                at = pd.Timestamp(union["started"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
-                st.caption(f"{at} 多来源竞价原包去重（含待核） · 股数已有 {totals['volume']:,} "
-                           f"（{totals['volume_pct']:.2f}%） · 股数和金额齐全 {totals['both']:,} / "
-                           f"{totals['expected']:,} 个股票交易日（{totals['both_pct']:.2f}%）。")
-                capture_file = mcp_job / "preview" / "raw_first" / "progress.json"
-                if capture_file.is_file():
-                    capture = json.loads(capture_file.read_bytes())
-                    if capture.get("selection") == "all_source_missing_pairs":
-                        stamp = pd.Timestamp(capture["updated"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
-                        if capture.get("priority") == "newest_to_2020":
-                            paired, scope = capture["recent_paired"], capture["recent_target"]
-                            through = capture["scope_end"]
-                            notice = ""
-                            extension = capture_file.with_name("today_small.json")
-                            if extension.is_file():
-                                extra = json.loads(extension.read_bytes())
-                                if extra["day"] > through:
-                                    scope += extra["expected"]
-                                    paired += extra["with_both"]
-                                    through = extra["day"]
-                                    stamp = max(pd.Timestamp(capture["updated"]), pd.Timestamp(extra["updated"])).tz_convert(
-                                        "Asia/Shanghai"
-                                    ).strftime("%m-%d %H:%M")
-                            final_file = capture_file.with_name("named_pass_latest.json")
-                            if final_file.is_file():
-                                done = reader.json(json.loads(final_file.read_bytes())["ref"])
-                                counts = done["total"]
-                                if (done["all_missing_keys_addressed"] and counts.get("still_missing_without_new_attempt") == 0
-                                        and done["scope_end"] == through
-                                        and done["gap_plan"] == capture["gap_plan"] and counts["target"] == scope):
-                                    paired = counts["with_both"]
-                                    stamp = pd.Timestamp(done["checked"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
-                                    notice = (f" 本轮缺项已全部点名查询，补回 {counts['new_pairs']:,} 条。"
-                                              "这里统计原包中同时有股数和金额的记录。")
-                            st.caption(f"{stamp} 企业小查询按股票和交易日只补缺项，从 "
-                                       f"{through} 往回补到 2020 年初。这段已取得量额 "
-                                       f"{paired:,} / {scope:,}（{paired / scope:.2%}），还缺 {scope - paired:,}。{notice}")
-                            status_file = capture_file.with_name("recent_missing_by_trading_status_latest.json")
-                            if status_file.is_file():
-                                daily = reader.json(json.loads(status_file.read_bytes())["ref"])
-                                if daily["gap_plan"] == capture["gap_plan"] and daily["target"] == scope:
-                                    counts = daily["by_status"]
-                                    halted = sum(group.get("halted", 0) for group in counts.values())
-                                    pending = counts.get("not_yet_requested_this_pass", {}).get("traded", 0)
-                                    queried = sum(group.get("traded", 0) for group in counts.values()) - pending
-                                    other = daily["missing"] - halted - pending - queried
-                                    residual = f" 另有 {other:,} 条日线交易状态需单独核对。" if other else ""
-                                    checked = pd.Timestamp(daily["checked"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
-                                    st.caption(f"{checked} 按日线核对剩余缺口，停牌且全天零成交 {halted:,} 条。"
-                                               f"当天有成交的股票中，本轮已查仍缺 {queried:,} 条，待查 {pending:,} 条。{residual}")
-                        else:
-                            st.caption(f"{stamp} 企业小查询按股票和交易日只补缺项。切换后新增 "
-                                       f"{capture['numeric_since_switch']:,} 个量额齐全的股票交易日，等待正式核验。")
-            elif audit_file.is_file():
-                coverage = reader.json(json.loads(audit_file.read_bytes()))
-                totals = coverage["counts"]
-                at = pd.Timestamp(coverage["checked_at"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
-                st.caption(f"{at} 全库去重核算 · 有量额 {totals['distinct_pairs']:,} / "
-                           f"{totals['expected']:,} 个股票交易日（{coverage['coverage_percent']:.2f}%）")
-            if job.get("phase") == "waiting_quota":
-                resume = pd.Timestamp(job["resume_at"]).strftime("%Y-%m-%d %H:%M")
-                st.caption(f"基础数据接口等待月额度，预计北京时间 {resume} 续采。")
-        show_vendor_sample(settings, reader)
-        try:
-            billing = billing_today(settings)
-            for key, label in (("stock_minute", "分钟"), ("stock_daily", "日线")):
-                if key in billing["modules"]:
-                    usage = billing["modules"][key]
-                    st.caption(f"今日{label}模块 · {usage['transfers']:,} 次 · "
-                               f"实收 {usage['response_gib']:.2f} / {usage['budget_bytes']/1024**3:g} GiB")
-                    if key == "stock_minute":
-                        st.caption(f"分钟未结预留 {usage['unfinished_transfers']:,} 笔"
-                                   f"（{usage['unfinished_reserved_bytes']/1024**2:,.1f} MiB） · "
-                                   f"已按实收结算的超时请求 {usage['settled_timeouts']:,} 笔 · "
-                                   f"账户与模块共同可用 {usage['remaining_bytes']/1024**3:.2f} GiB")
-            if billing.get("unclassified_transfers"):
-                st.caption(f"另有 {billing['unclassified_transfers']:,} 次历史请求待归属，额度控制仍计入这些请求。")
-        except (OSError, DuckDBError):
-            st.caption("当日额度台账暂不可读。")
-        if (folder / "run.json").is_file():
-            activity = json.loads((folder / "run.json").read_bytes())
-            if activity["phase"] == "waiting_quota":
-                resume = (
-                    pd.Timestamp(activity["resume_at"]).tz_convert("Asia/Shanghai").strftime("%m-%d %H:%M")
-                )
-                name = {"stock_minute": "分钟", "stock_daily": "日线", "other": "其他"}.get(activity.get("quota_module"), "原计量")
-                st.caption(f"正在等待{name}额度，预计北京时间 {resume} 复查。")
-            elif activity["phase"] == "fetching":
-                price_kind = {"get_stock_min": "普通", "get_stock_min_post": "后复权"}.get(activity.get("method"), "行情")
-                stamp = pd.Timestamp(activity["updated_at"]).tz_convert("Asia/Shanghai").strftime("%H:%M:%S")
-                st.caption(f"最近采集记录 {stamp} · {activity['day']} {price_kind} · 第 {activity['group']} / {activity['groups']} 批")
-            elif activity["phase"] == "interrupted":
-                st.warning(f"回补中断 · {activity.get('day', '')} · {activity.get('category', '')}")
-        dates = sorted(by_day.keys() | auctions.keys(), reverse=True)
-        requested_day = st.query_params.get("minute_day")
-        day = st.selectbox("分钟交易日", dates, index=dates.index(requested_day) if requested_day in dates else 0,
-                           key="minute_quality_day")
-        selected = by_day.get(day)
-        derived = derived_partitions(settings, day, day) if selected else []
-        choices = (["普通", "后复权"] if selected else []) + ([DERIVED_LABEL] if derived else [])
-        if day in auctions:
-            choices.append(AUCTION_LABEL)
-        requested = st.query_params.get("minute_adjustment") if day == requested_day else None
-        requested_label = {"post": "后复权", DERIVED: DERIVED_LABEL, "auction": AUCTION_LABEL}.get(requested, "普通")
-        adj = st.radio("分钟价格口径", choices, index=choices.index(requested_label) if requested_label in choices else 0,
-                       horizontal=True, key="minute_quality_adjustment")
-        if adj == AUCTION_LABEL:
-            release = auctions[day]
-            provisional=provisional_count(settings,day,day) if release.get("screen_ref") else 0
-            st.write(f"当日名单 {release['expected']:,} 只 · 有竞价成交且价格通过 {release['traded']:,} 只 · "
-                     f"已核准零成交 {release['no_trade']:,} 只 · 智能选股待核 {provisional:,} 只 · "
-                     f"缺值或其他待核 {release['flagged']-provisional:,} 只")
-            code = st.text_input("竞价证券代码", value=st.query_params.get("minute_symbol", ""),
-                                 placeholder="输入完整代码，留空显示前 20 只", key="auction_symbol").strip().upper()
-            auction_table(settings, release, code)
-            return
-        if adj == DERIVED_LABEL:
-            show_derived_prices(reader, derived[0], selected)
-            return
-        table = {"普通": "plain", "后复权": "post"}[adj]
-        manifest = reader.json(selected["ref"])
-        if manifest["version"] != selected["version"] or manifest["trade_date"] != day:
-            raise ValueError("minute_index_version_mismatch")
-        stats = manifest["statistics"][table]
-        st.markdown(
-            f"**{adj}价格通过 {stats['securities']:,} / {stats['expected']:,} 只**　"
-            f"可查 {stats['rows']:,} 根分钟线"
-        )
-        st.write(
-            "　".join(
-                f"{REASONS.get(k, k)} {n:,} 只"
-                for k, n in sorted(stats["coverage"].items())
-                if k != "accepted"
-            )
-        )
-        audits = timeout_groups(settings, reader, selected, table)
-        for audit in audits:
-            st.caption(f"超时请求复查（当时结果） · {audit['requests']} 次请求涉及 {audit['stocks']:,} 只股票，"
-                       f"{audit['accepted']:,} 只价格通过，{len(audit['suspended'])} 只停牌，"
-                       f"{len(audit['reviews'])} 只另存单股复查。")
-        recheck_pointer = settings.reports / KIND / "rechecks" / day / "current.json"
-        if recheck_pointer.is_file():
-            try:
-                recheck = reader.json(json.loads(recheck_pointer.read_bytes()))
-                if (recheck["trade_date"], recheck["adjustment"], recheck["partition"]) == (day, table, selected["ref"]):
-                    st.caption(recheck["summary"])
-            except (OSError, ValueError, KeyError, TypeError):
-                st.caption("当日复查记录暂时无法核对。")
-        checked = ifind_checks(settings, reader, selected, manifest) if table == "plain" else {}
-        if table == "plain":
-            st.caption(
-                f"逐日合计核过成交股数 {stats['shares_verified']:,} 只、成交额 {stats['cny_verified']:,} 只。"
-            )
+        initial = st.query_params.get("minute_day")
+        adjustment = st.query_params.get("minute_adjustment")
+        if selected_day is None:
+            entries = partitions(settings, START, END)
+            auctions = auction_releases(settings)
+            dates = {p["day"] for p in entries}
+            if st.query_params.get("view") == "minute" or adjustment == "auction":
+                dates.update(auctions)
+            dates = sorted(dates, reverse=True)
+            if not dates:
+                st.info("当前查询范围尚无已登记的交易日。")
+                return
+            _minute_publication_history(settings, reader, entries, auctions)
+            if initial and initial not in dates:
+                st.info(f"{initial} 尚无已登记的分钟或竞价分区。")
+                return
+            day = st.selectbox("分钟交易日", dates, index=dates.index(initial) if initial else 0,
+                               key="minute_quality_day")
         else:
-            st.caption("后复权成交量和成交额按供应商原值展示。")
-        symbol = (
-            st.text_input("分钟证券代码", value=st.query_params.get("minute_symbol", ""),
-                          placeholder="例如 000001.SZ", key="minute_quality_symbol")
-            .strip()
-            .upper()
-        )
-        if symbol:
-            if table == "plain" and day in auctions:
-                auction_table(settings, auctions[day], symbol)
-                st.markdown("**09:31 起的普通分钟线**")
-            coverage = read_rows(
-                reader, selected["ref"], "coverage", symbol=symbol, adjustment=table, limit=1
-            )
-            if not coverage:
-                st.info("该代码不在所选交易日的冻结名单。")
-            else:
-                verdict = coverage[0]["status"]
-                st.write(f"{symbol} · {REASONS.get(verdict, verdict)}")
-                review = next((a["reviews"][symbol] for a in audits if symbol in a["reviews"]), None)
-                external = checked.get(symbol)
-                if external and external["reasons"]:
-                    fields = "、".join(IFIND_DIFFERENCES.get(k,k) for k in external["reasons"])
-                    st.caption(f"iFinD 复核待确认 · 差异涉及{fields}。")
-                if external and external.get("dispute_review"):
-                    show_disputed_minute(reader, external, day, symbol)
-                labels = {"bar_time": "分钟", "open": "开", "high": "高", "low": "低", "close": "收",
-                          "volume_native": "原始量", "amount_native": "原始额", "num_trades": "笔数"}
-                if verdict == "accepted" or review:
-                    if review and verdict != "accepted":
-                        frame = reviewed_rows(settings, reader, day, table, symbol, review)
-                        if review["quality_status"] != verdict or len(frame) != review["rows"]:
-                            raise ValueError("minute_recheck_coverage_mismatch")
-                        st.write(f"{symbol} · 供应商单股复查 · {len(frame)} 根")
-                        clock = pd.Timestamp(review["first_trade_time"]).strftime("%H:%M")
-                        st.caption(f"最早 {review['opening_zero_trade_bars']} 根分钟线成交量和笔数均为零，"
-                                   f"显示昨收 {review['previous_close']:.2f} 元。{clock} 首根有成交的分钟线"
-                                   f"开盘 {review['first_trade_open']:.2f} 元，与日线开盘一致。")
-                        labels["has_trades"] = "有成交"
-                    else:
-                        rows = read_rows(reader, selected["ref"], table, symbol=symbol, limit=240)
-                        frame = pd.DataFrame(rows)
-                        if coverage[0].get("opening_check") == "first_traded_minute":
-                            info = coverage[0]
-                            clock = pd.Timestamp(info["first_traded_at"]).strftime("%H:%M")
-                            st.write(f"{symbol} · iFinD 核对通过 · {len(frame)} 根正式普通分钟线")
-                            st.caption(f"开头 {info['leading_empty_minutes']} 分钟零成交。首个有成交分钟为 {clock}，"
-                                       f"开盘 {info['ref_open']:.2f} 元，全天 {info['ifind_daily_trades']:,} 笔。"
-                                       "表中保留 PandaData 原始分钟价。")
-                            frame["has_trades"] = frame["num_trades"] > 0
-                            labels["has_trades"] = "有成交"
-                        elif coverage[0].get("opening_check") == PREFERRED:
-                            st.write(f"{symbol} · 按指定来源收录 · {len(frame)} 根正式普通分钟线")
-                            st.caption(f"四价、量额来自 iFinD。逐分钟笔数来自 PandaData，"
-                                       f"全天 {int(frame['num_trades'].sum()):,} 笔。"
-                                       f"两家成交量有 {int(frame['num_trades_timing_diff'].sum())} 个分钟的归属不同。")
-                            labels.update(volume_native="成交股数", amount_native="成交额（元）",
-                                          num_trades="成交笔数（PandaData）", num_trades_timing_diff="成交量分时差异")
-                    st.dataframe(frame[list(labels)].rename(columns=labels), hide_index=True)
-                elif coverage[0].get("m_close") is not None:
-                    row = coverage[0]
-                    st.write(f"分钟汇总收盘 {row['m_close']}，日线对照 {row['ref_close']}。")
-        st.caption("日分区版本 " + selected["version"])
+            day = selected_day
+            entries = partitions(settings, day, day)
+            auctions = auction_releases(settings)
+            legacy_auction = day == initial and adjustment == "auction" and day in auctions
+            if not entries and not legacy_auction:
+                st.info(f"{day} 尚无已发布的 1 分钟行情。")
+                return
+            st.caption(f"所选交易日 · {day}")
+            with st.expander("跨来源抽样与历次采集记录", on_change="rerun", key="minute_publication_history") as history:
+                if history.open:
+                    _minute_publication_history(settings, reader, partitions(settings, START, END), auctions)
+        selected = next((p for p in entries if p["day"] == day), None)
+        requested = adjustment if day == initial else None
+        _minute_day(settings, reader, day, selected, auctions, requested)
     except (DuckDBError, OSError, ValueError, KeyError):
         st.warning("所选分钟库或发布文件暂时无法核对，请重试或查看本机回补台账。")
+
+
+def _minute_day(settings, reader, day, selected, auctions, requested):
+    derived = derived_partitions(settings, day, day) if selected else []
+    choices = (["普通", "后复权"] if selected else []) + ([DERIVED_LABEL] if derived else [])
+    if day in auctions:
+        choices.append(AUCTION_LABEL)
+    requested_label = {"post": "后复权", DERIVED: DERIVED_LABEL, "auction": AUCTION_LABEL}.get(requested, "普通")
+    adj = st.radio("分钟价格口径", choices, index=choices.index(requested_label) if requested_label in choices else 0,
+                   horizontal=True, key=f"minute_quality_adjustment_{day}")
+    if adj == AUCTION_LABEL:
+        release = auctions[day]
+        provisional=provisional_count(settings,day,day) if release.get("screen_ref") else 0
+        st.write(f"当日名单 {release['expected']:,} 只 · 有竞价成交且价格通过 {release['traded']:,} 只 · "
+                 f"已核准零成交 {release['no_trade']:,} 只 · 智能选股待核 {provisional:,} 只 · "
+                 f"缺值或其他待核 {release['flagged']-provisional:,} 只")
+        code = st.text_input("竞价证券代码", value=st.query_params.get("minute_symbol", ""),
+                             placeholder="输入完整代码，留空显示前 20 只", key="auction_symbol").strip().upper()
+        auction_table(settings, release, code)
+        return
+    if adj == DERIVED_LABEL:
+        show_derived_prices(reader, derived[0], selected)
+        return
+    table = {"普通": "plain", "后复权": "post"}[adj]
+    manifest = reader.json(selected["ref"])
+    if manifest["version"] != selected["version"] or manifest["trade_date"] != day:
+        raise ValueError("minute_index_version_mismatch")
+    stats = manifest["statistics"][table]
+    st.markdown(
+        f"**{adj}价格通过 {stats['securities']:,} / {stats['expected']:,} 只**　"
+        f"可查 {stats['rows']:,} 根分钟线"
+    )
+    st.write(
+        "　".join(
+            f"{REASONS.get(k, k)} {n:,} 只"
+            for k, n in sorted(stats["coverage"].items())
+            if k != "accepted"
+        )
+    )
+    audits = timeout_groups(settings, reader, selected, table)
+    for audit in audits:
+        st.caption(f"超时请求复查（当时结果） · {audit['requests']} 次请求涉及 {audit['stocks']:,} 只股票，"
+                   f"{audit['accepted']:,} 只价格通过，{len(audit['suspended'])} 只停牌，"
+                   f"{len(audit['reviews'])} 只另存单股复查。")
+    recheck_pointer = settings.reports / KIND / "rechecks" / day / "current.json"
+    if recheck_pointer.is_file():
+        try:
+            recheck = reader.json(json.loads(recheck_pointer.read_bytes()))
+            if (recheck["trade_date"], recheck["adjustment"], recheck["partition"]) == (day, table, selected["ref"]):
+                st.caption(recheck["summary"])
+        except (OSError, ValueError, KeyError, TypeError):
+            st.caption("当日复查记录暂时无法核对。")
+    checked = ifind_checks(settings, reader, selected, manifest) if table == "plain" else {}
+    if table == "plain":
+        st.caption(
+            f"逐日合计核过成交股数 {stats['shares_verified']:,} 只、成交额 {stats['cny_verified']:,} 只。"
+        )
+    else:
+        st.caption("后复权成交量和成交额按供应商原值展示。")
+    symbol = (
+        st.text_input("分钟证券代码", value=st.query_params.get("minute_symbol", ""),
+                      placeholder="例如 000001.SZ", key="minute_quality_symbol")
+        .strip()
+        .upper()
+    )
+    if symbol:
+        if table == "plain" and day in auctions:
+            auction_table(settings, auctions[day], symbol)
+            st.markdown("**09:31 起的普通分钟线**")
+        coverage = read_rows(
+            reader, selected["ref"], "coverage", symbol=symbol, adjustment=table, limit=1
+        )
+        if not coverage:
+            st.info("该代码不在所选交易日的冻结名单。")
+        else:
+            verdict = coverage[0]["status"]
+            st.write(f"{symbol} · {REASONS.get(verdict, verdict)}")
+            review = next((a["reviews"][symbol] for a in audits if symbol in a["reviews"]), None)
+            external = checked.get(symbol)
+            if external and external["reasons"]:
+                fields = "、".join(IFIND_DIFFERENCES.get(k,k) for k in external["reasons"])
+                st.caption(f"iFinD 复核待确认 · 差异涉及{fields}。")
+            if external and external.get("dispute_review"):
+                show_disputed_minute(reader, external, day, symbol)
+            labels = {"bar_time": "分钟", "open": "开", "high": "高", "low": "低", "close": "收",
+                      "volume_native": "原始量", "amount_native": "原始额", "num_trades": "笔数"}
+            if verdict == "accepted" or review:
+                if review and verdict != "accepted":
+                    frame = reviewed_rows(settings, reader, day, table, symbol, review)
+                    if review["quality_status"] != verdict or len(frame) != review["rows"]:
+                        raise ValueError("minute_recheck_coverage_mismatch")
+                    st.write(f"{symbol} · 供应商单股复查 · {len(frame)} 根")
+                    clock = pd.Timestamp(review["first_trade_time"]).strftime("%H:%M")
+                    st.caption(f"最早 {review['opening_zero_trade_bars']} 根分钟线成交量和笔数均为零，"
+                               f"显示昨收 {review['previous_close']:.2f} 元。{clock} 首根有成交的分钟线"
+                               f"开盘 {review['first_trade_open']:.2f} 元，与日线开盘一致。")
+                    labels["has_trades"] = "有成交"
+                else:
+                    frame = _minute_price_preview(reader, selected, table, symbol)
+                    if coverage[0].get("opening_check") == "first_traded_minute":
+                        info = coverage[0]
+                        clock = pd.Timestamp(info["first_traded_at"]).strftime("%H:%M")
+                        st.write(f"{symbol} · iFinD 核对通过 · {len(frame)} 根正式普通分钟线")
+                        st.caption(f"开头 {info['leading_empty_minutes']} 分钟零成交。首个有成交分钟为 {clock}，"
+                                   f"开盘 {info['ref_open']:.2f} 元，全天 {info['ifind_daily_trades']:,} 笔。"
+                                   "表中保留 PandaData 原始分钟价。")
+                        frame["has_trades"] = frame["num_trades"] > 0
+                        labels["has_trades"] = "有成交"
+                    elif coverage[0].get("opening_check") == PREFERRED:
+                        st.write(f"{symbol} · 按指定来源收录 · {len(frame)} 根正式普通分钟线")
+                        st.caption(f"四价、量额来自 iFinD。逐分钟笔数来自 PandaData，"
+                                   f"全天 {int(frame['num_trades'].sum()):,} 笔。"
+                                   f"两家成交量有 {int(frame['num_trades_timing_diff'].sum())} 个分钟的归属不同。")
+                        labels.update(volume_native="成交股数", amount_native="成交额（元）",
+                                      num_trades="成交笔数（PandaData）", num_trades_timing_diff="成交量分时差异")
+                st.dataframe(frame[list(labels)].rename(columns=labels), hide_index=True)
+            elif coverage[0].get("m_close") is not None:
+                row = coverage[0]
+                st.write(f"分钟汇总收盘 {row['m_close']}，日线对照 {row['ref_close']}。")
+    else:
+        _minute_price_preview(reader, selected, table)
+    st.caption("日分区版本 " + selected["version"])

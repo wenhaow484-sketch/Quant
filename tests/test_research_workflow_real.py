@@ -103,10 +103,12 @@ class RealWorkflowTests(TestCase):
 
         factors=active_factors()
         extra=replace(factors[0],key='synthetic_factor',name='合成核验因子')
-        with patch('ui.report_sources.active_factors',return_value=(*factors,extra)):
+        with patch('ui.report_sources.active_factors',return_value=(*factors,extra)), \
+             patch('ui.report_sources._QUALITY_INDEX_CACHE', {}):
             app=AppTest.from_file(APP,default_timeout=60).run()
             app.radio(key='workbench_page').set_value('数据与运维').run()
-            next(r for r in app.radio if r.label == '质量视图').set_value('财务与估值').run()
+            app.button(key='cov_finance_overview').click().run()
+            app.button(key='cov_detail_finance_all').click().run()
             next(s for s in app.selectbox if s.label == '时间轴年份').set_value('全部年份').run()
             rows=json.loads(app.get('bidi_component')[0].proto.json)['rows']
             self.assertEqual(len(rows),14)
@@ -123,11 +125,12 @@ class RealWorkflowTests(TestCase):
         def damaged_pin(name):
             value=local_json(name)
             return dict(value,quality=dict(value['quality'],sha256='0'*64)) if name.endswith(release_file) else value
-        with patch('ui.report_sources.local_json',side_effect=damaged_pin):
+        # The simulated change is in memory; the real release file deliberately keeps its mtime.
+        with patch('ui.report_sources.local_json',side_effect=damaged_pin), \
+             patch('ui.report_sources._QUALITY_INDEX_CACHE', {}):
             app=AppTest.from_file(APP,default_timeout=60)
-            app.query_params['page']='数据质量'
+            app.query_params.update({'page':'数据质量','view':'finance'})
             app.run()
-            next(r for r in app.radio if r.label == '质量视图').set_value('财务与估值').run()
             self.assertTrue(any('来源待核' in x.value for x in app.warning))
             data=json.loads(app.get('bidi_component')[0].proto.json)
             self.assertIn('哈希',data['issues']['2021-01'])

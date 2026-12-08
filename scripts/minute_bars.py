@@ -6,7 +6,7 @@ import sys
 
 import _bootstrap
 from quant_core.config import load_settings
-from quant_core.minute_catalog import bars
+from quant_core.data_api import read_minute
 from quant_core.minute_job import END, START, describe, job_folder, run, status
 from quant_core.provider import ProviderError
 
@@ -16,8 +16,9 @@ def main():
     parser.add_argument(
         "command", choices=("plan", "run", "status", "query", "capacity", "history-check", "verify", "reconcile-billing", "settle-timeouts", "derive-post")
     )
-    parser.add_argument("--from", dest="start", default=START)
-    parser.add_argument("--through", default=END)
+    parser.add_argument("--from", dest="start")
+    parser.add_argument("--through")
+    parser.add_argument("--require-complete", action="store_true", help="逐日逐股验收原生普通、后复权及普通量额，有缺口时返回非零")
     parser.add_argument("--config")
     parser.add_argument("--batch-size", type=int, default=512)
     parser.add_argument("--write", action="store_true")
@@ -37,6 +38,10 @@ def main():
         "--inventory", action="store_true", help="按回执盘点已取待核、从未取数的日期和通过的独立证券"
     )
     args = parser.parse_args()
+    if args.require_complete and (args.command != "run" or not args.start or not args.through):
+        parser.error("--require-complete 用于 run，须明确 --from 和 --through")
+    args.start = args.start or START
+    args.through = args.through or END
     if args.max_days is not None and args.max_days < 1:
         parser.error("--max-days 应为正数")
     if args.command in ("run", "history-check") and not args.write:
@@ -57,7 +62,11 @@ def main():
             result = settle_minute_timeouts(settings, job_folder(settings, args.start, args.through, args.batch_size),
                                            args.billing_day, write=args.write)
         elif args.command == "run":
-            result = run(
+            runner = run
+            if args.require_complete:
+                from quant_core.minute_acceptance import strict_run
+                runner = strict_run
+            result = runner(
                 settings,
                 args.start,
                 args.through,
@@ -84,9 +93,14 @@ def main():
                 result["evidence"] = write_object(settings, settings.reports / KIND / "readback", result)
             result.pop("days")
         elif args.command == "query":
-            result = bars(
-                settings, args.start, args.through, args.adjustment, symbol=args.symbol, limit=args.limit
-            )
+            import warnings
+
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore", message=r"read_minute\(", category=UserWarning)
+                frame = read_minute(settings, day_from=args.start, day_to=args.through, adjustment=args.adjustment,
+                                    symbol=args.symbol, limit=args.limit)
+            print(f"分钟查询已返回 {len(frame):,} / {frame.attrs['total_rows']:,} 行", file=sys.stderr)
+            result = frame.astype(object).where(frame.notna(), None).to_dict("records")
         elif args.command in ("capacity", "history-check"):
             from quant_core.minute_evidence import historical_samples, measurements
             from quant_core.market_factor_store import update_pointer, write_object
@@ -128,7 +142,7 @@ def main():
             update_pointer(folder / "progress.json", ref)
             result["progress_reference"] = ref
         print(json.dumps(result, ensure_ascii=True, default=str, allow_nan=False))
-        return 0
+        return 2 if args.require_complete and not result["complete"] else 0
     except ProviderError as exc:
         print(json.dumps({"status": "interrupted", "category": exc.category}))
         return 2

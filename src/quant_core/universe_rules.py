@@ -6,16 +6,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
-from typing import Any
 
 import pandas as pd
 
+from .closing_freshness import (
+    CHINA_TZ as CHINA_TZ,
+    closing_freshness_status as closing_freshness_status,
+    expected_latest_weekday_close as expected_latest_weekday_close,
+)
 from .research_dataset import is_shsz_ashare
-
-CHINA_TZ = timezone(timedelta(hours=8))
 
 
 @dataclass(frozen=True)
@@ -109,126 +109,3 @@ def eligible_universe(
             cutoffs = pd.Series(cutoff_val, index=frame.index)
         mask &= amt.ge(cutoffs).fillna(False).astype(bool)
     return mask
-
-
-def expected_latest_weekday_close(
-    now: datetime | None = None,
-    *,
-    publish_cutoff: time = time(20, 30),
-    calendar_days: Sequence[str] | None = None,
-) -> date:
-    """按北京时间推算最近一个应已完成盘后发布的交易日（优先使用正式交易日历，默认 20:30 切换）。"""
-    current = (now or datetime.now(CHINA_TZ)).astimezone(CHINA_TZ)
-    cutoff_day = current.date() if current.time() >= publish_cutoff else current.date() - timedelta(days=1)
-    if calendar_days:
-        parsed = sorted({date.fromisoformat(str(d)[:10]) for d in calendar_days})
-        eligible = [d for d in parsed if d <= cutoff_day]
-        if eligible:
-            return eligible[-1]
-    candidate = cutoff_day
-    while candidate.weekday() >= 5:
-        candidate -= timedelta(days=1)
-    return candidate
-
-
-def closing_freshness_status(
-    quote_as_of: str | None,
-    archive_as_of: str | None,
-    *,
-    now: datetime | None = None,
-    max_weekday_lag: int = 1,
-    publish_cutoff: time = time(20, 30),
-    calendar_days: Sequence[str] | None = None,
-) -> dict[str, Any]:
-    """评估盘后收盘行情与选股榜单相对当前北京时间的新鲜度，防范定时任务静默断更并避免节假日/20:30前误报。
-
-    返回 level: 'ok' | 'warning' | 'stale'，附带状态分类、交易日/工作日滞后数及中文说明。
-    """
-    current = (now or datetime.now(CHINA_TZ)).astimezone(CHINA_TZ)
-    expected = expected_latest_weekday_close(
-        current,
-        publish_cutoff=publish_cutoff,
-        calendar_days=calendar_days,
-    )
-    if not quote_as_of or not archive_as_of:
-        return {
-            "level": "stale",
-            "state": "missing",
-            "expected_weekday": expected.isoformat(),
-            "weekday_lag": None,
-            "message": "缺少盘后行情或选股榜单日期，禁止直接按历史榜单执行实操。",
-        }
-    if quote_as_of != archive_as_of:
-        return {
-            "level": "warning",
-            "state": "misaligned",
-            "expected_weekday": expected.isoformat(),
-            "weekday_lag": None,
-            "message": f"榜单已发布至 {archive_as_of}，最新收盘行情为 {quote_as_of}，两者日期尚未对齐。",
-        }
-    actual = date.fromisoformat(archive_as_of)
-    if actual >= expected:
-        if calendar_days:
-            cal_set = {date.fromisoformat(str(d)[:10]) for d in calendar_days}
-            today = current.date()
-            if today in cal_set and actual < today and time(15, 0) <= current.time() < publish_cutoff:
-                return {
-                    "level": "ok",
-                    "state": "pending_release",
-                    "expected_weekday": expected.isoformat(),
-                    "weekday_lag": 0,
-                    "message": (
-                        f"已更新至上一交易日 {archive_as_of}；今日（{today.isoformat()}）盘后任务计划于 "
-                        f"{publish_cutoff.strftime('%H:%M')} 发布。"
-                    ),
-                }
-            if today not in cal_set:
-                return {
-                    "level": "ok",
-                    "state": "holiday",
-                    "expected_weekday": expected.isoformat(),
-                    "weekday_lag": 0,
-                    "message": f"今日休市，数据已更新至最近交易日 {archive_as_of}。",
-                }
-        return {
-            "level": "ok",
-            "state": "up_to_date",
-            "expected_weekday": expected.isoformat(),
-            "weekday_lag": 0,
-            "message": f"数据已更新至最近应发布收盘日 {archive_as_of}。",
-        }
-
-    if calendar_days:
-        parsed = sorted({date.fromisoformat(str(d)[:10]) for d in calendar_days})
-        lag = sum(1 for d in parsed if actual < d <= expected)
-        unit = "交易日"
-    else:
-        lag = 0
-        cursor = actual + timedelta(days=1)
-        while cursor <= expected:
-            if cursor.weekday() < 5:
-                lag += 1
-            cursor += timedelta(days=1)
-        unit = "工作日"
-
-    if lag > max_weekday_lag:
-        return {
-            "level": "stale",
-            "state": "late",
-            "expected_weekday": expected.isoformat(),
-            "weekday_lag": lag,
-            "message": (
-                f"盘后行情与榜单均停留在 {archive_as_of}，距应发布日 {expected.isoformat()} "
-                f"已滞后 {lag} 个{unit}（请先核查 {publish_cutoff.strftime('%H:%M')} 盘后定时任务是否失败）。"
-            ),
-        }
-    return {
-        "level": "warning",
-        "state": "late",
-        "expected_weekday": expected.isoformat(),
-        "weekday_lag": lag,
-        "message": (
-            f"当前最新榜单为 {archive_as_of}，距应发布日 {expected.isoformat()} 滞后 {lag} 个{unit}，"
-            f"请确认 {publish_cutoff.strftime('%H:%M')} 盘后更新任务是否已完成。"
-        ),
-    }

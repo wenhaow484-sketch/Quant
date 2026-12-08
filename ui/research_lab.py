@@ -598,11 +598,15 @@ def directory(store,catalog):
             'directory',
             'mode',
             '实验区视图',
-            ['实验目录与模型回测', '容量感知与中性化组合'],
+            ['实验目录与模型回测', '容量感知与中性化组合', '股票趋势与多因子'],
             kind='radio',
             label_visibility='collapsed',
             force=st.session_state.pop('_lab_mode', None),
         )
+    if lab_mode == '股票趋势与多因子':
+        from ui.stock_trend_view import stock_trend_view
+        stock_trend_view()
+        return
     if lab_mode == '容量感知与中性化组合':
         from ui.capacity_view import capacity_study_view
         capacity_study_view(store.settings)

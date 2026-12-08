@@ -2,15 +2,12 @@
 
 import streamlit as st
 from quant_core.lab_store import LabStore
-from quant_core.published_experiments import PublicationReader
-from ui.view_state import saved, select, user_change, widget_key
+from ui.view_state import saved, select, user_change
 
 from quant_core.workbench_factors import finance_label
 from ui.report_layout import component, count, esc, grid_table, heading, pct, section
-from ui.early_financial_inputs import show_early_financial_inputs
 from ui.report_sources import QualityIndex, REASONS, SOURCE_ERRORS, cached_quality_index, current_finance_version, source_issue
 
-QUALITY_VIEWS = ("资产总览与字段字典", "开盘集合竞价", "1 分钟行情", "最新收盘数据", "龙虎榜", "财务与估值")
 LIBRARY_VIEWS = ("单因子准入", "行情因子与公式", "财务与冻结因子目录")
 
 
@@ -18,60 +15,6 @@ def why_list(why):
     return '；'.join(
         f'{REASONS.get(k, k)} {v:,}' for k, v in sorted(why.items(), key=lambda item: -item[1])
     )
-
-
-def quality_page(settings):
-    heading('数据与运维', '底层原始数据资产覆盖、字段字典（schemas）与各域明细核查。')
-    views = list(QUALITY_VIEWS)
-    store = LabStore(settings)
-    with st.container(key='quality_views'):
-        linked_view = st.query_params.get('view')
-        linked_labels = {
-            'overview': '资产总览与字段字典',
-            'health': '资产总览与字段字典',
-            'auction': '开盘集合竞价',
-            'closing': '最新收盘数据',
-            'minute': '1 分钟行情',
-            'lhb': '龙虎榜',
-            'finance': '财务与估值',
-        }
-        if linked_view in linked_labels:
-            # Save preferences only when the user changes views after opening a direct link.
-            link_key = f'{linked_view}_link_view'
-            def choose_from_link():
-                selected = st.session_state[link_key]
-                st.query_params.pop('view', None)
-                st.session_state[widget_key('quality', 'domain')] = selected
-                user_change(store, 'quality', domain=selected)
-            view = st.radio("质量视图", views, index=views.index(linked_labels[linked_view]), horizontal=True,
-                            label_visibility="collapsed", key=link_key, on_change=choose_from_link)
-        else:
-            view = select(store, "quality", "domain", "质量视图", views, kind="radio", label_visibility="collapsed")
-    if view == "资产总览与字段字典":
-        from ui.warehouse_health import data_assets_overview
-        data_assets_overview(settings)
-        return
-    if view == "开盘集合竞价":
-        from ui.auction_quality import auction_quality_view
-        auction_quality_view(settings)
-        return
-    if view == "龙虎榜":
-        from ui.lhb_quality import lhb_quality
-        lhb_quality(settings)
-        return
-    if view == "1 分钟行情":
-        from ui.minute_quality import minute_quality
-        minute_quality(settings)
-        return
-    if view == "最新收盘数据":
-        from ui.closing_quality import closing_quality
-        closing_quality(settings)
-        return
-    finance_quality(settings)
-    try:
-        show_early_financial_inputs(PublicationReader(settings), 'quality')
-    except SOURCE_ERRORS as exc:
-        st.warning('早期财务来源待核 · ' + source_issue(exc))
 
 
 def finance_quality(settings):

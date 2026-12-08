@@ -1,5 +1,7 @@
 # 第一版数据字典与字段映射
 
+同花顺指数按指数代码保存一份日行情。日期目录、指数成分、板块成分与官方涨跌家数独立登记。指数代码和股票板块代码分别保留，所查日期与实际取件时间分别记录。[字段、覆盖与回补](ths_indices.md)
+
 `lhb_events` 是上榜事件，`lhb_seats` 是原报买卖排名、累计与空席位占位，`lhb_coverage` 保存每个接口、每个日期的接收及补查状态。席位上的 `event_match` 记录与榜单的对应依据。[龙虎榜字段与时间](lhb.md#字段与时间)
 
 竞价的 `source_channel` 记录采用的接口。`confirmation_sha256` 可追溯用于核对股数的另一条回包。`screen_volume_as_reported`、`screen_amount_as_reported` 和 `screen_raw_sha256` 保留智能选股原始报价及回包指纹。[竞价字段及单位](opening_auction.md#数据及时间)

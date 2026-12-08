@@ -57,7 +57,7 @@ def frame(rows, columns):
     return df.reindex(columns=columns).rename(columns=LABEL | {"method": "接口"})
 
 
-def lhb_quality(settings):
+def lhb_quality(settings, *, selected_day=None):
     st.subheader("沪深 A 股龙虎榜")
     if not db_path(settings).is_file():
         st.info("本地还没有已发布的龙虎榜月份。")
@@ -100,15 +100,28 @@ def lhb_quality(settings):
     except DuckDBIOError:
         st.warning("龙虎榜目录库正在被后台任务写入，请稍后刷新重试。")
         return
+    if selected_day is not None and selected_day not in days:
+        st.info(f"{selected_day} 尚无已登记的龙虎榜回包。")
+        return
     if not days:
         return
-    mode = st.radio("查询方式", ["按交易日", "按股票"], horizontal=True, key="lhb_mode")
+    key = f"lhb_mode_{selected_day}" if selected_day is not None else "lhb_mode"
+    mode = st.radio("查询方式", ["按交易日", "按股票"], horizontal=True, key=key)
     day = None
     initial = st.query_params.get("lhb_day")
     if mode == "按交易日":
-        day = st.selectbox(
-            "龙虎榜交易日", days, index=days.index(initial) if initial in days else 0, key="lhb_day_select"
-        )
+        if selected_day is not None:
+            day = selected_day
+            st.caption(f"龙虎榜交易日 · {day}")
+        else:
+            if initial and initial not in days:
+                st.info(f"{initial} 尚无已登记的龙虎榜回包。")
+                return
+            day = st.selectbox(
+                "龙虎榜交易日", days, index=days.index(initial) if initial in days else 0, key="lhb_day_select"
+            )
+    elif selected_day:
+        st.caption(f"按股票查看全部已发布日期 · {days[-1]} 至 {days[0]}")
     code = st.text_input(
         "龙虎榜股票代码",
         value=st.query_params.get("lhb_symbol", ""),
@@ -200,7 +213,9 @@ def lhb_quality(settings):
                 ),
                 hide_index=True,
             )
-    with st.expander("覆盖与待查日期"):
+    with st.expander("覆盖与待查日期", on_change="rerun", key="lhb_coverage_open") as overview:
+        if not overview.open:
+            return
         frozen = plan(settings, START, END)
         pending = sorted(set(frozen["days"]) - set(days), reverse=True)
         st.caption(

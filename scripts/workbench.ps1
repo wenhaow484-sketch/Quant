@@ -40,9 +40,18 @@ function Assert-LocalState {
     }
 }
 
+function Test-LocalListener {
+    $listeners = @([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() |
+        Where-Object Port -eq 8501)
+    if ($listeners.Count -eq 0) { return $false }
+    if ($listeners.Count -ne 1 -or -not $listeners[0].Address.Equals([Net.IPAddress]::Loopback)) {
+        throw '端口 8501 已被占用，或监听地址无法确认。请检查占用程序。'
+    }
+    return $true
+}
+
 function Get-Listener {
-    $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
-    if (-not ($listeners | Where-Object Port -eq 8501)) { return }
+    if (-not (Test-LocalListener)) { return }
 
     $connections = @(Get-NetTCPConnection -LocalPort 8501 -State Listen -ErrorAction SilentlyContinue)
     # A wildcard, non-loopback, or unverifiable listener is never opened.
@@ -120,20 +129,24 @@ function Stop-OwnedProcesses([string]$LaunchId) {
     return ($owned.Count -gt 0)
 }
 
-function Open-ReadyWorkbench($Child, [string]$LaunchId, [string]$LogPath) {
+function Open-ReadyWorkbench($Child, [string]$LaunchId, [string]$LogPath, [switch]$ExistingListener) {
     $deadline = [DateTime]::UtcNow.AddSeconds(35)
     do {
         if ($Child -and $Child.HasExited) {
             throw "工作台启动进程已退出。请检查 $LogPath"
         }
-        # The owner is queried only after the local health endpoint answers.
-        if ((Test-Http '/_stcore/health' 'ok') -and (Test-Http '/' '')) {
+        $ready = (Test-Http '/_stcore/health' 'ok') -and (Test-Http '/' '')
+        # Reject an unresponsive foreign listener promptly. Always check the current owner before opening.
+        if ($ready -or $ExistingListener) {
             $owner = Get-Listener
-            if ($owner -and (-not $LaunchId -or (Test-LaunchId $owner $LaunchId))) {
+            $ExistingListener = $false
+            if ($owner -and $LaunchId -and -not (Test-LaunchId $owner $LaunchId)) {
+                throw '启动期间 8501 被另一个进程占用。'
+            }
+            if ($owner -and $ready) {
                 Start-Process $url
                 return
             }
-            if ($owner -and $LaunchId) { throw '启动期间 8501 被另一个进程占用。' }
         }
         Start-Sleep -Milliseconds 120
     } while ([DateTime]::UtcNow -lt $deadline)
@@ -141,8 +154,8 @@ function Open-ReadyWorkbench($Child, [string]$LaunchId, [string]$LogPath) {
 }
 
 function Start-Workbench {
-    if (Get-Listener) {
-        Open-ReadyWorkbench $null '' ''
+    if (Test-LocalListener) {
+        Open-ReadyWorkbench $null '' '' -ExistingListener
         return
     }
     Assert-LocalState
@@ -169,8 +182,8 @@ function Start-Workbench {
     if ($probe.ExitCode -ne 0) {
         throw "前端依赖缺失或无法导入。请按 README 检查现有虚拟环境。详细信息见 $probeLog"
     }
-    if (Get-Listener) {
-        Open-ReadyWorkbench $null '' ''
+    if (Test-LocalListener) {
+        Open-ReadyWorkbench $null '' '' -ExistingListener
         return
     }
 

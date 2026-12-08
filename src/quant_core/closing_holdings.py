@@ -3,12 +3,15 @@ from datetime import date
 import json
 import re
 
+import duckdb
 import pandas as pd
 
 from .lab_studies import exists
 from .lake import utc_now
 from .research_dataset import is_shsz_ashare
 from .stock_pools import allowed, FULL
+from . import closing_selection, closing_update
+from .closing_freshness import publication_freshness
 
 
 def parse_codes(text):
@@ -35,10 +38,20 @@ def holdings_as_of(store, day):
     return dict(item) | {'codes': json.loads(item['codes'])} if item else None
 
 
-def save_holdings(store, day, text, previous_id):
+def save_holdings(store, day, text, previous_id, *, pool=FULL):
     if date.fromisoformat(day).isoformat() != day:
         raise ValueError('持仓生效日期无效')
     codes = parse_codes(text)
+    # A submitted form may have been opened before 20:30 or before a newer publication.
+    # Re-read both pointers and the calendar at write time; do not trust a rendered button.
+    try:
+        close = closing_update.latest(store.settings)
+        archive = closing_selection.latest(store.settings, pool)
+    except (KeyError, TypeError, ValueError, OSError, duckdb.Error) as exc:
+        raise ValueError('当前行情或榜单发布无法核验，持仓未保存。') from exc
+    freshness = publication_freshness(store.settings, close, archive)
+    if day != freshness['editable_day']:
+        raise ValueError(f"不能登记 {day} 的持仓。{freshness['message']}")
     with store.connection(True) as con:
         con.execute('CREATE TABLE IF NOT EXISTS closing_holdings (id INTEGER PRIMARY KEY, '
                     'effective_day TEXT NOT NULL, recorded_at TEXT NOT NULL, codes TEXT NOT NULL)')

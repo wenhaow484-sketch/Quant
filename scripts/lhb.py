@@ -31,6 +31,7 @@ def main(argv=None):
         "command",
         choices=(
             "plan",
+            "update-day",
             "pilot",
             "run",
             "capture",
@@ -54,10 +55,16 @@ def main(argv=None):
     settings = load_settings(args.config)
     if (
         args.command != "verify"
-        and (args.command in ("run", "pilot", "capture", "publish", "recheck", "audit-exchanges"))
+        and (args.command in ("run", "pilot", "capture", "publish", "recheck", "audit-exchanges", "update-day"))
         != args.write
     ) or (args.refresh and args.command != "run"):
         parser.error("collection/publication require --write; --refresh is only valid with run")
+    if args.command == "update-day":
+        if not args.day:
+            parser.error("update-day requires --day YYYY-MM-DD")
+        from quant_core.lhb_daily import update_day
+
+        return update_day(settings, date.fromisoformat(args.day).isoformat())
     if args.command == "plan":
         p = plan(settings, args.start, args.end)
         return dict(

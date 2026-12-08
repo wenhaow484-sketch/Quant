@@ -1,4 +1,4 @@
-"""「数据与运维 → 开盘集合竞价」独立一级数据视图（只读、零 duckdb 直连）。"""
+"""开盘集合竞价的按日明细与发布验收记录。"""
 
 from __future__ import annotations
 
@@ -18,9 +18,7 @@ from ui.data_ops_charts import CHART_CONFIG, build_auction_monthly_figure
 from ui.report_layout import facts, section
 
 
-def auction_quality_view(settings: Settings) -> None:
-    """展示 2020–2026 开盘集合竞价核准覆盖全貌，并支持按日期/证券代码明细核查。"""
-    section("开盘集合竞价（独立数据域）", "09:25 集合竞价价、股数与成交额 · 默认仅采信独立核准记录")
+def _release_overview(settings):
     part_summary = auction_partition_summary(settings)
     if not part_summary.get("available"):
         st.info("本地尚未建立开盘集合竞价目录库（stock_opening_auction_v1.duckdb）。")
@@ -81,13 +79,30 @@ def auction_quality_view(settings: Settings) -> None:
                 )
                 st.dataframe(status_df, hide_index=True, width="stretch")
 
+
+def auction_quality_view(settings: Settings, *, selected_day=None) -> None:
+    section("开盘集合竞价", "09:25 集合竞价价格、股数与成交额")
+    if selected_day is None:
+        _release_overview(settings)
+    else:
+        with st.expander("全期竞价覆盖与验收", on_change="rerun", key="auction_release_overview") as history:
+            if history.open:
+                _release_overview(settings)
     days = auction_release_days(settings)
+    if selected_day is not None and selected_day not in days:
+        st.info(f"{selected_day} 尚无已发布的开盘竞价分区。")
+        return
     if not days:
         return
 
     section("按日 / 按股查询开盘竞价明细", "默认返回前 200 条预览；填写证券代码可精确查看单股")
     c1, c2, c3 = st.columns([1.1, 1.4, 1.0], vertical_alignment="bottom")
-    day = c1.selectbox("交易日", days, key="auction_domain_day")
+    day = selected_day
+    if day is None:
+        day = c1.selectbox("交易日", days, key="auction_domain_day")
+    else:
+        c1.caption("所选交易日")
+        c1.write(day)
     raw_code = c2.text_input("证券代码（可选）", placeholder="例如 600519.SH", key="auction_domain_code").strip()
     verified_only = c3.checkbox("仅看独立核准行", value=True, key="auction_domain_verified_only")
 

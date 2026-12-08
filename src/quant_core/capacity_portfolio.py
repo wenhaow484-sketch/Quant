@@ -11,12 +11,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 import calendar
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timezone
 import hashlib
 import json
 import math
 from pathlib import Path
+import platform
 from types import SimpleNamespace
 from typing import Any
 
@@ -25,9 +26,12 @@ import numpy as np
 import pandas as pd
 
 from .config import Settings, load_settings
-from .data_api import read_financial, read_pinned_parquet
-from .market_factor_store import current_market, update_pointer, write_object
-from .opening_auction import KIND as AUCTION_KIND, catalog as auction_catalog
+from .capacity_inputs import (
+    FINANCE_COLUMNS, KIND as STUDY_KIND, capture_inputs, listed_sessions,
+    listing_evidence, pinned_inputs_ref, study_code, validate_frozen_inputs,
+)
+from .data_api import read_financial, read_pinned_auction_capacity, read_pinned_parquet
+from .market_factor_store import update_pointer, write_object
 from .published_experiments import PublicationReader
 from .research_stats import (
     TrialLedger,
@@ -40,7 +44,8 @@ from .research_stats import (
 )
 from .universe_rules import UniverseFilterConfig, eligible_universe
 
-STUDY_KIND = "capacity_portfolio_study_v1"
+LOADED_CODE, LOADED_SOURCES = study_code()
+
 FACTOR_SPECS: tuple[tuple[str, str, int], ...] = (
     ("low_amount", "低成交金额 (-log 20日均额)", 1),
     ("rev_mom_20", "20日反转 (-mom_20)", 1),
@@ -796,6 +801,7 @@ def _summarize_run(
     return {
         "name": config.name,
         "label": config.label,
+        "initial_cash": config.initial_cash,
         "start": str(nav["date"].iloc[0]),
         "end": str(nav["date"].iloc[-1]),
         "sessions": int(len(nav)),
@@ -826,42 +832,19 @@ def load_real_study_panel(
     *,
     start_month: str = "2021-01",
     end_month: str = "2026-10",
+    inputs: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
-    """从已发布的月度行情、20日标签、PIT 财务与已核准开盘竞价组装严格只读研究面板。"""
+    """Build the panel from dated, hash-checked research inputs."""
     resolved = load_settings() if settings is None else settings
     reader = PublicationReader(resolved)
-    _, market_manifest = current_market(resolved)
-
-    from .lab_data import LabInputs
-    from .lab_store import source_pins
-
-    lab = LabInputs(resolved, source_pins())
-    months = sorted(
-        m for m in market_manifest["months"] if start_month <= m <= end_month and m in lab.marts
-    )
-    if not months:
-        raise ValueError(f"区间 {start_month}..{end_month} 没有同时具备行情与标签的月份")
-
-    # 一次性读取区间内独立核准的开盘集合竞价金额（按实际月末日截断，已核准零成交按 0.0 计入历史均额）
+    if inputs is None:
+        inputs, _ = capture_inputs(resolved, start_month, end_month, persist=False)
+    if inputs["kind"] != "capacity_research_inputs_v1":
+        raise ValueError("容量研究输入版本不兼容")
+    market_manifest = reader.json(inputs["market"])
+    months = inputs["months"]
+    calendar_days, first_observation = listing_evidence(reader, market_manifest, months[-1])
     first_day = f"{months[0]}-01"
-    last_day = _month_end_day(months[-1])
-    auction_df = pd.DataFrame(columns=["trade_date", "security_id", "auction_amount_cny", "auction_verified"])
-    if (resolved.state / (AUCTION_KIND + ".duckdb")).is_file():
-        with auction_catalog(resolved, read_only=True) as db:
-            cols = [row[0] for row in db.execute("DESCRIBE opening_auction_daily").fetchall()]
-            ver_expr = (
-                "verification_status = 'verified' AND status IN ('traded', 'no_trade')"
-                if "verification_status" in cols
-                else "status IN ('traded', 'no_trade')"
-            )
-            auction_df = db.execute(
-                f"""SELECT CAST(trade_date AS VARCHAR) AS trade_date, security_id,
-                           CASE WHEN status = 'no_trade' THEN 0.0 ELSE CAST(auction_amount_cny AS DOUBLE) END AS auction_amount_cny,
-                           ({ver_expr}) AS auction_verified
-                    FROM opening_auction_daily
-                    WHERE trade_date BETWEEN ? AND ?""",
-                [first_day, last_day],
-            ).df()
 
     parts: list[pd.DataFrame] = []
     market_cols = (
@@ -886,41 +869,44 @@ def load_real_study_panel(
         "realized_vol_20",
         "amount_ratio_5_20",
     )
-    fin_cols = [
-        "security_id",
-        "trade_date",
-        "vendor_log_market_cap",
-        "ordinary_book_to_vendor_market_cap",
-        "parent_earnings_yield_ttm",
-        "parent_roe_ttm",
-    ]
     for month in months:
         m_df = read_pinned_parquet(reader.file(market_manifest["months"][month]["data"]), columns=market_cols)
         m_df["trade_date"] = pd.to_datetime(m_df["trade_date"]).dt.strftime("%Y-%m-%d")
 
         l_df = read_pinned_parquet(
-            lab.month_path(month),
+            reader.file(inputs["labels"][month]),
             columns=("security_id", "trade_date", "label_open_post_20", "label_open_post_valid_20"),
         )
         l_df["trade_date"] = pd.to_datetime(l_df["trade_date"]).dt.strftime("%Y-%m-%d")
         l_df["label_open_post_20"] = l_df["label_open_post_20"].where(l_df["label_open_post_valid_20"].eq(True))
 
-        f_df = read_financial(resolved, month=month, version="latest")
+        finance = inputs["finance"][month]
+        if "data" in finance:
+            f_df = read_pinned_parquet(reader.file(finance["data"]), columns=FINANCE_COLUMNS)
+        else:
+            f_df = read_financial(resolved, month=month, version="target_recovery_v1")[FINANCE_COLUMNS]
         f_df["trade_date"] = pd.to_datetime(f_df["trade_date"]).dt.strftime("%Y-%m-%d")
-        f_df = f_df[[c for c in fin_cols if c in f_df.columns]]
-
-        merged = m_df.merge(l_df[["security_id", "trade_date", "label_open_post_20"]], on=["security_id", "trade_date"], how="left")
-        merged = merged.merge(f_df, on=["security_id", "trade_date"], how="left")
+        keys = ["trade_date", "security_id"]
+        merged = m_df.merge(l_df, on=keys, how="left", validate="one_to_one")
+        merged = merged.merge(f_df, on=keys, how="left", validate="one_to_one")
+        day_refs = {day: ref for day, ref in inputs["auction"].items() if day[:7] == month}
+        auction = read_pinned_auction_capacity(resolved, day_refs)
+        merged = merged.merge(auction, on=keys, how="left", validate="one_to_one")
+        for col in ("trade_date", "security_id", "stock_code", "post_chain", "trade_status_native"):
+            merged[col] = merged[col].astype("category")
         parts.append(merged)
 
     panel = pd.concat(parts, ignore_index=True)
-    panel = panel.merge(auction_df, on=["trade_date", "security_id"], how="left")
+    parts.clear()
+    # Grouping and date comparisons must also work for a single monthly partition.
+    for col in ("trade_date", "security_id"):
+        panel[col] = panel[col].astype(object)
     panel["auction_verified"] = panel["auction_verified"].eq(True)
     panel = panel.sort_values(["security_id", "trade_date"], kind="mergesort").reset_index(drop=True)
 
     # 严格因果滚动统计（仅使用 <= t 日信息，使用 Cython 原生 rolling 避免 Python lambda 开销）
     grp = panel.groupby("security_id", sort=False)
-    panel["listed_sessions"] = grp.cumcount() + 1
+    panel["listed_sessions"] = listed_sessions(panel, calendar_days, first_observation)
     panel["prev_close"] = grp["close"].shift(1)
     panel["open_to_prev_close"] = panel["open"] / panel["prev_close"] - 1.0
     panel["avg_amount_20d_cny"] = (
@@ -944,7 +930,7 @@ def load_real_study_panel(
     panel["bp"] = pd.to_numeric(panel["ordinary_book_to_vendor_market_cap"], errors="coerce")
     panel["roe"] = pd.to_numeric(panel["parent_roe_ttm"], errors="coerce")
 
-    # 跳过首月热身，确保 20 日滚动均额与上市观察计数就绪
+    # 沿用原比较窗口，首月为滚动均额预热；上市时间从固定历史证据独立计算。
     warmup_cutoff = f"{months[1]}-01" if len(months) > 1 else first_day
     panel = panel.loc[panel["trade_date"] >= warmup_cutoff].reset_index(drop=True)
     panel = add_neutralized_composite_score(panel)
@@ -957,10 +943,20 @@ def run_capacity_study(
     start_month: str = "2021-01",
     end_month: str = "2026-10",
     publish: bool = False,
+    inputs_sha: str | None = None,
+    initial_cash: float = 100_000,
 ) -> dict[str, Any]:
-    """端到端运行单因子中性化检验与 5 组同池对照组合回测，可选发布只读研究报告。"""
+    """用版本固定的数据做同资金、同持股数对照，并可发布为独立报告。"""
     resolved = load_settings() if settings is None else settings
-    panel = load_real_study_panel(resolved, start_month=start_month, end_month=end_month)
+    if not math.isfinite(initial_cash) or initial_cash <= 0:
+        raise ValueError("初始本金须为正的有限金额")
+    if inputs_sha:
+        inputs_ref = pinned_inputs_ref(inputs_sha)
+        inputs = PublicationReader(resolved).json(inputs_ref)
+        validate_frozen_inputs(inputs)
+    else:
+        inputs, inputs_ref = capture_inputs(resolved, start_month, end_month, persist=publish)
+    panel = load_real_study_panel(resolved, inputs=inputs)
     window_label = f"{panel['trade_date'].min()}..{panel['trade_date'].max()}"
 
     ledger_path = resolved.reports / STUDY_KIND / "trial_ledger.jsonl"
@@ -1038,6 +1034,11 @@ def run_capacity_study(
         ),
     ]
 
+    # The first six accounts preserve the original account identifiers and initial capital.
+    # Give the small-capital study its own paired baselines and its own NAV series.
+    if initial_cash != 1_000_000:
+        configs += [replace(cfg, initial_cash=initial_cash, name=cfg.name + "_small",
+                            label=f"{initial_cash:,.0f} 元 · {cfg.label}") for cfg in configs]
     portfolios: list[dict[str, Any]] = []
     nav_curves: dict[str, list[dict[str, Any]]] = {}
     for cfg in configs:
@@ -1053,8 +1054,24 @@ def run_capacity_study(
             for r in nav_df.itertuples(index=False)
         ]
 
+    by_name = {p["name"]: p for p in portfolios}
+    comparisons = []
+    for suffix in (["", "_small"] if initial_cash != 1_000_000 else [""]):
+        for n in (30, 50):
+            strategy = by_name[f"size_neutral_combo_top{n}_auction_cap{suffix}"]
+            benchmark = by_name[f"identity_hash_top{n}_auction_cap{suffix}"]
+            comparisons.append({"positions": n, "initial_cash": strategy["initial_cash"],
+                                "strategy_net_return": strategy["net_return"],
+                                "benchmark_net_return": benchmark["net_return"],
+                                "excess_return": round(strategy["net_return"] - benchmark["net_return"], 6)})
     report: dict[str, Any] = {
         "kind": STUDY_KIND,
+        "inputs": inputs_ref,
+        "implementation": LOADED_CODE,
+        "runtime": {"python": platform.python_version(), "duckdb": duckdb.__version__,
+                    "pandas": pd.__version__, "numpy": np.__version__},
+        "configurations": [asdict(cfg) for cfg in configs],
+        "comparisons": comparisons,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "window": window_label,
         "rows_evaluated": int(len(panel)),
@@ -1070,7 +1087,9 @@ def run_capacity_study(
     }
 
     if publish:
+        report["source_archive"] = write_object(resolved, resolved.reports / STUDY_KIND / "code", LOADED_SOURCES)
         ref = write_object(resolved, resolved.reports / STUDY_KIND / "releases", report)
+        PublicationReader(resolved).json(ref)
         update_pointer(resolved.reports / STUDY_KIND / "current.json", ref)
         report["publication"] = ref
     return report

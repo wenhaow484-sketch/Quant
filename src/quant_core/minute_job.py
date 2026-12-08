@@ -6,7 +6,7 @@ import json
 import os
 import shutil
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from .bulk_month import fingerprint
@@ -31,7 +31,7 @@ from .minute_source import (
 )
 from .provider import ProviderError
 from .published_experiments import PublicationReader
-from .request_control import MARKET_MODULES, MODULE_METER_VERSION, RequestController, quota_module
+from .request_control import BILLING_TIMEZONE, MARKET_MODULES, MODULE_METER_VERSION, RequestController, quota_module
 
 START, END = "2013-01-01", "2026-11-27"
 QUOTA = {"client_daily_limit", "supplier_daily_limit", "client_rate_limit", "client_cooldown", "rate_limit"}
@@ -127,6 +127,7 @@ def runner_versions():
         "minute_evidence",
         "provider",
         "request_control",
+        "after_close_priority",
     )
     return {name: sha256(Path(__file__).with_name(name + ".py")) for name in modules}
 
@@ -155,10 +156,17 @@ def resume_recorded_wait(folder, previous, control=None):
     wait_until(until, control=control, category=previous["category"], module=previous.get("quota_module"))
 
 
+class HistoryQuotaWait(ProviderError):
+    def __init__(self, until, category, module):
+        super().__init__("history_quota_wait")
+        self.until, self.quota_category, self.module = until, category, module
+
+
 class Backfill:
-    def __init__(self, settings, folder, wait):
+    def __init__(self, settings, folder, wait, *, admission_until=None):
         self.settings, self.folder, self.wait = settings, folder, wait
-        self.control = RequestController(settings)
+        self.control = RequestController(settings, admission_until=admission_until)
+        self.admission_until = admission_until
         self.provider = None
         self.day = None
         self.unanswered_transfers = 0
@@ -214,6 +222,8 @@ class Backfill:
         )
         if not self.wait:
             raise ProviderError(category)
+        if self.admission_until is not None and until >= self.admission_until:
+            raise HistoryQuotaWait(self.admission_until, category, module)
         wait_until(until, control=self.control, category=category, module=module)
 
     def request(self, method, params):
@@ -241,7 +251,10 @@ class Backfill:
                 if method == DAILY_POST:
                     self.yield_to_closing()
                 if self.provider is None:
-                    self.provider = MinuteProvider(self.settings).__enter__()
+                    provider = MinuteProvider(self.settings)
+                    if self.admission_until is not None:
+                        provider._control = self.control
+                    self.provider = provider.__enter__()
                     auth = [
                         {k: t[k] for k in ("request_id", "request_body_bytes", "response_body_bytes")}
                         for t in self.provider.transfer_metrics()
@@ -299,12 +312,47 @@ class Backfill:
         return [], set(symbols)
 
 
-def run(settings, start=START, end=END, size=512, *, wait=False, max_days=None, retry_failed=False):
+def run(settings, start=START, end=END, size=512, *, wait=False, max_days=None, retry_failed=False,
+        preserve_partial=False):
     options = dict(wait=wait, max_days=max_days, retry_failed=retry_failed)
-    result = _run_pass(settings, start, end, size, **options)
-    if result["phase"] == "repair_pending":
-        result = _run_pass(settings, start, end, size, **options)
-    return result
+    if (start, end) != (START, END):
+        return _run_pass(settings, start, end, size, preserve_partial=preserve_partial, **options)
+    from .after_close_priority import history_admission
+
+    folder = job_folder(settings, start, end, size)
+    folder.mkdir(parents=True, exist_ok=True)
+    previous = None
+    # Wait outside the shared minute writer lock so the evening job can publish.
+    with exclusive_file_lock(folder / "supervisor.lock", timeout=0.5):
+        checkpoint = folder / "run.json"
+        if checkpoint.is_file() and not retry_failed:
+            saved = json.loads(checkpoint.read_bytes())
+            if (saved.get("phase") == "interrupted" and saved.get("category") in REVIEW and
+                    saved.get("config_mtime_ns") == settings.config_path.stat().st_mtime_ns):
+                return dict(phase="needs_review", category=saved["category"], day=saved.get("day"))
+        while True:
+            now = datetime.now(BILLING_TIMEZONE)
+            check = history_admission(settings, now)
+            if not check["ready"]:
+                if check != previous:
+                    state(folder, "waiting_for_close", **check)
+                if not wait:
+                    return dict(phase="waiting_for_close", **check)
+                previous = check
+                time.sleep(60)
+                continue
+            previous = None
+            until = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+            try:
+                result = _run_pass(settings, start, end, size, admission_until=until, **options)
+                if result["phase"] != "repair_pending":
+                    return result
+            except HistoryQuotaWait as exc:
+                wait_until(exc.until, control=RequestController(settings), category=exc.quota_category,
+                           module=exc.module)
+            except ProviderError as exc:
+                if not wait or exc.category != "history_billing_day_ended":
+                    raise
 
 
 def finish_history(settings, folder, plan_ref, plan, *, automatic):
@@ -341,7 +389,8 @@ def finish_history(settings, folder, plan_ref, plan, *, automatic):
     return result
 
 
-def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed):
+def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed, admission_until=None,
+              preserve_partial=False):
     folder = job_folder(settings, start, end, size)
     folder.mkdir(parents=True, exist_ok=True)
     for part in ("days", "attempts"):
@@ -356,7 +405,7 @@ def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed):
                 and last.get("config_mtime_ns") == settings.config_path.stat().st_mtime_ns
             ):
                 return dict(phase="needs_review", category=last["category"], day=last.get("day"))
-            if wait:
+            if wait and admission_until is None:
                 resume_recorded_wait(folder, last, RequestController(settings))
         plan_ref, plan = frozen_plan(settings, folder, start, end, size)
         automatic = (start, end) == (START, END) and wait and max_days is None and not retry_failed
@@ -396,7 +445,7 @@ def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed):
             return dict(phase="window_complete", processed=len(finished), remaining=0)
         calendar = sorted(plan["days"])
         successor = dict(zip(calendar, calendar[1:]))
-        worker = Backfill(settings, folder, wait)
+        worker = Backfill(settings, folder, wait, admission_until=admission_until)
         if retry_failed:
             worker.attempt_folder = folder / "repair_attempts" / str(time.time_ns())
             worker.attempt_folder.mkdir(parents=True)
@@ -449,7 +498,17 @@ def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed):
                             failed[adj].update(missing)
                     state(folder, "validating", day=day)
                     ref, result = publish_day(settings, day, source, f, records, comparisons, failed)
-                index_day(settings, ref, result)
+                previous_ref = existing.get(day, {}).get('ref')
+                if preserve_partial and previous_ref and previous_ref != ref:
+                    from .minute_acceptance import inspect_publication
+
+                    roster = day_reference(settings, day, source)
+                    checked = inspect_publication(settings, day, roster, {'ref': ref, 'version': result['version']})
+                    if not checked['complete']:
+                        return dict(phase='prior_publication_preserved', day=day)
+                    index_day(settings, ref, result, expected_ref=previous_ref)
+                else:
+                    index_day(settings, ref, result)
                 existing[day] = dict(ref=ref, statistics=result["statistics"])
                 next_day = successor.get(day)
                 pair = None
@@ -503,7 +562,7 @@ def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed):
             state(folder, phase, processed=len(finished), remaining=len(plan["days"]) - len(finished))
             return dict(phase=phase, processed=len(finished), remaining=len(plan["days"]) - len(finished))
         except Exception as exc:
-            if not (isinstance(exc, ProviderError) and exc.category in QUOTA):
+            if not (isinstance(exc, ProviderError) and exc.category in QUOTA | {"history_quota_wait", "history_billing_day_ended"}):
                 state(
                     folder,
                     "interrupted",

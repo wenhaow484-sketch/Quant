@@ -12,7 +12,7 @@ from ui.report_layout import pct, section
 
 
 def capacity_study_view(settings: Settings) -> None:
-    """在工作台中只读展示市值中性化单因子检验与真实竞价容量约束 5 组组合对照。"""
+    """显示正式发布的单因子检验、成交容量和同规模账户对照。"""
     section("容量感知与市值中性化组合研究", "接入独立核准开盘竞价容量 · Newey-West (lag=20) · BH-FDR")
     doc = latest_capacity_study(settings)
     if doc is None:
@@ -30,6 +30,17 @@ def capacity_study_view(settings: Settings) -> None:
         sha256=pub.get("sha256"),
         mode="只读绑定发布",
     )
+    inputs = doc.get("inputs")
+    if inputs:
+        st.caption(f"冻结输入清单 SHA-256 · {inputs['sha256']}")
+        with st.expander("查看输入清单与程序指纹"):
+            st.text(inputs["path"])
+            implementation = doc.get("implementation") or {}
+            if implementation:
+                st.dataframe([{"程序文件": name, "SHA-256": digest} for name, digest in sorted(implementation.items())],
+                             hide_index=True, width="stretch")
+    else:
+        st.caption("此历史发布未登记完整的输入指纹。")
     st.warning(
         f"样本与实盘边界提示：{doc.get('notes', '')} "
         f"共评估 {doc.get('rows_evaluated', 0):,} 个证券日，其中独立核准开盘竞价 {doc.get('auction_verified_rows', 0):,} 行。"
@@ -46,9 +57,20 @@ def capacity_study_view(settings: Settings) -> None:
                 stale_at_end=float(unconstrained.get("end_equity", 0.0))
                 * float(unconstrained.get("stale_share_at_end", 0.0)),
                 end_equity=float(unconstrained.get("end_equity", 0.0)),
-                in_sample_note=f"2021-2026-10 开发探索窗口（{doc.get('window')}）对照：旧式无容量 Top4 仅作反证基准",
+                in_sample_note=f"开发探索窗口 {doc.get('window')}，旧式无容量 Top4 仅作报价对照",
                 has_benchmark=True,
             )
+
+    comparisons = doc.get("comparisons") or []
+    if comparisons:
+        section("同规模策略与随机基准", "同一资金档和持股数分别比较，净收益差以百分点计。")
+        st.dataframe([{
+            "持股数": row["positions"], "初始资金（元）": row["initial_cash"],
+            "策略净收益": pct(row["strategy_net_return"]), "随机基准净收益": pct(row["benchmark_net_return"]),
+            "净收益差（百分点）": round(100 * row["excess_return"], 2),
+        } for row in comparisons], hide_index=True, width="stretch")
+    elif portfolios:
+        st.caption("此历史发布未登记同规模的策略与随机基准净收益差。")
 
     factors = doc.get("factors") or []
     if factors:
@@ -73,17 +95,21 @@ def capacity_study_view(settings: Settings) -> None:
         st.dataframe(fdf, hide_index=True, width="stretch")
 
     if portfolios:
-        section("五组同池组合对照（净收益 / 容量评级 / 置零压力净值）")
+        section("各资金档的成交与收益")
         pdf = pd.DataFrame(
             [
                 {
                     "组合方案": p["label"],
+                    "初始资金（元）": p.get("initial_cash"),
                     "累计净收益": pct(p["net_return"]),
                     "年化收益": pct(p["annualized_return"]),
                     "最大回撤": pct(p["max_drawdown"]),
                     "夏普": p["sharpe"],
                     "日均现金占比": pct(p["mean_cash_weight"]),
                     "平均持仓数": p["mean_positions"],
+                    "成交订单": p["filled_orders"],
+                    "未成交订单": p.get("blocked_orders"),
+                    "费用及冲击成本（元）": p.get("total_costs_cny"),
                     "总换手(倍)": p["gross_turnover_x"],
                     "超1%日额笔数": f"{p['fills_over_1pct_day']:,}/{p['filled_orders']:,}",
                     "超100%日额笔数": p["fills_over_100pct_day"],
@@ -99,6 +125,10 @@ def capacity_study_view(settings: Settings) -> None:
     if curves:
         section("净值曲线对照（初始资金 = 1.0）")
         label_map = {p["name"]: p["label"] for p in portfolios}
+        if len(set(label_map.values())) != len(label_map):
+            for item in portfolios:
+                if item.get("initial_cash") is not None:
+                    label_map[item["name"]] = f"{item['label']} · {item['initial_cash']:,.0f} 元"
         frames: dict[str, pd.Series] = {}
         for name, points in curves.items():
             if not points:

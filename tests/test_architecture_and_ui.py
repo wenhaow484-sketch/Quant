@@ -257,17 +257,18 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
         self.assertTrue(callable(ui.warehouse_health.data_assets_overview))
         self.assertTrue(callable(ui.warehouse_health.warehouse_health_view))
 
-        # 「因子研究」移除重复的盘后选股入口；「数据与运维」以资产与字段字典为默认首页，并将开盘集合竞价升为一级页
+        # 数据与运维单入口，同时兼容五类原专题书签。
         self.assertNotIn("盘后选股", ui.report_quality.LIBRARY_VIEWS)
         self.assertEqual(ui.report_quality.LIBRARY_VIEWS, ("单因子准入", "行情因子与公式", "财务与冻结因子目录"))
-        self.assertEqual(ui.report_quality.QUALITY_VIEWS[0], "资产总览与字段字典")
-        self.assertEqual(ui.report_quality.QUALITY_VIEWS[1], "开盘集合竞价")
-        self.assertNotIn("历史行情因子", ui.report_quality.QUALITY_VIEWS)
+        self.assertEqual(set(ui.warehouse_health.LEGACY_DOMAIN_LINKS.values()),
+                         {"daily", "opening_auction", "minute_bars", "lhb", "finance"})
 
         # 交互式字段字典直接驱动自 quant_core.schemas，按关键词可精准过滤
         auc_cols = ui.warehouse_health.schema_catalog_rows("opening_auction_daily", query="auction")
         self.assertGreaterEqual(len(auc_cols), 3)
         self.assertTrue(all("auction" in row["字段名"].casefold() for row in auc_cols))
+        volume = ui.warehouse_health.schema_catalog_rows("opening_auction_daily", query="成交量")
+        self.assertEqual([row["字段名"] for row in volume], ["auction_volume_shares"])
 
         # 资产总览表完整区分「历史日线整月归档」与「盘后当月逐日增量」，并展示财务月份范围
         overview_rows = ui.warehouse_health.dataset_overview_rows(
@@ -318,6 +319,18 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
         self.assertEqual(st_cfg["server"]["fileWatcherType"], "auto")
         self.assertTrue(st_cfg["server"]["runOnSave"])
         self.assertIn(".tmp", st_cfg["server"]["folderWatchBlacklist"])
+
+        # 桌面启动使用隔离解释器。重复刷新仍须监控数据门面，并保留其他模块路径。
+        import os
+        import runpy
+        from streamlit.file_util import file_in_pythonpath
+
+        with patch.dict(os.environ, {"PYTHONPATH": str(PROJECT_ROOT / "tests")}):
+            for _ in range(2):
+                runpy.run_path(str(PROJECT_ROOT / "ui" / "app.py"))
+                self.assertTrue(file_in_pythonpath(str(PROJECT_ROOT / "src/quant_core/data_api.py")))
+                self.assertEqual(os.environ["PYTHONPATH"].split(os.pathsep),
+                                 [str(PROJECT_ROOT / "src"), str(PROJECT_ROOT / "tests")])
 
         # 验证「数据与运维」三组交互式 Plotly 动态图表正确生成（若环境装有 plotly）
         if importlib.util.find_spec("plotly") is not None:

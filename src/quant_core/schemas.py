@@ -205,6 +205,33 @@ _CLOSING_DAILY = {
 
 
 SCHEMAS: dict[str, TableSchema] = {
+    "ths_index_directory": TableSchema(
+        "ths_index_directory", "ths_indices", ("trade_date", "index_code", "group"),
+        "trade_date 是目录所查日期，scope 记录目录或截图的证据范围",
+        _cols({**dict.fromkeys(("trade_date", "index_code", "name", "group", "block_code",
+                                "start_date", "end_date", "scope"), "VARCHAR"), "priority": "INTEGER"}),
+        "同花顺目录快照，可保留同一指数的多个标签。"),
+    "ths_index_quotes": TableSchema(
+        "ths_index_quotes", "ths_indices", ("trade_date", "index_code"), "交易日收盘后，另存原始取件时间",
+        _cols({"trade_date": "VARCHAR", "index_code": "VARCHAR",
+               **dict.fromkeys(("pre_close", "open", "high", "low", "close", "volume", "amount"), "DOUBLE"),
+               "all_fields": "BOOLEAN"}), "iFinD 指数原始日行情，涨幅为读取时计算的百分点。"),
+    "ths_index_members": TableSchema(
+        "ths_index_members", "ths_indices", ("trade_date", "index_code", "membership_kind", "stock_code"),
+        "observed_at 为真实取件时间，evidence_kind 区分收盘快照和历史回查",
+        _cols({**dict.fromkeys(("trade_date", "index_code", "membership_kind", "stock_code", "stock_name",
+                                "observed_at", "evidence_kind", "receipt_id"), "VARCHAR"),
+               "domestic_a": "BOOLEAN"}), "指数和板块成分独立发布，保留供方名单与沪深普通 A 股标记。"),
+    "ths_index_breadth": TableSchema(
+        "ths_index_breadth", "ths_indices", ("trade_date", "index_code"), "按交易日取官方指标，取件时间另存",
+        _cols({**dict.fromkeys(("trade_date", "index_code", "status", "scope", "observed_at", "receipt_id"), "VARCHAR"),
+               **dict.fromkeys(("up_count", "down_count", "limit_up_count"), "INTEGER")}),
+        "供方指数统计范围内的上涨、下跌、涨停家数。"),
+    "ths_index_quote_amounts": TableSchema(
+        "ths_index_quote_amounts", "ths_indices", ("trade_date", "index_code"),
+        "每个日期留存补查时间与官方日期序列回执",
+        _cols({"trade_date": "VARCHAR", "index_code": "VARCHAR", "amount": "DOUBLE", "status": "VARCHAR",
+               "receipt_id": "VARCHAR", "observed_at": "VARCHAR"}), "原历史行情缺成交额时的独立官方取值。"),
     "opening_auction_base": TableSchema(
         name="opening_auction_base",
         domain="opening_auction",

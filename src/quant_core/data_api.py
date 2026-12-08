@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -53,6 +54,80 @@ SUPPORTED_FINANCIAL_VERSIONS: tuple[str, ...] = (
 
 def _resolve_settings(settings: Settings | None) -> Settings:
     return load_settings() if settings is None else settings
+
+
+def ths_index_status(settings: Settings | None = None) -> dict[str, Any]:
+    """Local publication dates for the index directory, quotes and independently checked lists."""
+    from . import ths_index_store
+
+    return ths_index_store.status(_resolve_settings(settings))
+
+
+def read_ths_index_directory(settings: Settings, day: str) -> list[dict]:
+    """Last directory observed for an effective date on or before day. Each row carries that date."""
+    from . import ths_index_store
+
+    return ths_index_store.published_directory(settings, date.fromisoformat(day).isoformat())
+
+
+def read_ths_index_ranking(settings: Settings, day: str, group: str) -> list[dict]:
+    """Indices in the selected list, including rows with missing quotes or breadth on this date."""
+    from . import ths_index_members, ths_index_store
+
+    allowed = {"combined", "concept", "industry"} if group == "combined" else {group}
+    directory = {}
+    # Insert the directly matched screen rows last so their evidence takes precedence.
+    for entry in sorted(read_ths_index_directory(settings, day), key=lambda r: r["group"] == "combined"):
+        if (entry["group"] in allowed and (not entry["start_date"] or str(entry["start_date"]) <= day)
+                and (not entry["end_date"] or str(entry["end_date"]) > day)):
+            directory[entry["index_code"]] = entry
+    if not directory:
+        return []
+    quotes = {r["index_code"]: r for r in ths_index_store.read_quotes(settings, day)}
+    breadth = {r["index_code"]: r for r in ths_index_members.read_breadth(settings, day)}
+    rows = []
+    for code, entry in directory.items():
+        price = quotes.get(code, {})
+        counts = breadth.get(code, {})
+        rows.append(entry | price | counts | {
+            "trade_date": day, "directory_date": entry["trade_date"], "scope": entry["scope"],
+            "directory_scope": entry["scope"], "breadth_scope": counts.get("scope"),
+            "quote_receipt_id": price.get("receipt_id"), "breadth_receipt_id": counts.get("receipt_id"),
+        })
+    return sorted(rows, key=lambda r: (r.get("pct_change") is None, -(r.get("pct_change") or 0), r["index_code"]))
+
+
+def read_ths_index_members(settings: Settings, day: str, index_code: str, kind: str = "index") -> list[dict]:
+    from . import ths_index_members
+
+    if kind not in {"index", "block"}:
+        raise ValueError("kind must be index or block")
+    return ths_index_members.read_members(settings, date.fromisoformat(day).isoformat(), index_code, kind=kind)
+
+
+def ths_index_member_coverage(settings: Settings, day: str) -> dict:
+    from . import ths_index_members
+
+    return ths_index_members.coverage_status(settings, day=date.fromisoformat(day).isoformat())
+
+
+def ths_index_continuity(settings: Settings) -> dict:
+    from .ths_index_continuity import continuity_status
+
+    return continuity_status(settings)
+
+
+def ths_index_quote_coverage(settings: Settings, start: str, end: str, *, wind: bool = False) -> dict:
+    """Count complete and partial published index-days against the known index lifetimes."""
+    from .ths_index_job import coverage
+
+    return coverage(settings, start, end, wind=wind)
+
+
+def ths_index_interval_status(settings: Settings, start: str, end: str) -> dict:
+    from .ths_index_members import interval_status
+
+    return interval_status(settings, start, end)
 
 
 def read_closing_day(
@@ -111,6 +186,74 @@ def read_closing_range(
     return result
 
 
+def _minute_partitions(settings: Settings | None, start: str, end: str, adjustment: str):
+    from . import minute_catalog
+    from .published_experiments import PublicationReader
+
+    first, last = date.fromisoformat(start).isoformat(), date.fromisoformat(end).isoformat()
+    if first > last:
+        raise ValueError("day_from 不能晚于 day_to")
+    if adjustment not in (*minute_catalog.TABLES, minute_catalog.DERIVED):
+        raise ValueError("invalid_minute_query")
+    resolved = _resolve_settings(settings)
+    catalog = minute_catalog.derived_partitions if adjustment == minute_catalog.DERIVED else minute_catalog.partitions
+    return PublicationReader(resolved), list(reversed(catalog(resolved, first, last)))
+
+
+def _minute_batches(reader, partitions, adjustment: str, symbol: str | None, limit: int | None):
+    where = " WHERE stock_code = ?" if symbol else ""
+    order = "stock_code, adjustment" if adjustment == "coverage" else "security_id, bar_time"
+    remaining = limit
+    for part in partitions:
+        ref = part["ref"]
+        path = reader.file(reader.json(ref)["files"][adjustment])
+        params = [str(path), *([symbol] if symbol else [])]
+        sql = f"SELECT * FROM read_parquet(?, hive_partitioning=false){where} ORDER BY {order}"
+        with duckdb.connect(config=READ_DUCKDB_CONFIG) as db:
+            cursor = db.execute(sql, params) if remaining is None else db.execute(sql + " LIMIT ?", [*params, remaining])
+            names = [column[0] for column in cursor.description]
+            while rows := cursor.fetchmany(16_384):
+                frame = pd.DataFrame.from_records(rows, columns=names)
+                frame.attrs.update(dataset="stock_minute_v1", adjustment=adjustment, trade_date=part["day"],
+                                   release_sha256=ref["sha256"])
+                yield frame
+                if remaining is not None:
+                    remaining -= len(frame)
+                    if remaining == 0:
+                        return
+
+
+def _minute_count(reader, partitions, adjustment: str, symbol: str | None) -> int:
+    total = 0
+    with duckdb.connect(config=READ_DUCKDB_CONFIG) as db:
+        for part in partitions:
+            manifest = reader.json(part["ref"])
+            stats = manifest.get("statistics", {})
+            stats = stats if adjustment == "post_derived" else stats.get(adjustment, {})
+            if not symbol and "rows" in stats:
+                total += int(stats["rows"])
+                continue
+            path = str(reader.file(manifest["files"][adjustment]))
+            sql = "SELECT count(*) FROM read_parquet(?, hive_partitioning=false)"
+            count = db.execute(sql + " WHERE stock_code = ?", [path, symbol]) if symbol else db.execute(sql, [path])
+            (matched,) = count.fetchall()[0]
+            total += matched
+    return total
+
+
+def iter_minute_batches(
+    settings: Settings | None = None,
+    *,
+    day_from: str,
+    day_to: str,
+    adjustment: str = "plain",
+    symbol: str | None = None,
+) -> Iterator[pd.DataFrame]:
+    """固定本次选择的已发布日分区，按日期顺序读取，每批最多 16,384 行。"""
+    reader, parts = _minute_partitions(settings, day_from, day_to, adjustment)
+    return _minute_batches(reader, parts, adjustment, symbol.strip().upper() if symbol else None, None)
+
+
 def read_minute(
     settings: Settings | None = None,
     *,
@@ -118,23 +261,23 @@ def read_minute(
     day_to: str,
     adjustment: str = "plain",
     symbol: str | None = None,
-    limit: int = 1000,
+    limit: int | None = None,
 ) -> pd.DataFrame:
-    """只读查询已验收的 1 分钟行情分区（plain / post / coverage / post_derived）。"""
-    from . import minute_catalog
-
-    resolved = _resolve_settings(settings)
-    rows = minute_catalog.bars(
-        resolved,
-        date.fromisoformat(day_from).isoformat(),
-        date.fromisoformat(day_to).isoformat(),
-        adjustment,
-        symbol=symbol.strip().upper() if symbol else None,
-        limit=limit,
-    )
-    frame = pd.DataFrame(rows)
-    frame.attrs["dataset"] = "stock_minute_v1"
-    frame.attrs["adjustment"] = adjustment
+    """默认完整读回已发布的分钟分区。指定 limit 时标注返回和匹配的行数；大区间可用 iter_minute_batches。"""
+    if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 1):
+        raise ValueError("limit 须为正整数")
+    reader, parts = _minute_partitions(settings, day_from, day_to, adjustment)
+    code = symbol.strip().upper() if symbol else None
+    chunks = list(_minute_batches(reader, parts, adjustment, code, limit))
+    frame = pd.concat(chunks, ignore_index=True) if chunks else pd.DataFrame()
+    returned = len(frame)
+    total = _minute_count(reader, parts, adjustment, code) if limit is not None and returned == limit else returned
+    frame.attrs = dict(dataset="stock_minute_v1", adjustment=adjustment,
+                       release_sha256_by_day={p["day"]: p["ref"]["sha256"] for p in parts},
+                       total_rows=total, returned_rows=returned, truncated=returned < total)
+    if returned < total:
+        warnings.warn(f"read_minute({day_from}..{day_to}) 已按 limit={limit} 截断：返回 {returned:,} / {total:,} 行",
+                      UserWarning, stacklevel=2)
     return frame
 
 
@@ -227,6 +370,42 @@ def read_auction(
             stacklevel=2,
         )
     return frame
+
+
+def read_pinned_auction_capacity(settings: Settings, manifests: dict[str, dict[str, str]]) -> pd.DataFrame:
+    """Read only independently verified base observations from the selected daily releases."""
+    from .published_experiments import PublicationReader
+
+    reader = PublicationReader(settings)
+    paths = []
+    expected = {}
+    for day, ref in sorted(manifests.items()):
+        manifest = reader.json(ref)
+        if manifest["trade_date"] != day or manifest["kind"] != "stock_opening_auction_v1":
+            raise ValueError("竞价输入清单日期或类型不一致")
+        path = reader.file(manifest["data"])
+        expected[path] = (day, int(manifest["expected"]))
+        paths.append(path.as_posix())
+    if not paths:
+        raise ValueError("缺少已固定的竞价日分区")
+    with duckdb.connect() as con:
+        observed = con.execute("""
+            SELECT filename, min(trade_date)::VARCHAR, max(trade_date)::VARCHAR, count(*), count(trade_date)
+            FROM read_parquet(?, filename=true, union_by_name=true, hive_partitioning=false)
+            GROUP BY filename
+        """, [paths]).fetchall()
+        if len(observed) != len(expected) or any(
+            low != high or n != dated or expected.get(Path(name).resolve()) != (low, n)
+            for name, low, high, n, dated in observed
+        ):
+            raise ValueError("竞价物理分区的日期或行数与冻结清单不一致")
+        return con.execute("""
+            SELECT trade_date::VARCHAR AS trade_date, security_id,
+                   CASE WHEN status='no_trade' THEN 0.0 ELSE auction_amount_cny END AS auction_amount_cny,
+                   TRUE AS auction_verified
+            FROM read_parquet(?, union_by_name=true, hive_partitioning=false)
+            WHERE status IN ('traded','no_trade')
+        """, [paths]).df()
 
 
 def read_financial(

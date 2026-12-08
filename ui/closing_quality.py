@@ -116,12 +116,41 @@ def security_detail(rows, day):
     grid_table(data, [("stock", "证券代码"), ("value", FIELDS[field]), ("reason", "字段状态")])
 
 
-def closing_quality(settings):
+def _historical_day(settings, day):
+    from quant_core.data_api import read_pinned_parquet
+    from quant_core.market_factor_store import current_market
+    from quant_core.published_experiments import PublicationReader
+
+    _, market = current_market(settings)
+    month = (market or {}).get("months", {}).get(day[:7])
+    if not month or day not in month["calendar"]:
+        st.info(f"{day} 在历史日线与每日更新中均无已发布明细。")
+        return
+    ref = month["data"]
+    source = PublicationReader(settings).file(ref)
+    fields = ("trade_date", "stock_code", "close", "open", "high", "low", "volume_shares",
+              "amount_cny", "open_post", "close_post", "trade_status_native", "is_st", "is_suspended")
+    frame = read_pinned_parquet(source, columns=fields)
+    rows = frame.loc[pd.to_datetime(frame.trade_date).eq(pd.Timestamp(day))]
+    if rows.empty:
+        st.warning(f"{day} 列在月度交易日历中，归档内没有该日证券明细。")
+        return
+    if rows.stock_code.isna().any() or rows.stock_code.duplicated().any():
+        raise ValueError("历史日线同日证券代码缺失或重复")
+    section(f"{day} · 日线字段覆盖", "历史月度归档")
+    st.caption(f"归档有 {len(rows):,} 条证券记录 · 月份 {day[:7]} · 版本 {ref['sha256']}")
+    security_detail(rows, day)
+
+
+def closing_quality(settings, *, selected_day=None):
     from quant_core.closing_update import latest, load_day
 
-    section("最新收盘数据")
+    section("日线")
     try:
         release = latest(settings)
+        if selected_day is not None and (not release or selected_day not in release["dates"]):
+            _historical_day(settings, selected_day)
+            return
         if not release:
             st.info("尚无已发布的逐日收盘数据。已发布的整月因子版本可在「因子研究 → 行情因子与公式」折叠参考中查看。")
             return
@@ -130,7 +159,8 @@ def closing_quality(settings):
         if not dates or set(dates) != set(summary):
             raise ValueError("逐日清单与交易日不一致")
         target = f"　·　目标截止 {release['as_of']}" if release['as_of'] != dates[0] else ""
-        st.markdown(f"**数据截至 {dates[0]}**　·　已发布 {len(dates)} 个交易日{target}")
+        if selected_day is None:
+            st.markdown(f"**数据截至 {dates[0]}**　·　已发布 {len(dates)} 个交易日{target}")
         def complete_days(*keys):
             return sum(row["securities"] > 0 and all(row[key] == row["securities"] for key in keys)
                        for row in summary.values())
@@ -146,7 +176,7 @@ def closing_quality(settings):
             daily = [dict(day=day, total=count(summary[day]["securities"]),
                           **{key: count(summary[day][key]) for key in COVERAGE}) for day in dates]
             grid_table(daily, [("day", "交易日"), ("total", "证券数"), *COVERAGE.items()])
-        day = st.selectbox("收盘交易日", dates, key="closing_day")
+        day = selected_day or st.selectbox("收盘交易日", dates, key="closing_day")
         row = summary[day]
         total = row["securities"]
         section(f"{day} · 字段覆盖", f"当日沪深 A 股 {total:,} 只，含停牌证券")

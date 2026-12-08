@@ -1,8 +1,8 @@
 # 沪深 A 股历史 1 分钟行情
 
-工作台启动后可[直接打开分钟行情](http://127.0.0.1:8501/?page=%E6%95%B0%E6%8D%AE%E8%B4%A8%E9%87%8F&view=minute)，或在「数据质量」页顶部选择「分钟行情」。
+工作台启动后，在「数据与运维」的「1 分钟线」一行选月份、交易日，再点「查看当日数据明细」，即可查看当日全市场预览或输入股票代码。也可以[直接打开分钟行情](http://127.0.0.1:8501/?page=%E6%95%B0%E6%8D%AE%E4%B8%8E%E8%BF%90%E7%BB%B4&view=minute)。
 
-在 Conda `pandadata` 环境、项目根目录运行。当前回补的首个市场交易日是 2013-01-04，末日是 2026-11-27。共 167 个月、3,375 个交易日，逐日冻结名单合计 13,123,823 个证券日。每只证券按当时上市身份、当日状态参加核对，保留历史退市身份。已登记的日期可在工作台「数据质量 → 分钟行情」选日期、价格口径或输入股票代码查看。
+在 Conda `pandadata` 环境、项目根目录运行。历史回补计划的首个市场交易日是 2013-01-04，末日是 2026-11-27。共 167 个月、3,375 个交易日，逐日冻结名单合计 13,123,823 个证券日。每只证券按当时上市身份、当日状态参加核对，保留历史退市身份。已登记的日期可在工作台查看，并可切换价格口径。
 
 ```powershell
 python scripts/minute_bars.py status --billing
@@ -13,6 +13,12 @@ python scripts/minute_bars.py query --from 2026-11-27 --through 2026-11-27 --adj
 python scripts/minute_bars.py query --from 2026-11-27 --through 2026-11-27 --adjustment coverage --symbol 000001.SZ
 python scripts/minute_bars.py query --from 2026-09-01 --through 2026-09-01 --adjustment post --symbol 000006.SZ --limit 3
 ```
+
+研究时通过 `quant_core.data_api` 读取已发布的分区。单日 `read_minute(day_from=day, day_to=day)` 默认返回匹配的全部行。显式传入 `limit=20` 时，`frame.attrs` 给出 `returned_rows`、`total_rows`、`truncated` 和各交易日的发布指纹 `release_sha256_by_day`。工作台预览和 CLI 查询均显示已返回行数与匹配总行数。筛选股票后，分母也随股票条件变化。
+
+跨日研究可使用 `iter_minute_batches(day_from=start, day_to=end, adjustment="plain")` 逐批处理。调用时一次固定区间内的已发布分区；每批最多 16,384 行，附交易日和该日发布指纹。普通与后复权价格表只包括按该口径验收的分钟线；查停牌或未通过的原因可选 `adjustment="coverage"`。
+
+对有限区间执行盘后回补时，可运行 `python scripts/minute_bars.py run --from 2026-11-30 --through 2026-12-02 --write --require-complete`。只补一天时，起止日期相同。程序跳过已经逐股通过的交易日，检查两个 PandaData 原生口径、每只股票的 240 根行情、普通分钟量额和停牌名单。输出的 `published_days` 是已登记天数，`verified_days` 是通过全部要求的天数。仍有缺口时返回退出码 2，`pending_days` 和逐日 `adjustments` 给出日期、原因和股票代码样例。`plan` 可先只读核对交易日范围。
 
 ## 分区和版本
 
@@ -142,6 +148,8 @@ python scripts/minute_bars.py capacity
 `plan`、`status`、`query` 和默认的 `capacity` 仅读取本机。启动作业使用 `run --write`，同一路径的第二个写入实例会让出锁。每次按一个交易日、一组代码请求两种口径，先处理最近日期。中断后重用请求哈希和校验通过的回执，仅补缺失部分。`--max-days 1` 可用于小规模执行。`--from` 和 `--through` 可指定其他有冻结日线的区间。
 
 ### 额度与对账
+
+每日盘后更新优先使用 PandaData。连续历史任务在北京时间 20:30 后核对当天日线行情和财务估值、开盘竞价、原生普通与后复权分钟线、龙虎榜事件和席位。任一项尚待补，历史任务会在分钟写锁外等待，当日采集仍可入库。放行只在当个北京时间账期内有效，每次实际发请求前检查是否跨零点。休市日按上一交易日的验收结果判断。00:08 的恢复触发沿用同一检查。可用 `python scripts/after_close_status.py` 只读查看阻塞原因。
 
 分钟线按照实际调用的接口记账，普通、前复权、后复权共用 A 股分钟模块。作业为核对价格调用的后复权日线归到 A 股日线模块。2026-12-01 的账户权益截图显示每日 5 G、每分钟 300 次。请求同时检查模块与全账户的流量和频率，计入认证及其他产品。日线盘后作业持锁时，涉及日线对账的请求需要让行。[账户额度核验](lhb.md#pandadata-额度)
 

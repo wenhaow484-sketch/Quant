@@ -6,7 +6,9 @@ from playwright.sync_api import expect, sync_playwright
 
 from browser_record_names import main
 from browser_research_lab import choose
+from quant_core.closing_freshness import publication_freshness
 from quant_core.closing_holdings import holdings_as_of
+from quant_core.closing_update import latest as latest_quotes
 from quant_core.closing_selection import latest, read_day, read_ranks
 from quant_core.stock_pools import FULL, MAIN, LABELS
 from quant_core.stock_names import names_for_display
@@ -85,20 +87,25 @@ def check(origin, store):
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
             group.get_by_text('我的持仓',exact=True).click()
             editor = page.get_by_role('textbox',name=f'{day} 收盘持仓代码')
-            if holdings_as_of(store, day):
-                page.get_by_text('登记或修改持仓',exact=True).click()
-            expect(editor).to_be_visible()
-            editor.fill('；'.join(filter(None,[signal['top'][0]['stock_code'],outside,star,moved])))
-            page.get_by_role('button',name='保存持仓').click()
-            expect(cell(outside)).to_be_visible(timeout=15000)
-            expect(page.get_by_role('row').filter(has=cell(star))).to_contain_text('权限范围外')
-            if moved:
-                expect(page.get_by_role('row').filter(has=cell(moved))).to_contain_text('刚跌出前四')
-            pools.get_by_text(LABELS[FULL],exact=True).click()
-            expect(page.get_by_role('row').filter(has=cell(star))).not_to_contain_text('权限范围外')
-            pools.get_by_text(LABELS[MAIN],exact=True).click()
-            expect(page.get_by_role('row').filter(has_text=outside)).to_contain_text('5')
-            assert outside in holdings_as_of(store,day)['codes']
+            current = publication_freshness(store.settings, latest_quotes(store.settings), latest(store.settings, MAIN))
+            if current['editable_day'] == day:
+                if holdings_as_of(store, day):
+                    page.get_by_text('登记或修改持仓',exact=True).click()
+                expect(editor).to_be_visible()
+                editor.fill('；'.join(filter(None,[signal['top'][0]['stock_code'],outside,star,moved])))
+                page.get_by_role('button',name='保存持仓').click()
+                expect(cell(outside)).to_be_visible(timeout=15000)
+                expect(page.get_by_role('row').filter(has=cell(star))).to_contain_text('权限范围外')
+                if moved:
+                    expect(page.get_by_role('row').filter(has=cell(moved))).to_contain_text('刚跌出前四')
+                pools.get_by_text(LABELS[FULL],exact=True).click()
+                expect(page.get_by_role('row').filter(has=cell(star))).not_to_contain_text('权限范围外')
+                pools.get_by_text(LABELS[MAIN],exact=True).click()
+                expect(page.get_by_role('row').filter(has_text=outside)).to_contain_text('5')
+                assert outside in holdings_as_of(store,day)['codes']
+            else:
+                expect(editor).to_have_count(0)
+                expect(page.get_by_role('button',name='保存持仓')).to_have_count(0)
             choose(page, '榜单交易日', previous)
             expect(page.get_by_role('button',name='保存持仓')).to_have_count(0)
             group.get_by_text('今日前十',exact=True).click()

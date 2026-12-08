@@ -24,7 +24,7 @@ def check(origin, store, *, direct=False, screenshot_dir=None):
             page = browser.new_page(viewport={"width": width, "height": 920}, has_touch=width < 600)
             page.goto(url)
             if direct:
-                expect(page.get_by_role("radio", name="最新收盘数据", exact=True)).to_be_checked(timeout=35000)
+                expect(page.get_by_role("button", name="← 返回研究数据总览")).to_be_visible(timeout=35000)
             else:
                 choose(page, "质量视图", "最新收盘数据")
             expect(page.get_by_text(f"数据截至 {dates[-1]}", exact=False)).to_be_visible(timeout=35000)
