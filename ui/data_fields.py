@@ -3,8 +3,7 @@ import streamlit as st
 
 from quant_core.schemas import SCHEMAS
 from quant_core.workbench_factors import factors_for_version
-from ui.closing_quality import FIELDS as PRICE_LABELS
-from ui.report_sources import current_finance_version
+from quant_core.workbench.reports import current_finance_version
 
 
 DOMAIN_NAMES = {
@@ -14,31 +13,13 @@ DOMAIN_NAMES = {
 }
 FINANCE_TABLE = "财务特征面板"
 VALUATION_COLUMNS = {"market_cap_cny", "ep", "bp"}
-LABELS = {
-    **PRICE_LABELS,
-    "trade_date": "交易日", "stock_code": "股票代码", "security_id": "证券身份",
-    "version": "发布版本", "received_at": "回包接收时间", "source": "数据来源",
-    "available_at": "信息可得时刻", "provider_available_at": "供应商可用时刻",
-    "auction_price": "竞价成交价（元/股）", "auction_volume_shares": "竞价成交量（股）",
-    "auction_amount_cny": "竞价成交额（元）", "amount_basis": "金额来源或计算口径",
-    "price_basis": "价格口径", "verification_status": "核验状态", "status": "记录状态",
-    "raw_sha256": "原始回包指纹", "bar_time": "分钟时间（北京时间）",
-    "adjustment": "复权方式", "num_trades": "成交笔数", "units_verified": "单位已核实",
-    "identity_warning": "证券身份提示", "event_id": "上榜事件编号",
-}
-
-
 def schema_catalog_rows(table_name: str, *, query: str = "") -> list[dict[str, str]]:
     """Read registered field names, physical types, nullability and enumerations."""
     table = SCHEMAS[table_name]
-    labels = LABELS
-    if table.domain == "lhb":
-        from ui.lhb_quality import LABEL as lhb_labels
-        labels = labels | lhb_labels
     needle = query.strip().casefold()
     rows = []
     for col in table.columns:
-        row = {"字段名": col.name, "含义 / 单位": col.description or labels.get(col.name, "—"),
+        row = {"字段名": col.name, "含义 / 单位": col.description,
                "DuckDB 类型": col.duckdb_type, "可为空": "是" if col.nullable else "否（必填）",
                "合法枚举 / 约束": " / ".join(col.allowed_values) or "—"}
         if needle in " ".join(row.values()).casefold():
@@ -47,8 +28,10 @@ def schema_catalog_rows(table_name: str, *, query: str = "") -> list[dict[str, s
 
 
 def _tables(domain):
-    schema_domain = "closing_update" if domain in ("daily", "finance") else domain
+    schema_domain = "closing_update" if domain == "daily" else domain
     names = [name for name, table in SCHEMAS.items() if not domain or table.domain == schema_domain]
+    if domain == "finance":
+        names.append("closing_daily")
     if domain in (None, "finance"):
         names.append(FINANCE_TABLE)
     return names
@@ -64,7 +47,7 @@ def _rows(table_name, domain):
     domain_key = "daily" if table.domain == "closing_update" else table.domain
     label = DOMAIN_NAMES.get(domain_key, domain_key)
     rows = schema_catalog_rows(table_name)
-    if domain == "finance":
+    if domain == "finance" and table_name == "closing_daily":
         rows = [row for row in rows if row["字段名"] in VALUATION_COLUMNS]
     return [{"数据域": label, "逻辑表": table_name, **row} for row in rows]
 

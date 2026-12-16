@@ -3,7 +3,8 @@
 import pandas as pd
 import streamlit as st
 
-from quant_core.lhb_catalog import catalog, db_path, query, status
+from quant_core.workbench.coverage import lhb_details, lhb_summary
+from ui.navigation import within_page
 from quant_core.lhb_collect import END, START, plan
 from quant_core.lhb_source import DETAIL, LIST
 from quant_core.locking import DuckDBIOError
@@ -59,11 +60,11 @@ def frame(rows, columns):
 
 def lhb_quality(settings, *, selected_day=None):
     st.subheader("沪深 A 股龙虎榜")
-    if not db_path(settings).is_file():
-        st.info("本地还没有已发布的龙虎榜月份。")
-        return
     try:
-        summary = status(settings)
+        summary = lhb_summary(settings)
+        if summary is None:
+            st.info("本地还没有已发布的龙虎榜月份。")
+            return
     except DuckDBIOError:
         st.warning("龙虎榜目录库正在被后台任务写入，请稍后刷新重试。")
         return
@@ -82,31 +83,15 @@ def lhb_quality(settings, *, selected_day=None):
     if run.get("phase") == "quota_wait" and run.get("retry_at"):
         resume = pd.Timestamp(run["retry_at"], unit="s", tz="UTC").tz_convert("Asia/Shanghai")
         st.info(f"等待账号额度 · {resume:%Y-%m-%d %H:%M}（北京时间）复查，断点 {run.get('day', '')}。")
-    try:
-        with catalog(settings) as db:
-            days = [
-                r[0]
-                for r in db.execute(
-                    "select distinct trade_date::varchar from lhb_coverage order by 1 desc"
-                ).fetchall()
-            ]
-            issue_rows = (
-                db.execute("""select trade_date,method,state,target_rows,unmatched_rows,ambiguous_rows,flagged_rows
-                from lhb_coverage where state<>'received' or unmatched_rows+ambiguous_rows+flagged_rows>0
-                order by 1 desc,2""")
-                .df()
-                .to_dict("records")
-            )
-    except DuckDBIOError:
-        st.warning("龙虎榜目录库正在被后台任务写入，请稍后刷新重试。")
-        return
+    days, issue_rows = summary["days"], summary["issues"]
     if selected_day is not None and selected_day not in days:
         st.info(f"{selected_day} 尚无已登记的龙虎榜回包。")
         return
     if not days:
         return
     key = f"lhb_mode_{selected_day}" if selected_day is not None else "lhb_mode"
-    mode = st.radio("查询方式", ["按交易日", "按股票"], horizontal=True, key=key)
+    by_security = selected_day is None and st.query_params.get("lhb_mode") == "stock"
+    mode = st.radio("查询方式", ["按交易日", "按股票"], index=int(by_security), horizontal=True, key=key)
     day = None
     initial = st.query_params.get("lhb_day")
     if mode == "按交易日":
@@ -132,10 +117,14 @@ def lhb_quality(settings, *, selected_day=None):
         st.caption("输入股票代码可查看已发布区间的历次上榜和席位。")
     else:
         try:
-            result = query(settings, day=day, symbol=code or None, first=days[-1], last=days[0])
-        except ValueError:
+            result = lhb_details(settings, summary, day=day, symbol=code or None)
+        except ValueError as error:
+            if str(error) != "invalid_lhb_query_code":
+                raise
             st.info("请输入六位股票代码，也可加 .SH 或 .SZ。")
             return
+        if selected_day is None and st.query_params.get("view") == "lhb":
+            within_page(lhb_day=day, lhb_symbol=code or None, lhb_mode="stock" if mode == "按股票" else None)
         if result["events"]:
             st.markdown("**上榜事件**")
             st.dataframe(
@@ -196,23 +185,24 @@ def lhb_quality(settings, *, selected_day=None):
                 )
             else:
                 st.caption("当前查询范围内没有可展示的席位。")
-        with st.expander("入库依据"):
-            st.caption(
-                "榜单与席位按各自回包保存。页面显示的更新时间窗用于安排采集，历史盘中可用时间另行核验。"
-            )
-            if result["coverage"]:
-                st.table(
-                    frame(
-                        result["coverage"],
-                        ["trade_date", "method", "state", "target_rows", "raw_receipt_sha256"],
-                    )
+        with st.expander("入库依据", on_change="rerun", key="lhb_evidence") as evidence:
+            if evidence.open:
+                st.caption(
+                    "榜单与席位按各自回包保存。页面显示的更新时间窗用于安排采集，历史盘中可用时间另行核验。"
                 )
-            st.dataframe(
-                pd.DataFrame(result["versions"]).rename(
-                    columns={"month": "月份", "version": "版本", "manifest_sha256": "发布清单 SHA-256"}
-                ),
-                hide_index=True,
-            )
+                if result["coverage"]:
+                    st.dataframe(
+                        frame(
+                            result["coverage"],
+                            ["trade_date", "method", "state", "target_rows", "raw_receipt_sha256"],
+                        )
+                    )
+                st.dataframe(
+                    pd.DataFrame(result["versions"]).rename(
+                        columns={"month": "月份", "version": "版本", "manifest_sha256": "发布清单 SHA-256"}
+                    ),
+                    hide_index=True,
+                )
     with st.expander("覆盖与待查日期", on_change="rerun", key="lhb_coverage_open") as overview:
         if not overview.open:
             return

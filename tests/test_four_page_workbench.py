@@ -17,7 +17,7 @@ from quant_core.lake import sha256
 from quant_core.published_experiments import PublicationReader, research_sources
 from quant_core.workbench_factors import active_factors
 from quant_core.workbench_quality import summarize_rows
-from ui.report_sources import QualityIndex, account, source_issue
+from quant_core.workbench.reports import QualityIndex, account, source_issue
 
 
 class ReportTests(unittest.TestCase):
@@ -63,19 +63,19 @@ class ReportTests(unittest.TestCase):
         def local_config(path):
             return root if path.endswith('workbench_quality_v1.json') else {'panel': finance}
 
-        with patch('ui.report_sources.local_json', side_effect=local_config):
+        with patch('quant_core.workbench.reports.local_json', side_effect=local_config):
             q = QualityIndex(self.settings, (factor, extra))
             self.assertEqual([r['key'] for r in q.timeline()['rows']], [factor.key, extra.key])
             self.assertIsNone(q.rows()[1]['valid'])
             self.assertEqual(q.rows()[0]['valid'], 140)
             self.assertEqual(q.days('2021-02', factor.key)[0]['why'], {'unrecorded': 1})
             if importlib.util.find_spec('streamlit'):
-                from ui.report_quality import factor_cards
+                from ui.report_quality import factor_records
 
-                cards = factor_cards(q.items, q.rows())[factor.group]
-                self.assertEqual(len(cards), 2)
-                self.assertIn('合成因子', cards[1])
-                self.assertIn('来源待核', cards[1])
+                records = factor_records(q)
+                self.assertEqual(list(records), [factor.key, extra.key])
+                self.assertEqual(records[extra.key]["name"], "合成因子")
+                self.assertEqual(records[extra.key]["coverage"], "来源待核")
             (self.root / 'day.json').write_text('corrupt', encoding='utf-8')
             with self.assertRaisesRegex(ValueError, '哈希'):
                 q.days('2021-02', factor.key)
@@ -85,6 +85,26 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(broken.overview(), (None, None))
             self.assertIn('缺少', broken.issues['2021-02'])
             self.assertIsNone(broken.cell('2021-02', factor.key))
+
+    @unittest.skipUnless(importlib.util.find_spec("streamlit"), "需要工作台环境")
+    def test_same_horizon_accounts_require_matching_publications_and_phase_counts(self):
+        from ui.mining_library import _comparison_context
+
+        pin = {"path": "test.json", "sha256": "a" * 64}
+        case = dict(algorithm="SingleFactor", horizon=20, phases=[0,1],
+                    contract=dict(max_positions=4, fill_policy="daily_open_quote_all_or_none"),
+                    benchmark={"code": "000852.SH"}, window=["2025-01-02", "2026-10-30"])
+        entry = dict(id="old", publication=pin, cases=[case])
+        compared = dict(jobs={"20": {"SingleFactor": dict(run="old", release=pin)}},
+                        accounts=[dict(run="old", algorithm="SingleFactor", horizon=20, positions=4, phases=2)])
+        context = _comparison_context([entry], compared)
+        self.assertIn("容量未核验", context["capacity"])
+        self.assertEqual(context["benchmark"], "000852.SH")
+        self.assertEqual(context["sample"], "2025-01-02 至 2026-10-30")
+        for change in (dict(id="new"), dict(publication=pin | dict(sha256="b" * 64)),
+                       dict(cases=[case | dict(phases=[0])])):
+            with self.assertRaises(ValueError):
+                _comparison_context([entry | change], compared)
 
     def test_source_hash_failure_is_distinct_from_absent(self):
         self.assertNotEqual(source_issue(ValueError('冻结哈希冲突')), source_issue(FileNotFoundError()))

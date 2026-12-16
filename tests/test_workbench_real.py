@@ -7,9 +7,9 @@ from unittest.mock import patch
 import pandas as pd
 
 from quant_core.config import load_settings
-from ui import backtest as bt
-from ui.data import Catalog, Reader, Ref, Research
-from ui.research_views import monthly_quality, sample_volatility, stock_events, topn_repeats, topn_sample
+from legacy_ui import backtest as bt
+from legacy_ui.data import Catalog, Reader, Ref, Research
+from legacy_ui.research_views import monthly_quality, sample_volatility, stock_events, topn_repeats, topn_sample
 
 
 @skipUnless(os.getenv("QUANT_WORKBENCH_REAL_TEST") == "1", "explicit opt-in for the local frozen warehouse")
@@ -80,7 +80,7 @@ class RealWorkbenchTests(TestCase):
 
     def test_current_quality_all_partitions_and_joint_count(self):
         from collections import Counter
-        from ui.report_sources import QualityIndex
+        from quant_core.workbench.reports import QualityIndex
         index=QualityIndex(load_settings())
         self.assertFalse(index.issues)
         self.assertEqual(index.overview(),(6566854,5421462))
@@ -102,7 +102,7 @@ class RealWorkbenchTests(TestCase):
         self.assertEqual(totals['size'],6565909)
 
     def test_actual_account_dates_phases_and_benchmarks(self):
-        from ui.report_sources import Archive, BENCHMARKS, account, benchmark, parquet
+        from quant_core.workbench.reports import Archive, BENCHMARKS, account, benchmark, parquet
         a=Archive(load_settings(),'price_volume_v1')
         for phase in (0,1,20):
             rows,stats,phases,issues=account(a,'M0',phase)

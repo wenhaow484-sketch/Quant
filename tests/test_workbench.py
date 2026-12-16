@@ -13,9 +13,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ui import backtest as bt
-from ui.data import Catalog, Reader, Ref, Research, SourceError, stock_code
-from ui.workspace import Workspace, validate_draft
+from legacy_ui import backtest as bt
+from legacy_ui.data import Catalog, Reader, Ref, Research, SourceError, stock_code
+from legacy_ui.workspace import Workspace, validate_draft
 
 
 class WorkbenchTests(unittest.TestCase):

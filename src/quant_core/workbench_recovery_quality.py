@@ -5,14 +5,15 @@ from pathlib import Path
 
 import duckdb
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .csmar_indicator_history import checkpoint
-from .lake import json_new, sha256
+from .infra.artifacts import json_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .ml_complete_queue import CONNECT, RELEASE as V9, bind_ref, read
 from .ml_finance_panel import FEATURE_NAMES
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 from .target_recovery_queue import NAME, RELEASE
 from .target_recovery_verify import verify_release
 from .workbench_factors import factors_for_version

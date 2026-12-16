@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from quant_core.config import PROJECT_ROOT
-from ui.report_sources import parquet
+from quant_core.workbench import accounts
 
 
 DIMENSIONS = {'size':'已核准 A 股市值','mom_5':'5 日动量','mom_10':'10 日动量','mom_20':'20 日动量',
@@ -26,12 +26,7 @@ def show_style(reader,historical,key):
         dim = st.selectbox('归因维度',list(DIMENSIONS),format_func=DIMENSIONS.get,key='style-d-'+key)
         phase = st.selectbox('风格归因起点',['全部',*range(report['phases'])],key='style-p-'+key)
         refs = report['quarters'][q]
-        if phase=='全部':
-            table = parquet(reader.file(refs['summary']),where='WHERE dimension=?',params=[dim])
-        else:
-            table = parquet(reader.file(refs['daily']),select='bucket,component,sum(amount) AS basis_points',
-                            where='WHERE dimension=? AND phase=? GROUP BY bucket,component',params=[dim,phase])
-            table['basis_points'] *= 10000 / refs['days']
+        table=accounts.style_contribution(reader,refs,dim,phase)
         matrix = table.pivot_table(index='bucket',columns='component',values='basis_points',aggfunc='sum',fill_value=0.)
         matrix = matrix.reindex(columns=list(PARTS),fill_value=0.)
         matrix['净贡献'] = matrix.sum(axis=1)
@@ -43,19 +38,12 @@ def show_style(reader,historical,key):
         stats = report['exposure'][name]
         period = pd.Period(q,freq='Q')
         bounds = [period.start_time.date(),period.end_time.date()]
-        phase_filter = '' if phase=='全部' else ' AND phase=?'
-        params = bounds if phase=='全部' else [*bounds,phase]
-        positions = parquet(reader.file(stats['stats']),select='date,avg(market_value/equity) invested,'
-                            'avg(positions) positions,avg(top5) top5,avg(stock_hhi) hhi,median(median_cap_cny) cap',
-                            where='WHERE date BETWEEN ? AND ?'+phase_filter+' GROUP BY date ORDER BY date',params=params)
+        positions,weights=accounts.position_exposure(reader,stats,bounds,phase,dim)
         if not positions.empty:
             st.caption(f"{q} · {DIMENSIONS[dim]} · {name} · 起点 {phase} · {len(positions)} 个估值日"
                        f" · 期末股票仓位 {positions.invested.iloc[-1]:.2%}")
         st.dataframe(positions.rename(columns={'date':'估值日','invested':'股票仓位','positions':'持股数','top5':'前五占股票市值',
                                                'hhi':'持股 HHI','cap':'持仓已知市值中位数（元）'}),hide_index=True,width='stretch')
-        weights = parquet(reader.file(stats['weights']),select='bucket,sum(equity_weight) AS weight',
-                          where='WHERE dimension=? AND date BETWEEN ? AND ?'+phase_filter+' GROUP BY bucket',
-                          params=[dim,*params])
         denom = refs['phase_days'] if phase=='全部' else refs['days']
         weights['季度日均权益权重'] = weights.weight / denom
         st.dataframe(weights[['bucket','季度日均权益权重']].rename(columns={'bucket':'分组'}).replace({'分组':{'0':'未知'}}),

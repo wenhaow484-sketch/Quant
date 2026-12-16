@@ -27,9 +27,11 @@ def radio(page, group, label):
 def factor_flow(page, rec, capture):
     table = page.locator('table.factor-compare')
     rows = table.locator('tbody tr')
-    selectors = page.get_by_role('radiogroup', name='准入状态')
+    selectors = page.get_by_role('combobox', name='准入状态')
     admitted = rec['admitted']
-    expect(selectors.get_by_role('radio', name=f'已入库 {len(admitted)}')).to_be_checked()
+    expect(selectors).to_have_value(f'已入库 {len(admitted)}', timeout=30000)
+    page.get_by_role("button", name="显示指标").click()
+    page.get_by_role("button", name="全部展开").click()
     expect(rows).to_have_count(len(admitted))
     start, end = (date[:4] for date in rec['protocol']['confirm'])
     expect(table).to_have_attribute('aria-label', re.compile(f'确认期.*{start}.*{end}' if start != end else f'确认期.*{start}'))
@@ -51,12 +53,17 @@ def factor_flow(page, rec, capture):
         name = rec['factors'][expected[index]]['name']
         button.click()
         expect(page.locator('.factor-focus h3')).to_have_text(name)
+        expect(page.locator('table.evidence-table')).to_have_count(1)
+        expect(page.get_by_text("60 个交易日滚动均值",exact=True)).to_have_count(0)
+        page.get_by_text("计算方法与研究假设",exact=True).click()
         explanation = page.get_by_role('region', name='因子说明')
         expect(explanation.locator('code')).to_have_text(rec['factors'][expected[index]]['expression'])
         expect(explanation.get_by_text('理论依据与研究假设', exact=True)).to_be_visible()
+        page.get_by_text("预测期限对照 · ",exact=False).click()
         periods = page.locator('table.evidence-table').nth(1)
         expect(periods.locator('tbody tr')).to_have_count(len(rec['protocol']['horizons']))
         expect(periods.locator('tr.chosen')).to_contain_text('锁定')
+        page.get_by_text("稳定性与逐日样本",exact=True).click()
         expect(page.get_by_text('60 个交易日滚动均值', exact=True)).to_be_visible()
         if index == 0:
             capture('factor-evidence')
@@ -69,7 +76,8 @@ def factor_flow(page, rec, capture):
         expect(button).to_be_focused()
         assert abs(table.evaluate('e => e.parentElement.scrollTop') - list_top) <= 3
         assert abs(page.locator('[data-testid="stMain"]').evaluate('e => e.scrollTop') - main_top) <= 3
-    selectors.get_by_text(f'全部 {len(rec["factors"])}', exact=True).click()
+    choose(page, "准入状态", f'全部 {len(rec["factors"])}')
+    page.get_by_role("button", name="全部展开").click()
     expect(rows).to_have_count(len(rec['factors']))
     search = page.get_by_role('textbox', name='查找因子')
     search.fill('不存在的因子名称')
@@ -78,14 +86,15 @@ def factor_flow(page, rec, capture):
     search.fill('')
     search.press('Enter')
     expect(search).to_have_value('')
+    page.get_by_role('button', name='全部展开').click()
     expect(rows).to_have_count(len(rec['factors']), timeout=30000)
-    selectors.get_by_text(f'已入库 {len(admitted)}', exact=True).click()
+    choose(page, "准入状态", f"已入库 {len(admitted)}")
     page.set_viewport_size({'width':390, 'height':844})
     expect(table).to_be_visible()
     assert table.evaluate('e => e.getBoundingClientRect().width <= innerWidth')
     capture('factor-mobile')
     page.set_viewport_size({'width':1440, 'height':980})
-    page.get_by_text('同期限模型与扣费账户', exact=True).click()
+    page.get_by_text('同期限账户', exact=True).click()
     page.get_by_role('button', name='打开本次研究实验').click()
 
 
@@ -96,7 +105,9 @@ def study_flow(page, origin, store, study, capture):
     assert parse_qs(urlsplit(page.url).query)['study'] == [study]
     page.get_by_role('button', name='返回实验目录').click()
     radio(page, '实验目录', '我的实验')
+    page.get_by_role('button', name='筛选').click()
     choose(page, '实验活动日期', sorted(catalog.event_dates(study))[-1])
+    page.keyboard.press('Escape')
     search = page.get_by_role('textbox', name='查找实验')
     search.fill(name)
     search.press('Enter')
@@ -108,13 +119,13 @@ def study_flow(page, origin, store, study, capture):
     link = next(k for k in labels if catalog.accounts[k]['item']['spec']['positions'] == 4)
     item = catalog.accounts[link]['item']
     row = page.locator('[class*="st-key-model_row_"]').filter(has_text=version).first
-    row.get_by_role('button', name='打开训练版本').click()
+    row.get_by_role('button', name='个回测账户').click()
     expect(page.locator('.report-header h1')).to_have_text(version)
     pred = catalog.models[mid]['prediction']
     transform = pred.get('preprocessing', {}).get('target_transform', 'raw')
-    expect(page.locator('.study-facts').first).to_contain_text(TARGET_LABELS[transform])
     capture('training-version')
     radio(page, '训练版本视图', '版本配置')
+    expect(page.locator('.study-facts').first).to_contain_text(TARGET_LABELS[transform])
     expect(page.locator('.factor-names li')).to_have_count(len(pred.get('score_factors', pred['factors'])))
     radio(page, '训练版本视图', '关联账户')
     page.get_by_role('button', name=labels[link], exact=True).click()
@@ -142,7 +153,7 @@ def study_flow(page, origin, store, study, capture):
 
 
 def quality_flow(page, capture):
-    page.locator('.st-key-workbench_page').get_by_text('数据质量', exact=True).click()
+    page.locator('.st-key-workbench_page').get_by_text('数据与运维', exact=True).click()
     choose(page, '质量视图', '历史行情因子')
     expect(page.get_by_role('heading', name='行情因子覆盖时间轴')).to_be_visible()
     cell = page.locator('button[data-factor="mom_20"]').first
@@ -184,7 +195,7 @@ def check(origin, store, screenshots):
 
         page.goto(url(origin, page='因子库', view='admission'))
         expect(page.locator('.st-key-workbench_page [data-testid="stRadioOption"] p')).to_have_text(
-            ['数据质量', '因子库', '研究实验'])
+            ['今日决策', '因子研究', '实验与回测', '数据与运维'])
         factor_flow(page, rec, capture)
         study_flow(page, origin, store, compared['study'], capture)
         quality_flow(page, capture)

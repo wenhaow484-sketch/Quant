@@ -19,7 +19,9 @@ from quant_core.auction_gap_review import folder as gap_review_folder
 from quant_core.auction_enterprise_publish import folder as enterprise_review_folder
 from quant_core.auction_screen_review import folder as screen_review_folder
 from quant_core.opening_auction import KIND as AUCTION_KIND, provisional_count, read_auction, releases as auction_releases
-from quant_core.published_experiments import PublicationReader
+from quant_core.workbench.coverage import provisional_on_day
+from ui.navigation import within_page
+from quant_core.infra.publication import PublicationReader
 
 
 REASONS = {
@@ -139,6 +141,19 @@ def _minute_price_preview(reader, partition, table, symbol=None):
     return frame
 
 
+def _minute_symbol(day, adjustment):
+    auction = adjustment == "auction"
+    symbol = st.text_input(
+        "竞价证券代码" if auction else "分钟证券代码",
+        value=st.query_params.get("minute_symbol", ""),
+        placeholder="输入完整代码，留空显示前 20 只" if auction else "例如 000001.SZ",
+        key="auction_symbol" if auction else "minute_quality_symbol",
+    ).strip().upper()
+    if st.query_params.get("view") == "minute":
+        within_page(minute_day=day, minute_adjustment=adjustment, minute_symbol=symbol)
+    return symbol
+
+
 def show_derived_prices(reader, derived, original):
     record = reader.json(derived["ref"])
     if (record["inputs"]["source"] != original["ref"] or record["version"] != derived["version"]
@@ -150,7 +165,7 @@ def show_derived_prices(reader, derived, original):
     st.caption(f"按每个开、高、低、收分别标记，可唯一确定 {stats['unique_prices']:,} 项，估算 {stats['estimated_prices']:,} 项。"
                f"当日 {stats['excluded_suspended']:,} 只停牌。")
     st.caption("因子取自当日收盘后的日线四价。“可唯一确定”以同股当日使用同一乘数、价格取至四位小数为前提。")
-    symbol = st.text_input("分钟证券代码", placeholder="例如 000001.SZ", key="minute_quality_symbol").strip().upper()
+    symbol = _minute_symbol(original["day"], DERIVED)
     frame = _minute_price_preview(reader, derived, DERIVED, symbol or None)
     if symbol:
         if not frame.empty:
@@ -507,6 +522,10 @@ def _minute_publication_history(settings, reader, entries, auctions):
             price_kind = {"get_stock_min": "普通", "get_stock_min_post": "后复权"}.get(activity.get("method"), "行情")
             stamp = pd.Timestamp(activity["updated_at"]).tz_convert("Asia/Shanghai").strftime("%H:%M:%S")
             st.caption(f"最近采集记录 {stamp} · {activity['day']} {price_kind} · 第 {activity['group']} / {activity['groups']} 批")
+        elif activity["phase"] == "paused":
+            st.caption("上一次历史补库已暂停，已验收的分钟分区可继续查询。")
+        elif activity["phase"] == "needs_review":
+            st.warning(f"历史补库待核 · {activity.get('day', '')} · {activity.get('category', '')}")
         elif activity["phase"] == "interrupted":
             st.warning(f"回补中断 · {activity.get('day', '')} · {activity.get('category', '')}")
 
@@ -518,7 +537,7 @@ def minute_quality(settings, *, selected_day=None):
         initial = st.query_params.get("minute_day")
         adjustment = st.query_params.get("minute_adjustment")
         if selected_day is None:
-            entries = partitions(settings, START, END)
+            entries = partitions(settings, "1900-01-01", "2199-12-31")
             auctions = auction_releases(settings)
             dates = {p["day"] for p in entries}
             if st.query_params.get("view") == "minute" or adjustment == "auction":
@@ -527,7 +546,12 @@ def minute_quality(settings, *, selected_day=None):
             if not dates:
                 st.info("当前查询范围尚无已登记的交易日。")
                 return
-            _minute_publication_history(settings, reader, entries, auctions)
+            if entries:
+                st.caption(f"分钟线共登记 {len(entries):,} 个交易日 · {entries[-1]['day']} 至 {entries[0]['day']}"
+                           f" · 开盘集合竞价 {len(auctions):,} 个交易日")
+            with st.expander("跨来源抽样与历次采集记录", on_change="rerun", key="minute_publication_history") as history:
+                if history.open:
+                    _minute_publication_history(settings, reader, [p for p in entries if START <= p["day"] <= END], auctions)
             if initial and initial not in dates:
                 st.info(f"{initial} 尚无已登记的分钟或竞价分区。")
                 return
@@ -536,7 +560,7 @@ def minute_quality(settings, *, selected_day=None):
         else:
             day = selected_day
             entries = partitions(settings, day, day)
-            auctions = auction_releases(settings)
+            auctions = auction_releases(settings, day, day)
             legacy_auction = day == initial and adjustment == "auction" and day in auctions
             if not entries and not legacy_auction:
                 st.info(f"{day} 尚无已发布的 1 分钟行情。")
@@ -544,30 +568,43 @@ def minute_quality(settings, *, selected_day=None):
             st.caption(f"所选交易日 · {day}")
             with st.expander("跨来源抽样与历次采集记录", on_change="rerun", key="minute_publication_history") as history:
                 if history.open:
-                    _minute_publication_history(settings, reader, partitions(settings, START, END), auctions)
+                    _minute_publication_history(settings, reader, partitions(settings, START, END), auction_releases(settings))
         selected = next((p for p in entries if p["day"] == day), None)
         requested = adjustment if day == initial else None
-        _minute_day(settings, reader, day, selected, auctions, requested)
+        if selected_day is None:
+            if st.query_params.get("view") == "minute":
+                requested = adjustment
+            else:
+                requested = st.session_state.get("_minute_basis")
+        _minute_day(settings, reader, day, selected, auctions, requested, remember_basis=selected_day is None)
     except (DuckDBError, OSError, ValueError, KeyError):
         st.warning("所选分钟库或发布文件暂时无法核对，请重试或查看本机回补台账。")
 
 
-def _minute_day(settings, reader, day, selected, auctions, requested):
+def _minute_day(settings, reader, day, selected, auctions, requested, *, remember_basis=False):
     derived = derived_partitions(settings, day, day) if selected else []
     choices = (["普通", "后复权"] if selected else []) + ([DERIVED_LABEL] if derived else [])
     if day in auctions:
         choices.append(AUCTION_LABEL)
-    requested_label = {"post": "后复权", DERIVED: DERIVED_LABEL, "auction": AUCTION_LABEL}.get(requested, "普通")
-    adj = st.radio("分钟价格口径", choices, index=choices.index(requested_label) if requested_label in choices else 0,
+    labels = {"plain": "普通", "post": "后复权", DERIVED: DERIVED_LABEL, "auction": AUCTION_LABEL}
+    requested_label = labels.get(requested) if requested else choices[0]
+    adj = st.radio("分钟价格口径", choices, index=choices.index(requested_label) if requested_label in choices else None,
                    horizontal=True, key=f"minute_quality_adjustment_{day}")
+    if adj is None:
+        reason = f"{day} 当前未提供「{requested_label}」" if requested_label else "无法识别链接中的价格口径"
+        st.info(f"{reason}。请选择上方可用口径。")
+        if st.query_params.get("view") == "minute":
+            within_page(minute_day=day, minute_adjustment=requested)
+        return
+    if remember_basis:
+        st.session_state["_minute_basis"] = next(key for key, label in labels.items() if adj == label)
     if adj == AUCTION_LABEL:
         release = auctions[day]
-        provisional=provisional_count(settings,day,day) if release.get("screen_ref") else 0
+        provisional = provisional_on_day(settings, day, release)
         st.write(f"当日名单 {release['expected']:,} 只 · 有竞价成交且价格通过 {release['traded']:,} 只 · "
                  f"已核准零成交 {release['no_trade']:,} 只 · 智能选股待核 {provisional:,} 只 · "
                  f"缺值或其他待核 {release['flagged']-provisional:,} 只")
-        code = st.text_input("竞价证券代码", value=st.query_params.get("minute_symbol", ""),
-                             placeholder="输入完整代码，留空显示前 20 只", key="auction_symbol").strip().upper()
+        code = _minute_symbol(day, "auction")
         auction_table(settings, release, code)
         return
     if adj == DERIVED_LABEL:
@@ -609,12 +646,7 @@ def _minute_day(settings, reader, day, selected, auctions, requested):
         )
     else:
         st.caption("后复权成交量和成交额按供应商原值展示。")
-    symbol = (
-        st.text_input("分钟证券代码", value=st.query_params.get("minute_symbol", ""),
-                      placeholder="例如 000001.SZ", key="minute_quality_symbol")
-        .strip()
-        .upper()
-    )
+    symbol = _minute_symbol(day, table)
     if symbol:
         if table == "plain" and day in auctions:
             auction_table(settings, auctions[day], symbol)
@@ -665,7 +697,8 @@ def _minute_day(settings, reader, day, selected, auctions, requested):
                                    f"两家成交量有 {int(frame['num_trades_timing_diff'].sum())} 个分钟的归属不同。")
                         labels.update(volume_native="成交股数", amount_native="成交额（元）",
                                       num_trades="成交笔数（PandaData）", num_trades_timing_diff="成交量分时差异")
-                st.dataframe(frame[list(labels)].rename(columns=labels), hide_index=True)
+                with st.container(key="minute_price_bars"):
+                    st.dataframe(frame[list(labels)].rename(columns=labels), hide_index=True)
             elif coverage[0].get("m_close") is not None:
                 row = coverage[0]
                 st.write(f"分钟汇总收盘 {row['m_close']}，日线对照 {row['ref_close']}。")

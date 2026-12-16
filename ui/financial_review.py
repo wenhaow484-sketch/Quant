@@ -4,7 +4,7 @@ import json
 import pandas as pd
 
 from quant_core.config import PROJECT_ROOT
-from quant_core.published_experiments import PublicationReader
+from quant_core.infra.publication import PublicationReader
 
 
 def render(st, settings):

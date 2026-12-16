@@ -15,7 +15,10 @@ import duckdb
 import pandas as pd
 
 from .capacity_portfolio import STUDY_KIND as CAPACITY_STUDY_KIND, latest_capacity_study
-from .catalog_registry import build_master_registry
+from .catalog_registry import DOMAIN_DBS
+from .infra.database import catalog_connection
+from .infra.publication import PublicationReader
+from concurrent.futures import ThreadPoolExecutor
 from .config import PROJECT_ROOT, Settings, load_settings
 from .data_api import READ_DUCKDB_CONFIG
 from .financial_canonical import latest_release as latest_financial_v10
@@ -23,17 +26,17 @@ from .opening_auction import KIND as AUCTION_KIND, catalog as auction_catalog, r
 
 DuckDBError = duckdb.Error
 DuckDBIOError = duckdb.IOException
-_AUCTION_SUMMARY_CACHE: dict[tuple[str, int, int], dict[str, Any]] = {}
-_AUCTION_PARTITION_CACHE: dict[tuple[str, int, int], dict[str, Any]] = {}
-_AUCTION_MONTHLY_CACHE: dict[tuple[str, int, int], list[dict[str, Any]]] = {}
-_AUCTION_DAYS_CACHE: dict[tuple[str, int, int], list[str]] = {}
+_AUCTION_SUMMARY_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
+_AUCTION_PARTITION_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
+_AUCTION_MONTHLY_CACHE: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+_AUCTION_DAYS_CACHE: dict[tuple[Any, ...], list[str]] = {}
 _HEALTH_SUMMARY_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
 
 
-def _file_sig(path: Path) -> tuple[int, int] | None:
+def _file_sig(path: Path) -> tuple[int, ...] | None:
     try:
         st = path.stat()
-        return (int(st.st_mtime_ns), int(st.st_size))
+        return (st.st_mtime_ns, st.st_size, st.st_ctime_ns, st.st_ino)
     except OSError:
         return None
 
@@ -85,8 +88,7 @@ def auction_verification_summary(settings: Settings | None = None) -> dict[str, 
     db_file = resolved.state / (AUCTION_KIND + ".duckdb")
     if not db_file.is_file():
         return {"available": False, "rows": [], "totals": {}}
-    stat = db_file.stat()
-    cache_key = (str(db_file.resolve()), int(stat.st_mtime_ns), int(stat.st_size))
+    cache_key = (str(db_file.resolve()), _file_sig(db_file), _file_sig(Path(str(db_file)+".wal")))
     cached = _AUCTION_SUMMARY_CACHE.get(cache_key)
     if cached is not None:
         return {
@@ -160,8 +162,7 @@ def auction_partition_summary(settings: Settings | None = None) -> dict[str, Any
     db_file = resolved.state / (AUCTION_KIND + ".duckdb")
     if not db_file.is_file():
         return {"available": False, "totals": {}}
-    stat = db_file.stat()
-    cache_key = (str(db_file.resolve()), int(stat.st_mtime_ns), int(stat.st_size))
+    cache_key = (str(db_file.resolve()), _file_sig(db_file), _file_sig(Path(str(db_file)+".wal")))
     cached = _AUCTION_PARTITION_CACHE.get(cache_key)
     if cached is not None:
         return {"available": cached["available"], "totals": dict(cached["totals"])}
@@ -213,8 +214,7 @@ def auction_monthly_series(settings: Settings | None = None) -> list[dict[str, A
     db_file = resolved.state / (AUCTION_KIND + ".duckdb")
     if not db_file.is_file():
         return []
-    stat = db_file.stat()
-    cache_key = (str(db_file.resolve()), int(stat.st_mtime_ns), int(stat.st_size))
+    cache_key = (str(db_file.resolve()), _file_sig(db_file), _file_sig(Path(str(db_file)+".wal")))
     cached = _AUCTION_MONTHLY_CACHE.get(cache_key)
     if cached is not None:
         return [dict(item) for item in cached]
@@ -265,8 +265,7 @@ def auction_release_days(settings: Settings | None = None) -> list[str]:
     db_file = resolved.state / (AUCTION_KIND + ".duckdb")
     if not db_file.is_file():
         return []
-    stat = db_file.stat()
-    cache_key = (str(db_file.resolve()), int(stat.st_mtime_ns), int(stat.st_size))
+    cache_key = (str(db_file.resolve()), _file_sig(db_file), _file_sig(Path(str(db_file)+".wal")))
     cached = _AUCTION_DAYS_CACHE.get(cache_key)
     if cached is not None:
         return list(cached)
@@ -276,25 +275,65 @@ def auction_release_days(settings: Settings | None = None) -> list[str]:
 
 
 def _health_fingerprint(resolved: Settings) -> tuple[Any, ...]:
-    watched = (
-        resolved.state,
+    watched: tuple[Path, ...] = (
         resolved.state / (AUCTION_KIND + ".duckdb"),
         resolved.state / "stock_minute_v1.duckdb",
         resolved.state / "stock_lhb_v1.duckdb",
-        resolved.state / "closing_quotes_v1.duckdb",
+        resolved.state / "ths_indices_v1.duckdb",
         resolved.reports / "closing_update_v1" / "current.json",
         resolved.reports / "market_factor_history_v1" / "current.json",
         resolved.reports / "financial_canonical_v10" / "current.json",
         Path(PROJECT_ROOT) / "config" / "target_recovery_release_v1.json",
         Path(PROJECT_ROOT) / "config" / "early_financial_release_v2.json",
     )
-    # The small immutable-release pointer contains the report's content fingerprint.
-    # A copied pointer may have the same size and timestamp as the preceding one.
+    watched += (resolved.reports / CAPACITY_STUDY_KIND / "current.json",)
+    result: list[Any] = [str(resolved.warehouse)]
+    for path in watched:
+        if path.suffix==".duckdb":
+            result.extend((_file_sig(path),_file_sig(Path(str(path)+".wal"))))
+        else:
+            try:
+                result.append(path.read_bytes())
+            except FileNotFoundError:
+                result.append(None)
+    return tuple(result)
+
+
+def _catalog_span(settings, key):
+    """Summarise registration directly. No file-tree walk and no full view binding on the home page."""
+    path = settings.state/DOMAIN_DBS[key]
+    if not path.is_file():
+        return dict(available=False,latest_day=None)
+    sql = {
+        "opening_auction":"select count(*), min(trade_date)::varchar, max(trade_date)::varchar from auction_partitions",
+        "minute_bars":"select count(*), min(trade_date)::varchar, max(trade_date)::varchar from minute_partitions",
+        "ths_indices":"select count(*),min(first_date),max(last_date) from partitions where domain='quotes'",
+    }
     try:
-        capacity_pointer = (resolved.reports / CAPACITY_STUDY_KIND / "current.json").read_bytes()
-    except FileNotFoundError:
-        capacity_pointer = None
-    return (str(resolved.warehouse.resolve()), capacity_pointer, *(_file_sig(p) for p in watched))
+        with catalog_connection(path) as db:
+            if key=="lhb":
+                row = db.execute("select manifest_path,manifest_sha256 from lhb_months order by month desc limit 1").fetchone()
+                if not row:
+                    return dict(available=False,latest_day=None)
+                current = PublicationReader(settings).json(dict(path=row[0],sha256=row[1]))
+                return dict(available=bool(current["days"]),latest_day=max(current["days"],default=None))
+            count,first,last = db.execute(sql[key]).fetchone()
+        basis = "partitions" if key=="ths_indices" else "sessions"
+        return dict(available=bool(count),first_day=first,latest_day=last,**{basis:count})
+    except (OSError,ValueError,KeyError,duckdb.Error) as error:
+        return dict(available=False,latest_day=None,reason=type(error).__name__)
+
+
+def _summary_datasets(settings):
+    from .closing_update import latest
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        jobs = {key:pool.submit(_catalog_span, settings,key)
+                for key in ("opening_auction","minute_bars","lhb","ths_indices")}
+        close = latest(settings)
+        result = {key:job.result() for key,job in jobs.items()}
+    result["closing_daily"]=dict(available=bool(close),latest_day=(close or {}).get("as_of"),
+                                  sessions=len((close or {}).get("dates",[])))
+    return result
 
 
 def workspace_health_summary(
@@ -309,13 +348,22 @@ def workspace_health_summary(
         cached = _HEALTH_SUMMARY_CACHE.get(key)
         if cached is not None:
             return cached
-    registry = build_master_registry(resolved)
+    registry = {"kind": "workbench_headlines_v1", "datasets": _summary_datasets(resolved)}
     study = latest_capacity_study(resolved)
     v10 = latest_financial_v10(resolved)
+    current = False
+    if v10:
+        from .financial_canonical import validate_upstream, upstream
+        try:
+            validate_upstream(v10, *upstream(resolved))
+            current = True
+        except (OSError, KeyError, ValueError):
+            current = False
     result: dict[str, Any] = {
         "registry": registry,
         "financial_canonical_v10": {
             "materialized": v10 is not None,
+            "matches_upstream": current,
             "month_count": len(v10["months"]) if v10 else 0,
         },
         "has_capacity_study": study is not None,
@@ -324,5 +372,8 @@ def workspace_health_summary(
     }
     if len(_HEALTH_SUMMARY_CACHE) > 16:
         _HEALTH_SUMMARY_CACHE.clear()
-    _HEALTH_SUMMARY_CACHE[key] = result
+    if _health_fingerprint(resolved) != key:
+        raise ValueError("读取健康摘要期间版本已变化，请重试")
+    if not any(row.get("reason") for row in registry["datasets"].values()):
+        _HEALTH_SUMMARY_CACHE[key] = result
     return result

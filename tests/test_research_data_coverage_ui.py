@@ -20,6 +20,47 @@ def fixture_year(_settings, year):
 
 @skipUnless(find_spec("streamlit"), "需要工作台环境")
 class ResearchCoverageUITests(TestCase):
+    def test_operations_overview_defers_inventory_calendar_and_stock_queries(self):
+        from streamlit.testing.v1 import AppTest
+        from ui import research_data_coverage as ui
+
+        source = "from ui.warehouse_health import data_assets_overview\ndata_assets_overview(None)"
+        with (
+            patch.object(ui.data_api, "after_close_report", return_value=None),
+            patch.object(ui.data_api, "dataset_inventory", return_value={
+                "minute_bars": dict(sessions=1, available=True, first_day="2020-04-01", latest_day="2020-04-01")
+            }) as inventory,
+            patch.object(ui, "calendar_coverage", side_effect=fixture_year) as calendar,
+            patch.object(ui, "_dataset_overview", return_value=None) as profile,
+            patch.object(ui, "audit_stock_day") as audit,
+        ):
+            app = AppTest.from_string(source, default_timeout=25).run()
+            self.assertFalse(app.exception)
+            self.assertEqual(len(app.dataframe), 0)
+            inventory.assert_not_called()
+            calendar.assert_not_called()
+            profile.assert_not_called()
+            app.button(key="cov_ranges").click().run()
+            inventory.assert_called_once_with(None)
+            self.assertEqual(app.dataframe[0].value["状态"].tolist(), ["可用"])
+            calendar.assert_not_called()
+            app.button(key="cov_fields_all").click().run()
+            self.assertIn("含义 / 单位", app.dataframe[0].value)
+            calendar.assert_not_called()
+            app.button(key="cov_calendar").click().run()
+            self.assertFalse(app.exception)
+            calendar.assert_called()
+            self.assertEqual(app.query_params["coverage_domain"], "daily")
+            app.button(key="cov_overview").click().run()
+            self.assertFalse(app.exception)
+            self.assertNotIn("coverage_domain", app.query_params)
+            calendar.reset_mock()
+            app.button(key="cov_finance_overview").click().run()
+            profile.assert_called_with(None, "finance")
+            self.assertFalse(app.exception)
+            calendar.assert_not_called()
+            audit.assert_not_called()
+
     def test_deep_link_cannot_force_audit_ahead_of_due_time(self):
         from streamlit.testing.v1 import AppTest
         from ui import research_data_coverage as ui
@@ -58,7 +99,7 @@ class ResearchCoverageUITests(TestCase):
             app.run(timeout=25)
             self.assertFalse(app.exception)
             query.assert_called_once_with(None, "daily", "2020-04-01")
-            app.pills(key="cov_day_daily_2020_4").set_value("2020-04-02").run()
+            app.selectbox(key="cov_day_daily_2020_4").set_value("2020-04-02").run()
             self.assertEqual(query.call_count, 1)
             self.assertFalse(app.toggle(key="cov_audit_daily_2020-04-02").value)
 
@@ -80,11 +121,11 @@ class ResearchCoverageUITests(TestCase):
             app.selectbox(key="cov_year").set_value(2020).run()
             app.radio(key="cov_half").set_value("下半年").run()
             cell = app.button(key="cov_cell_complete_2020_daily_11")
-            self.assertIn("交易日已到齐", cell.label)
+            self.assertEqual(cell.label, "2/2")
             self.assertTrue(all(not item.proto.help for item in app.button if item.key and
-                                item.key.startswith(("cov_profile_", "cov_cell_", "cov_finance_overview"))))
+                                item.key.startswith(("cov_profile_", "cov_cell_", "cov_finance_switch"))))
             cell.click().run()
-            app.pills(key="cov_day_daily_2020_11").set_value("2020-11-01").run()
+            app.selectbox(key="cov_day_daily_2020_11").set_value("2020-11-01").run()
             query.assert_not_called()
             app.toggle(key="cov_audit_daily_2020-11-01").set_value(True).run()
             query.assert_called_once_with(None, "daily", "2020-11-01")
@@ -120,24 +161,24 @@ class ResearchCoverageUITests(TestCase):
             detail.assert_called_once_with(None, domain="daily", day="2020-04-01")
             app.button(key="cov_profile_daily").click().run()
             app.button(key="cov_back_daily").click().run()
-            self.assertEqual(app.pills(key="cov_day_daily_2020_4").value, "2020-04-01")
-            app.pills(key="cov_day_daily_2020_4").set_value("2020-04-02").run()
+            self.assertEqual(app.selectbox(key="cov_day_daily_2020_4").value, "2020-04-01")
+            app.selectbox(key="cov_day_daily_2020_4").set_value("2020-04-02").run()
             self.assertEqual(detail.call_count, 1)
             for domain in DOMAINS:
                 app.button(key=f"cov_profile_{domain}").click().run()
                 profiles.assert_called_with(None, domain)
                 self.assertTrue(any(item.value == f"依据 · {domain} 清单" for item in app.caption))
-                self.assertFalse(app.pills)
+                self.assertFalse(any(s.key and s.key.startswith("cov_day_") for s in app.selectbox))
             app.button(key="cov_detail_lhb_all").click().run()
             detail.assert_called_with(None, domain="lhb", day=None)
             app.button(key="cov_back_lhb").click().run()
-            self.assertEqual(app.pills(key="cov_day_lhb_2020_4").value, "2020-04-02")
+            self.assertEqual(app.selectbox(key="cov_day_lhb_2020_4").value, "2020-04-02")
             self.assertEqual(detail.call_count, 2)
-            app.button(key="cov_finance_overview").click().run()
+            app.button(key="cov_finance_switch").click().run()
             profiles.assert_called_with(None, "finance")
             app.button(key="cov_detail_finance_all").click().run()
             detail.assert_called_with(None, "finance", None)
-            app.button(key="cov_finance_overview").click().run()
+            app.button(key="cov_finance_switch").click().run()
             self.assertFalse(app.exception)
             self.assertEqual(detail.call_count, 3)
             audit.assert_not_called()
@@ -164,4 +205,3 @@ class ResearchCoverageUITests(TestCase):
             frame = scoped.dataframe[0].value
             self.assertEqual(set(frame["数据域"]), {"1 分钟线"})
             self.assertIn("bar_time", set(frame["字段名"]))
-

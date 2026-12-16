@@ -6,10 +6,10 @@ from ui.stock_notes import stock_frame
 from quant_core.lab_store import LabStore
 from quant_core.market_factor_store import current_market
 from quant_core.market_formula_store import formula_catalog
-from quant_core.published_experiments import PublicationReader
-from ui.market_factor_sources import MARKET_FACTORS, REASON_LABELS, MarketFactorView, release_refs
+from quant_core.infra.publication import PublicationReader
+from quant_core.workbench.market import MARKET_FACTORS, REASON_LABELS, MarketFactorView, release_refs
 from ui.report_layout import component, count, grid_table, pct, section, statistics
-from ui.report_sources import SOURCE_ERRORS, source_issue
+from quant_core.workbench.reports import SOURCE_ERRORS, source_issue
 from ui.view_state import saved, select, user_change
 
 
@@ -30,7 +30,7 @@ def watch_market_quality(settings, view=None, progress=None):
         st.warning("行情覆盖自动更新待核 · " + source_issue(exc))
 
 
-def selected_market(settings, page, *, controls=None):
+def selected_market(settings, page, *, controls=None, initial=None):
     reference, manifest = current_market(settings)
     if not reference:
         st.info("历史行情因子尚无已发布版本。")
@@ -44,7 +44,12 @@ def selected_market(settings, page, *, controls=None):
     else:
         labels = {key: ("最新已发布 · " if key == latest else "历史版本 · ") + key[:12] for key in refs}
     host = controls if controls is not None else st
-    selection = host.selectbox("行情数据版本", labels, format_func=labels.get, key=page + "_market_release")
+    if initial and initial not in labels:
+        host.warning("上次预览的行情版本已不可用，请重新选择版本。")
+    index = list(labels).index(initial) if initial in labels else (None if initial else 0)
+    selection = host.selectbox("行情数据版本", labels, index=index, format_func=labels.get, key=page + "_market_release")
+    if selection is None:
+        return None
     version = latest if selection == FOLLOW_LATEST else selection
     if version != latest:
         reference = refs[version]

@@ -5,12 +5,14 @@ from math import isfinite
 
 import streamlit as st
 
-from ui.report_layout import component, facts, grid_table, heading, pct, section, statistics
+from ui.report_layout import component, facts, grid_table, heading, pct, statistics
 from ui.record_names import rename_button
-from ui.report_sources import Archive, BENCHMARKS, SOURCE_ERRORS, account, benchmark, source_issue
+from quant_core.workbench.reports import Archive, BENCHMARKS, SOURCE_ERRORS, account, benchmark, source_issue
 from quant_core.lab_store import LabStore
 from ui.lab_results import LabArchive
-from ui.study_catalog import Catalog, FROZEN, study_issues, study_meta, study_picker
+from ui.components import research_evidence
+from quant_core.workbench.studies import capacity_label
+from ui.study_catalog import FROZEN, study_issues, study_meta, study_picker
 from ui.view_state import disclosure, saved, select, user_change, widget_key
 from quant_core.stock_names import annotate,names_for_display
 
@@ -76,7 +78,7 @@ def backtest_page(settings,*,context=None,catalog=None):
             from ui.rank_exit_history import report, show_ledger
             entry = catalog.rank_accounts[key]
             if 'account' in entry:
-                from quant_core.published_experiments import PublicationReader
+                from quant_core.infra.publication import PublicationReader
                 model = catalog.models[mid]
                 show_ledger(PublicationReader(settings),entry['account'],title=model['name']+' · 每日四股账户',
                             score_label=model['prediction']['name']+'分数')
@@ -99,7 +101,7 @@ def backtest_page(settings,*,context=None,catalog=None):
             rename_button(manage, '回测账户', key, entry['name'], partial(store.rename_account, entry['run'], entry['case_index']))
         study_issues(catalog,study)
         if st.query_params.get('result') and st.query_params['result'] != key:
-            st.query_params.from_dict({'page':'研究实验','view':'account','result':key})
+            st.query_params.from_dict({'page':'实验与回测','view':'account','result':key})
     rows, stats, phases, issues = account(archive, cell, phase)
     index = None
     if BENCHMARKS[choice]:
@@ -111,13 +113,18 @@ def backtest_page(settings,*,context=None,catalog=None):
     period = rows[0]['date'] + ' — ' + rows[-1]['date']
     returns = phases.total_return
     complete = returns.notna().all() and all(isfinite(v) for v in returns)
-    section('净值与持仓', f'{period} · {len(rows)} 个交易日 · 本账户登记 {len(phases)} 个调仓起点')
+    reference = archive.cells[cell][2]
+    contract = archive.plan.backtest
+    research_evidence(version=f"净值 {reference[:12]}" if item else f"冻结发布 {reference[:12]}",
+                      sample=f"{period} · {len(rows)} 日", capacity=capacity_label(contract.record()),
+                      benchmark=choice if index is not None else "未选择" if not BENCHMARKS[choice] else "数据待核",
+                      mode="历史回测")
     statistics(
         [
             (f'起点 {phase} · 扣费后累计收益', pct(stats['total_return'])),
             ('全部起点 · 扣费收益中位数', pct(returns.median()) if complete else '待核'),
-            ('本起点最大回撤', pct(stats['max_drawdown'])),
-            ('本起点相对基准收益差（百分点）', f'{gap*100:+.2f}' if gap is not None else '—'),
+            ('最大回撤', pct(stats['max_drawdown'])),
+            ('相对基准（百分点）', f'{gap*100:+.2f}' if gap is not None else '—'),
         ]
     )
     account_id = archive.cells[cell][2] + ':' + cell + ':base:' + str(phase)
@@ -126,22 +133,35 @@ def backtest_page(settings,*,context=None,catalog=None):
         st.warning('部分调仓起点缺少完整的累计收益，无法计算全部起点的中位数。')
     ledger_curve(store,chart_scope,dict(account=account_id,name=f'起点 {phase} · 成本后净值',
                                        rows=rows,index=index,benchmark=choice,issues=issues))
-    st.caption('净值以期初资金为 1。价格指数以账户首日开盘为 1，按各交易日收盘估值，不含红利再投资。')
-    contract = archive.plan.backtest
-    horizon = catalog.models[mid]['prediction']['horizon'] if item else archive.plan.label['horizon']
-    facts([('预测未来收益', f'{horizon} 个交易日'), ('账户持有', f'{contract.hold_market_days} 个交易日'),
-           ('选股间隔', f'{contract.rebalance_interval} 个交易日'), ('持仓上限', f'{contract.max_positions} 只'),
-           ('期初资金', f'{contract.initial_cash:,.0f} 元')])
+    details_scope = scope + '/' + key
+    with disclosure(store, details_scope, "costs_open", "账户评价、参数与费用") as metrics:
+        if metrics.open:
+            st.caption("期初净值为 1。价格指数按首日开盘归一，取每日收盘，不计红利再投资。")
+            _account_metrics(stats)
+            horizon = catalog.models[mid]['prediction']['horizon'] if item else archive.plan.label['horizon']
+            facts([('预测未来收益', f'{horizon} 个交易日'), ('账户持有', f'{contract.hold_market_days} 个交易日'),
+                   ('选股间隔', f'{contract.rebalance_interval} 个交易日'), ('持仓上限', f'{contract.max_positions} 只'),
+                   ('期初资金', f'{contract.initial_cash:,.0f} 元')])
+            if item:
+                st.caption('所属运行 · '+catalog.runs[entry['run']]['name'])
+                p = item['spec']
+                for r in [dict(date='基础费率',**p['fees']),*p['segments']]:
+                    stamp = '按历史日期计税' if p.get('stamp_policy')=='dated_cn_v1' else f"卖出印花税万分之 {r['stamp']*10000:g}"
+                    st.write(f"{r['date']} · 佣金万分之 {r['commission']*10000:g}，最低 {r['minimum']:g} 元 · {stamp} · 滑点 {r['slippage']*10000:g} 基点")
+    with disclosure(store, details_scope, 'phases_open', f'查看全部 {len(phases)} 个调仓起点') as offsets:
+        if offsets.open:
+            _all_offsets(phases)
     if item:
-        st.caption('所属运行 · '+catalog.runs[entry['run']]['name'])
-        p = item['spec']
-        with disclosure(store,scope+'/'+key,'costs_open','查看本账户费用'):
-            for r in [dict(date='基础费率',**p['fees']),*p['segments']]:
-                st.write(f"{r['date']} · 佣金万分之 {r['commission']*10000:g}，最低 {r['minimum']:g} 元 · 卖出印花税万分之 {r['stamp']*10000:g} · 滑点 {r['slippage']*10000:g} 基点")
-        from ui.selection_attribution import show_attribution,show_study_comparison
-        show_attribution(archive.reader,item['account'],phase,key)
-        show_study_comparison(archive.reader,study,key,item['account']['end'])
-    section('账户评价', period)
+        from ui.selection_attribution import show_attribution, show_study_comparison
+
+        if 'ranking' in item['account']['outputs']:
+            with disclosure(store, details_scope, "attribution", "选股与成交归因") as exposure:
+                if exposure.open:
+                    show_attribution(archive.reader, item['account'], phase, key)
+        show_study_comparison(archive.reader, study, key, item['account']['end'])
+
+
+def _account_metrics(stats):
     grid_table(
         [
             dict(
@@ -168,28 +188,29 @@ def backtest_page(settings,*,context=None,catalog=None):
             ('empty', '空仓天数'),
         ],
     )
-    with disclosure(store,scope+'/'+key,'phases_open','查看全部 ' + str(len(phases)) + ' 个调仓起点'):
-        grid_table(
-            [
-                dict(
-                    phase=r.phase,
-                    ret=pct(r.total_return),
-                    ann=pct(r.annualized_return),
-                    mdd=pct(r.max_drawdown),
-                    sharpe=f'{r.sharpe:.3f}' if r.sharpe is not None and r.sharpe==r.sharpe else '—',
-                    hold=pct(r.mean_invested_weight),
-                    cost=f'{r.costs:,.0f}',
-                )
-                for r in phases.itertuples()
-            ],
-            [
-                ('phase', '调仓起点'),
-                ('ret', '累计收益'),
-                ('ann', '年化收益'),
-                ('mdd', '最大回撤'),
-                ('sharpe', '夏普'),
-                ('hold', '平均持仓'),
-                ('cost', '费用和滑点（元）'),
-            ],
-        )
-    st.caption('冻结账户 ' + archive.cells[cell][2][:12] + ' · 仅展示历史模拟结果。')
+
+
+def _all_offsets(phases):
+    grid_table(
+        [
+            dict(
+                phase=r.phase,
+                ret=pct(r.total_return),
+                ann=pct(r.annualized_return),
+                mdd=pct(r.max_drawdown),
+                sharpe=f'{r.sharpe:.3f}' if r.sharpe is not None and r.sharpe==r.sharpe else '—',
+                hold=pct(r.mean_invested_weight),
+                cost=f'{r.costs:,.0f}',
+            )
+            for r in phases.itertuples()
+        ],
+        [
+            ('phase', '调仓起点'),
+            ('ret', '累计收益'),
+            ('ann', '年化收益'),
+            ('mdd', '最大回撤'),
+            ('sharpe', '夏普'),
+            ('hold', '平均持仓'),
+            ('cost', '费用和滑点（元）'),
+        ],
+    )

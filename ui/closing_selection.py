@@ -1,6 +1,7 @@
 """Workbench close sheet. All prices and ranks come from a pinned publication."""
 import pandas as pd
 import streamlit as st
+from ui.navigation import initial_selection, sync
 
 from quant_core.closing_freshness import publication_freshness
 from quant_core.closing_holdings import holding_report, parse_codes, save_holdings
@@ -91,8 +92,10 @@ def _previous(review):
 
 
 def closing_picks(settings):
-    section('低成交金额 · 盘后选股')
-    pool = st.radio('股票池', list(LABELS),format_func=LABELS.get,horizontal=True,key='closing_picks_pool')
+    controls = st.container(key='closing_controls', horizontal=True, vertical_alignment='center')
+    initial_selection("closing_picks_pool","pool",LABELS)
+    pool = controls.radio("股票池", list(LABELS), format_func=LABELS.get, horizontal=True,
+                          key="closing_picks_pool", label_visibility="collapsed", width="content")
     archive = latest(settings,pool)
     if not archive:
         st.info('盘后任务尚未发布首份榜单。')
@@ -103,51 +106,60 @@ def closing_picks(settings):
         st.error(freshness['message'])
     elif freshness['level'] == 'warning':
         st.warning(freshness['message'])
-    elif freshness['state'] in ('pending_release', 'holiday'):
+    elif freshness['state'] == 'pending_release':
         st.caption(freshness['message'])
     dates = sorted(archive['days'], reverse=True)
-    day = st.selectbox('榜单交易日', dates, key='closing_picks_day_'+pool)
+    initial_selection("closing_picks_day_"+pool,"day",dates)
+    if st.query_params.get("day") and st.query_params["day"] not in dates:
+        st.warning("链接中的交易日没有已发布的榜单，以下显示所选股票池可查的日期。")
+    day = controls.selectbox("榜单交易日", dates, key="closing_picks_day_"+pool,
+                             label_visibility="collapsed", width=168)
     signal, review = read_day(settings, archive, day)
     store = LabStore(settings)
     snapshot, checks = holding_report(store, archive, signal, review)
     stamp = pd.Timestamp(signal['sealed_at']).tz_convert('Asia/Shanghai')
-    provenance_bar(
-        dataset=f'low_amount_closing_v1/{pool}',
-        as_of=day,
-        generated_at=f'{stamp:%Y-%m-%d %H:%M} CST',
-        sha256=archive['days'][day]['signal']['sha256'],
-        mode=TIMING[signal['timing']],
-    )
-    st.caption(f"{day} 收盘榜单 · {TIMING[signal['timing']]} · 实际生成于北京时间 {stamp:%Y-%m-%d %H:%M}"
-               + (f" · 下一交易日 {signal['next_session']}" if signal['next_session'] else ''))
+    state = freshness["label"] if day == archive["as_of"] else "历史榜单"
+    st.caption(f"{state} · {TIMING[signal['timing']]} · 北京时间 {stamp:%m-%d %H:%M} 生成 · 低流动性，注意竞价容量")
     if close and any(d in close['days'] and close['days'][d]['data'] != ref
                      for d, ref in signal['sources']['partitions'].items()):
         st.caption('该日排名的输入分区已有更新。此处保留首次发布的名单，昨日收益采用已核验的评价行情。')
-    dropped = sum(c['state'] == 'fell_out' for c in checks)
-    outside = sum(c['state'] in ('fell_out', 'outside') for c in checks)
-    review_label = '昨日榜单 · 今日开盘至收盘均值'
-    if review and not review['sealed_before_open']:
-        review_label = '昨日补算榜 · 今日开盘至收盘均值'
-    facts([('当日可评分', f"{signal['ranked']:,} / {signal['rows']:,} 只"),
-           ('持仓刚跌出前四', ('等待登记' if snapshot is None else '暂无昨日榜单' if not review
-                              else f'{dropped} 只 · 当前前四以外 {outside} 只')),
-           (review_label,
-            (f"{signed(review['summary']['intraday']['mean'])}（{review['summary']['intraday']['valid']}/{len(review['rows'])}）"
-             if review else '暂无昨日榜单'))])
-    tab = st.radio('盘后明细', ['今日前十', '我的持仓', '昨日收益'], horizontal=True, key='closing_picks_panel')
+    if snapshot and review:
+        dropped = sum(c["state"] == "fell_out" for c in checks)
+        outside = sum(c["state"] in ("fell_out", "outside") for c in checks)
+        if outside:
+            st.warning(f"持仓中 {outside} 只在前四以外，其中 {dropped} 只刚跌出。")
+    panels=['今日前十', '我的持仓', '昨日收益']
+    initial_selection("closing_picks_panel","panel",panels)
+    tab = st.radio('盘后明细',panels,horizontal=True,key='closing_picks_panel',label_visibility='collapsed')
+    sync("今日决策",strategy="low_amount_closing_v1",pool=pool,day=day,panel=tab)
     if tab == '我的持仓':
         _positions(store, signal, snapshot, checks, day == freshness['editable_day'], pool)
     elif tab == '昨日收益':
+        if review:
+            st.caption("昨日原榜前十 · 未扣费报价，不代表 Top4 账户收益")
         _previous(review)
     else:
         rows = [dict(rank=r['rank'], code=r['stock_code'], amount=f"{r['mean_amount_cny']/10000:,.2f}",
                      score=f"{r['score']:.6f}") for r in signal['top']]
-        grid_table(rows, [('rank','排名'), ('code','证券代码'), ('amount','20 日均成交额（万元）'), ('score','因子分数')])
-        st.caption(f'在{LABELS[pool]}中，连续 20 个交易日的平均成交额越低，排名越靠前。'
-                   '剔除 ST、停牌和窗口缺数，同分按稳定证券身份排序。')
+        columns = [('rank','排名'), ('code','证券代码'), ('amount','20 日均额（万元）')]
+        if st.toggle("因子分数", key="closing_score"):
+            columns.append(("score", "因子分数"))
+        grid_table(rows, columns)
         with st.expander('复制前十代码'):
             st.code('\n'.join(r['stock_code'] for r in signal['top']),language=None)
-    with st.expander('核对发布版本'):
+    with st.expander("核对发布版本", key="closing_source", on_change="rerun") as source:
+        if not source.open:
+            return
+        provenance_bar(
+            dataset=f'low_amount_closing_v1/{pool}',
+            as_of=day,
+            generated_at=f'{stamp:%Y-%m-%d %H:%M} CST',
+            sha256=archive['days'][day]['signal']['sha256'],
+            mode=TIMING[signal['timing']],
+        )
+        st.caption(f"可评分 {signal['ranked']:,} / {signal['rows']:,} 只 · 下一交易日 {signal['next_session'] or '待核'}")
+        st.caption(f'在{LABELS[pool]}中，连续 20 个交易日的平均成交额越低，排名越靠前。'
+                   '剔除 ST、停牌和窗口缺数，同分按稳定证券身份排序。')
         st.caption(f"信号 {archive['days'][day]['signal']['sha256']} · 日期窗口 "
                    f"{signal['sources']['window'][0]} 至 {day}")
         if review:

@@ -3,7 +3,7 @@ import json
 from typing import Any
 
 from .config import Settings
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 
 def auction_accepted_quality(settings: Settings) -> dict[str, Any] | None:

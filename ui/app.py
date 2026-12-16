@@ -22,8 +22,9 @@ if _watch_src not in _watch_paths:
 from quant_core.config import load_settings
 from quant_core.lab_store import LabStore
 from ui.report_layout import ASSETS, PAGE_KEYS, PAGES, component, normalize_page
-from ui.report_sources import SOURCE_ERRORS, source_issue
+from quant_core.workbench.reports import SOURCE_ERRORS, source_issue
 from ui.view_state import activate_page, saved
+from ui.navigation import restore, sync
 from ui.stock_notes import use_names
 
 
@@ -65,26 +66,14 @@ def main():
         stash_editor(store, previous_editor)
     route = st.session_state.pop('lab_route', None)
     via_button = route is not None
-    if 'workbench_page' not in st.session_state:
-        raw_previous = saved(store, 'navigation').get('page', PAGES[0])
-        previous = normalize_page(raw_previous)
-        raw_page = st.query_params.get('page', previous)
-        view = st.query_params.get('view')
-        page = normalize_page(raw_page, view=view)
-        if raw_page in ('因子库', '因子研究') and view == 'admission':
-            st.session_state['_factor_view'] = '单因子准入'
-        if raw_page in ('因子库', '今日决策') and view == 'closing-picks':
-            st.session_state['today_selected_strategy'] = 'low_amount_closing_v1'
-        elif raw_page == '今日决策' and st.query_params.get('strategy'):
-            st.session_state['today_selected_strategy'] = st.query_params.get('strategy')
-        if raw_page in ('研究实验', '实验与回测') and view == 'capacity':
-            st.session_state['_lab_mode'] = '容量感知与中性化组合'
-            st.session_state['_clear_lab_active'] = True
-            st.session_state.pop('lab_detail', None)
-        if raw_page in ('研究实验', '实验与回测') and view in ('model', 'account'):
-            page = {'model': '模型研究', 'account': '历史回测'}[view]
-        route = (page, st.query_params.get('result') or st.query_params.get('experiment'))
-        st.session_state.workbench_page = previous if previous in PAGES else PAGES[0]
+    params=st.query_params.to_dict()
+    if not via_button and ('workbench_page' not in st.session_state
+                           or params!=st.session_state.get('_route_url',params)):
+        previous=normalize_page(saved(store,'navigation').get('page',PAGES[0]))
+        route=restore(params,previous)
+        st.session_state.workbench_page=previous
+    if route and route[0] not in ('模型研究','历史回测'):
+        route=(normalize_page(route[0]),route[1])
     if route and route[0] in ('模型研究', '历史回测'):
         st.session_state['lab_detail'] = route
         if route[1]:
@@ -92,7 +81,7 @@ def main():
             if route[0] == '模型研究' and st.query_params.get('panel') == 'accounts':
                 params['panel'] = 'accounts'
                 st.session_state['open_accounts_panel'] = True
-            st.query_params.from_dict(params)
+            sync(**params)
         route = ('实验与回测', None)
     if route and route[0] in PAGES:
         st.session_state.workbench_page = route[0]
@@ -109,12 +98,12 @@ def main():
             st.session_state.pop('today_selected_strategy', None)
         detail = st.session_state.get('lab_detail') if st.session_state.workbench_page == '实验与回测' else None
         params = {'view': 'model' if detail[0] == '模型研究' else 'account', 'result': detail[1]} if detail and detail[1] else {}
-        st.query_params.from_dict({'page': st.session_state.workbench_page, **params})
+        sync(st.session_state.workbench_page, **params)
 
     with st.container(key='desk_toolbar'):
-        brand, navigation = st.columns([1, 2.0], gap='small', vertical_alignment='center')
+        brand, navigation = st.columns([1, 2], gap='small', vertical_alignment='center')
         brand.html('<div class="mast"><i aria-hidden="true"><b></b><b></b><b></b></i>'
-                   '<span>Quant 研究工作台</span><small>沪深 A 股</small></div>')
+                   '<span>Quant</span><small>沪深 A 股</small></div>')
         page = navigation.radio(
             '工作台导航', PAGES, horizontal=True, label_visibility='collapsed',
             key='workbench_page', on_change=navigate, width='stretch',
@@ -124,6 +113,7 @@ def main():
             _render_page(page, settings)
     except SOURCE_ERRORS as exc:
         st.error('此页档案待核 · ' + source_issue(exc))
+    st.session_state['_route_url']=st.query_params.to_dict()
     location = [page]
     if page == '实验与回测':
         location.extend(st.query_params.get(k, '') for k in ('study', 'view', 'result', 'experiment'))

@@ -6,9 +6,9 @@ from urllib.parse import urlsplit
 
 import streamlit as st
 
-from quant_core.published_experiments import PublicationReader
+from quant_core.infra.publication import PublicationReader
 from ui.report_layout import esc
-from ui.report_sources import SOURCE_ERRORS, source_issue
+from quant_core.workbench.reports import SOURCE_ERRORS, source_issue
 
 
 @lru_cache(maxsize=1)

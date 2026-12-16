@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from ui.presentation import (HELP, export_csv, is_percent, label, money, percent,
+from legacy_ui.presentation import (HELP, export_csv, is_percent, label, money, percent,
                              table_values, translate_hover)
 
 

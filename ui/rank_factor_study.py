@@ -2,10 +2,11 @@
 import json
 
 import pandas as pd
+from quant_core.infra.parquet import read_pinned_parquet
 import streamlit as st
 
 from quant_core.config import PROJECT_ROOT
-from quant_core.published_experiments import PublicationReader
+from quant_core.infra.publication import PublicationReader
 from ui.rank_exit_history import show_ledger
 from ui.report_layout import heading
 from ui.stock_notes import stock_frame
@@ -72,7 +73,7 @@ def show_scores(reader,model):
     factor = model['factor']
     extension = model['closing_scores']
     day = st.selectbox('收盘评分日期',list(reversed(extension['dates'])))
-    scores = pd.read_parquet(reader.file(extension['data']),columns=['trade_date','stock_code','security_id',factor])
+    scores = read_pinned_parquet(reader.file(extension['data']),columns=['trade_date','stock_code','security_id',factor])
     scores = scores.loc[scores.trade_date.eq(pd.Timestamp(day)) & scores[factor].notna()].sort_values(
         [factor,'security_id'],ascending=[False,True],ignore_index=True)
     scores['排名'] = scores.index+1

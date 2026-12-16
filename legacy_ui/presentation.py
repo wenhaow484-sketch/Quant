@@ -3,7 +3,7 @@ import re
 
 import pandas as pd
 
-from ui.backtest import STRATEGIES
+from legacy_ui.backtest import STRATEGIES
 
 MODES = {"simple": "简洁研究模式", "professional": "专业分析模式"}
 LABELS = {

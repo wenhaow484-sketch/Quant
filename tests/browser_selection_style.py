@@ -26,7 +26,8 @@ def check_page(origin, store):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(origin + "/?" + urlencode({"page": "历史回测", "result": f"local/{run}/0"}))
-        page.get_by_text("行业、市值与入选因子归因", exact=True).click(timeout=90000)
+        page.get_by_text("同池基准与模型增量", exact=True).click(timeout=90000)
+        page.get_by_text("行业、市值与入选因子归因", exact=True).click(timeout=45000)
         names = list(report["exposure"])
         for quarter, dimension, phase, name in [
             ("2026Q2", "已核准 A 股市值", "全部", names[0]),

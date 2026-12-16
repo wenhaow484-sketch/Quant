@@ -6,8 +6,8 @@ from quant_core.lab_store import LabStore
 from ui.view_state import disclosure, select
 
 from quant_core.workbench_factors import active_factors
-from ui.report_layout import count, grid_table, heading, pct, section, statistics
-from ui.report_sources import Archive, current_finance_version, price_diagnostics, style_diagnostic, source_issue, SOURCE_ERRORS, release_factors
+from ui.report_layout import count, grid_table, pct, section, statistics
+from quant_core.workbench.reports import Archive, current_finance_version, price_diagnostics, style_diagnostic, source_issue, SOURCE_ERRORS, release_factors
 
 STAGE = {'validation': '验证段', 'diagnostic': '历史诊断段', 'all_evaluated': '整个已评价区间'}
 STUDIES = {'price_volume_v1': '静态量价 · M0–M3', 'quarterly_v1': '静态与季度更新 · M0 / M1'}
@@ -92,13 +92,6 @@ def single(settings, f):
         ],
         [('year', '年度'), ('rank', '平均 RankIC'), ('pairs', '有效配对'), ('days', '有效天数')],
     )
-
-
-def model_page(settings):
-    heading('模型研究', '按实验查看训练版本、预测期限和逐日股票分数。')
-    from ui.lab_results import model_view
-    model_view(settings)
-    archived_research(settings)
 
 
 def archived_research(settings):

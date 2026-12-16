@@ -12,7 +12,7 @@ from quant_core.workbench_api import DuckDBError, readonly_connection
 import pandas as pd
 
 from quant_core.config import within_root
-from quant_core.lake import sha256
+from quant_core.infra.hashing import sha256
 
 LOG = logging.getLogger("quant.workbench")
 CODE = re.compile(r"[0-9]{6}\.(?:SH|SZ|BJ)")
@@ -208,12 +208,6 @@ class Research:
     def query(self, name, sql, *groups, parameters=()):
         self.used.update(ref for group in groups for ref in group)
         return self.reader.query(name, sql, groups, parameters)
-
-    def model_file(self, name, digest_key):
-        ref = Ref((Path(self.model_ref.path).parent / name).as_posix(), self.model[digest_key])
-        self.used.add(ref)
-        self.reader.verify(ref)
-        return ref
 
     def output(self, source, name):
         document = {"review": self.review, "audit": self.audit, "attribution": self.attribution}[source]

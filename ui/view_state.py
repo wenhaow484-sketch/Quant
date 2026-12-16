@@ -1,4 +1,5 @@
 """Durable, parent-scoped controls for the single-user workbench."""
+import sqlite3
 import hashlib
 import json
 
@@ -8,15 +9,27 @@ import streamlit as st
 def saved(store, scope):
     cache = st.session_state.setdefault('_workbench_views', {})
     if scope not in cache:
-        cache[scope] = store.view(scope)
+        try:
+            cache[scope] = store.view(scope)
+        except (sqlite3.Error,json.JSONDecodeError):
+            st.session_state["_preference_unavailable"]=True
+            cache[scope] = {}
     return cache[scope]
+
+
+def _persist(store,scope,values):
+    if not st.session_state.get("_preference_unavailable"):
+        try:
+            store.save_view(scope,values)
+        except sqlite3.Error:
+            st.session_state["_preference_unavailable"]=True
 
 
 def remember(store, scope, **fields):
     current = saved(store, scope)
     changes = {k: v for k, v in fields.items() if k not in current or current[k] != v}
     if changes:
-        store.save_view(scope, changes)
+        _persist(store,scope,changes)
         current.update(changes)
 
 
@@ -33,7 +46,7 @@ def activate_page(store, page=None):
     page = page or st.session_state.get('workbench_page')
     if page:
         # A second tab may have become active since this session read its cache.
-        store.save_view('navigation',{'page':page})
+        _persist(store,'navigation',{'page':page})
         saved(store,'navigation')['page']=page
 
 
@@ -43,7 +56,7 @@ def user_change(store, scope, **fields):
 
 
 def select(store, scope, field, label, options, *, default=None, force=None, labeler=str,
-           host=st, kind='selectbox', mutable_labels=False, **kwargs):
+           host=st, kind='selectbox', mutable_labels=False, on_select=None, **kwargs):
     options = list(options)
     key = named_widget_key(scope, field, map(labeler, options)) if mutable_labels else widget_key(scope, field)
     current = st.session_state.get(key, saved(store, scope).get(field, default))
@@ -51,10 +64,13 @@ def select(store, scope, field, label, options, *, default=None, force=None, lab
         current = force
     if current not in options:
         current = default if default in options else options[0]
-    if st.session_state.get(key) != current:
+    if force in options or st.session_state.get(key) != current:
         st.session_state[key] = current
     def change():
-        user_change(store, scope, **{field: st.session_state[key]})
+        value = st.session_state[key]
+        user_change(store, scope, **{field: value})
+        if on_select is not None:
+            on_select(value)
     if kind == 'radio':
         chosen = host.radio(label, options, horizontal=True, format_func=labeler, key=key,
                             on_change=change, **kwargs)

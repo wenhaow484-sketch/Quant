@@ -15,7 +15,7 @@ import pandas as pd
 from quant_core.lake import sha256
 from quant_core.published_experiments import research_sources
 from quant_core.workbench_factors import active_factors
-from ui import report_sources as sources
+from quant_core.workbench import reports as sources
 if find_spec('streamlit'):
     from ui import report_quality as quality
 else:
@@ -55,12 +55,12 @@ class V9WorkbenchTests(unittest.TestCase):
         config.mkdir()
         (config / 'ml_complete_release_v9.json').write_text('{}', encoding='utf-8')
         self.addCleanup(patch.stopall)
-        patch('ui.report_sources.PROJECT_ROOT', self.root).start()
+        patch('quant_core.workbench.reports.PROJECT_ROOT', self.root).start()
         # Persisted page selections belong to this fixture, never the real user workspace.
         patch('quant_core.lab_store.PROJECT_ROOT', self.root).start()
         from quant_core.lab_store import LabStore
         LabStore(self.settings).save_view('library', {'domain': '财务与冻结因子目录'})
-        self.local = patch('ui.report_sources.local_json', return_value=self.release).start()
+        self.local = patch('quant_core.workbench.reports.local_json', return_value=self.release).start()
 
     def write(self, name, value):
         path = self.root / name
@@ -78,7 +78,7 @@ class V9WorkbenchTests(unittest.TestCase):
         self.assertEqual(sources.current_finance_version(), 'v8')
 
     @requires_workbench
-    def test_published_v9_uses_same_registry_for_timeline_and_cards(self):
+    def test_published_v9_uses_same_registry_for_timeline_and_records(self):
         self.assertEqual(sources.current_finance_version(), 'v9')
         index = self.index()
         self.assertFalse(index.issues)
@@ -90,11 +90,11 @@ class V9WorkbenchTests(unittest.TestCase):
             self.assertEqual(factor.version, 'V9' if factor.source == 'finance' else original[factor.key].version)
         rows = index.timeline()['rows']
         self.assertEqual(rows, index.rows())
-        cards = quality.factor_cards(index.items, rows)
-        html = ''.join(card for group in cards.values() for card in group)
+        records = quality.factor_records(index)
+        self.assertEqual(list(records), [factor.key for factor in index.items])
         for factor in index.items:
-            self.assertIn(f'data-factor="{factor.key}"', html)
-        self.assertEqual(html.count('· V9'), 8)
+            self.assertEqual(records[factor.key]["formula"], factor.formula)
+        self.assertEqual(sum(row["version"] == "V9" for row in records.values()), 8)
         self.assertEqual(index.days('2022-01', 'ep')[0]['ok'], 2)
 
     @requires_workbench
@@ -183,8 +183,7 @@ class V9WorkbenchTests(unittest.TestCase):
         self.assertEqual(latest.days('2022-01', 'ep')[0]['ok'], 1)
         ep = next(row for row in latest.timeline()['rows'] if row['key'] == 'ep')
         self.assertEqual(ep['valid'], 137)
-        cards = ''.join(card for group in quality.factor_cards(latest.items, latest.rows()).values() for card in group)
-        self.assertIn('137 / 207', cards)
+        self.assertEqual(quality.factor_records(latest)["ep"]["sample"], "137 / 207 个证券日")
 
     def test_daily_hash_failure_does_not_replace_verified_monthly_values(self):
         index = self.index()
@@ -211,9 +210,16 @@ class V9WorkbenchTests(unittest.TestCase):
             app.radio[0].set_value('因子研究').run(timeout=20)
             next(r for r in app.radio if r.label == '因子库视图').set_value('财务与冻结因子目录').run(timeout=20)
             self.assertFalse(app.exception)
-            html = ''.join(element.value for element in app.get('html'))
-            self.assertEqual(html.count('class="factor-card"'), 13)
-            self.assertEqual(html.count('· V9'), 8)
+            picker = next(s for s in app.selectbox if s.label == "查找财务或冻结因子")
+            self.assertEqual(len(picker.options), 13)
+            sheets = []
+            for factor in self.index().items:
+                next(s for s in app.selectbox if s.label == "查找财务或冻结因子").select(factor.key).run(timeout=20)
+                self.assertFalse(app.exception)
+                self.assertIn(factor.formula, [c.value for c in app.code])
+                sheets.append("".join(e.value for e in app.get("html")))
+            html = "".join(sheets)
+            self.assertEqual(html.count("· V9"), 8)
 
     @requires_workbench
     def test_streamlit_daily_selection_displays_same_monthly_and_daily_reason(self):
@@ -243,7 +249,7 @@ class V9WorkbenchTests(unittest.TestCase):
             self.assertNotIn('2022-01-04', html)
 
     @requires_workbench
-    def test_streamlit_unpublished_local_panel_displays_verified_v8_cards(self):
+    def test_streamlit_unpublished_local_panel_displays_verified_v8_records(self):
         from streamlit.testing.v1 import AppTest
 
         root = json.loads((self.root / 'quality.json').read_text(encoding='utf-8'))
@@ -264,9 +270,16 @@ class V9WorkbenchTests(unittest.TestCase):
             app.radio[0].set_value('因子研究').run(timeout=20)
             next(r for r in app.radio if r.label == '因子库视图').set_value('财务与冻结因子目录').run(timeout=20)
             self.assertFalse(app.exception)
-            html = ''.join(element.value for element in app.get('html'))
-            self.assertEqual(html.count('class="factor-card"'), 13)
-            self.assertEqual(html.count('· V8'), 8)
+            picker = next(s for s in app.selectbox if s.label == "查找财务或冻结因子")
+            self.assertEqual(len(picker.options), 13)
+            sheets = []
+            for factor in self.index().items:
+                next(s for s in app.selectbox if s.label == "查找财务或冻结因子").select(factor.key).run(timeout=20)
+                self.assertFalse(app.exception)
+                self.assertIn(factor.formula, [c.value for c in app.code])
+                sheets.append("".join(e.value for e in app.get("html")))
+            html = "".join(sheets)
+            self.assertEqual(html.count("· V8"), 8)
             self.assertNotIn('· V9', html)
 
     def browser_module(self):

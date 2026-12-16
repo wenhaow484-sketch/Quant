@@ -26,12 +26,15 @@ def stock_text(value):
     return annotate(value,notes)
 
 
-def stock_html(value):
+def stock_html(value, *, stacked=False):
     label = stock_text(value)
     if not isinstance(value,str) or label == value:
         return escape(str(value))
+    note = label[len(value):]
+    if stacked:
+        note = note.removeprefix("（").removesuffix("）")
     return (f'<span class="stock-code">{escape(value)}</span>'
-            f'<span class="stock-note">{escape(label[len(value):])}</span>')
+            f'<span class="stock-note">{escape(note)}</span>')
 
 
 def stock_frame(frame):

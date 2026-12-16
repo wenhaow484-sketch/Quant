@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from ui.report_sources import SOURCE_ERRORS, source_issue
+from quant_core.workbench.reports import SOURCE_ERRORS, source_issue
 
 
 def render_domain_detail(settings, domain, day=None):
@@ -20,7 +20,7 @@ def render_domain_detail(settings, domain, day=None):
         from ui.lhb_quality import lhb_quality
         lhb_quality(settings, selected_day=day)
     elif domain == "finance":
-        from quant_core.published_experiments import PublicationReader
+        from quant_core.infra.publication import PublicationReader
         from ui.early_financial_inputs import show_early_financial_inputs
         from ui.report_quality import finance_quality
 

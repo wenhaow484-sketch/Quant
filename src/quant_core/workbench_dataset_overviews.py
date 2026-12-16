@@ -11,7 +11,7 @@ from . import closing_update, early_financial_live, financial_canonical, lhb_cat
 from .config import PROJECT_ROOT, Settings
 from .data_api import READ_DUCKDB_CONFIG, read_pinned_parquet
 from .market_factor_sources import selected_views
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 from .workbench_auction_acceptance import auction_accepted_quality
 
 _SOURCE_ERRORS = (OSError, ValueError, TypeError, KeyError, duckdb.Error)
@@ -166,11 +166,7 @@ def _feature_release(settings, reader, config):
             note = ""
             if canonical:
                 materialized = _signal_months(canonical["months"])
-                if canonical["upstream_release"] != upstream or any(
-                    month not in months or record["upstream_target_recovery"] != months[month]
-                    for month, record in materialized.items()
-                ):
-                    raise ValueError("财务物化发布与上游月份不一致")
+                financial_canonical.validate_upstream(canonical, upstream, months)
                 note = f"其中 {len(materialized):,} 个信号月已单层物化。"
                 if not target:
                     return materialized, financial_canonical.KIND, note

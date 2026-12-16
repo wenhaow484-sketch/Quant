@@ -1,4 +1,4 @@
-"""Opt-in real Chrome acceptance against the already running local read-only workbench."""
+"""Opt-in local Chrome acceptance. Pass --isolated to protect personal preferences."""
 
 import argparse
 import json
@@ -11,10 +11,10 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
-from quant_core.config import load_settings
+from quant_core.config import load_settings, workbench_dir
 from quant_core.stock_names import annotate,names_for_display
 from quant_core.workbench_factors import RECOVERY_VERSION, finance_label
-from ui.report_sources import Archive, QualityIndex, REASONS, account, current_finance_version
+from quant_core.workbench.reports import Archive, QualityIndex, REASONS, account, current_finance_version
 
 
 def finance_index(settings, require_finance_version=None):
@@ -95,8 +95,9 @@ def run(port, screenshots, require_finance_version=None):
             page.on('pageerror', lambda error: errors.append(str(error)))
 
             def go(name):
-                page.get_by_role('radiogroup').get_by_text(name, exact=True).click()
-                expect(page.get_by_role('heading', name=name, exact=True)).to_be_visible()
+                nav = page.get_by_role('radiogroup', name='工作台导航')
+                nav.get_by_text(name, exact=True).click()
+                expect(nav.get_by_role('radio',name=name,exact=True)).to_be_checked()
 
             def select(name, value):
                 from browser_research_lab import choose as choose_option
@@ -112,7 +113,7 @@ def run(port, screenshots, require_finance_version=None):
 
             page.goto(origin+'/?'+urlencode({'page':'数据质量'}))
             select('质量视图','财务与估值')
-            expect(page.get_by_role('radiogroup', name='工作台导航').get_by_role('radio')).to_have_count(3)
+            expect(page.get_by_role('radiogroup', name='工作台导航').get_by_role('radio')).to_have_count(4)
             select('时间轴年份','全部历史')
             cells = page.locator('button[data-factor]')
             expect(cells).to_have_count(13 * 70)
@@ -144,28 +145,37 @@ def run(port, screenshots, require_finance_version=None):
                 expect(page.get_by_text('逐交易日覆盖', exact=True)).to_be_visible()
                 for day in quality.days('2021-08', 'revenue_yoy'):
                     expect(page.get_by_text(day['day'], exact=True)).to_be_visible()
-            go('因子库')
-            cards = page.locator('.factor-card')
+            go('因子研究')
             select('因子库视图','财务与冻结因子目录')
-            expect(cards).to_have_count(13)
-            expect(cards.filter(has=page.locator('.factor-meta', has_text='\u00b7 ' + finance_label(version)))).to_have_count(8)
-            first, second = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
-            assert (abs(first['y'] - second['y']) < 2) != mobile
-            capture('factors')
-            card = page.locator('article[data-factor="cash_profit"]')
-            expect(card).to_contain_text('同期累计经营现金流 ÷ 同期累计合并净利润绝对值')
-            if not card.locator('details').evaluate('e=>e.open'):
-                card.locator('summary').click()
-            expect(card.locator('dt').get_by_text('可用时点', exact=True)).to_be_visible()
+            expect(page.get_by_text('量价合格池覆盖', exact=False)).to_be_visible()
+            catalog=page.locator('summary').filter(has_text=f'全部因子 · {len(quality.items)}')
+            catalog.click()
+            table=page.locator('.report-table')
+            expect(table.get_by_role('row')).to_have_count(1+len(quality.items))
+            expect(table.get_by_role('row').filter(has_text=finance_label(version))).to_have_count(8)
+            for item in quality.items:
+                expect(table.get_by_role('cell', name=item.name,exact=True)).to_be_visible()
+            catalog.click()
+            def show_factor(key):
+                factor = next(f for f in quality.items if f.key == key)
+                select('查找财务或冻结因子', factor.group+' · '+factor.name)
+                expect(page.locator('[data-testid=stCode]')).to_contain_text(factor.formula)
+                detail = page.locator('summary').filter(has_text='组成与使用条件')
+                if not detail.evaluate("e=>e.closest('details').open"):
+                    detail.click()
+                expect(page.get_by_text('可用时点',exact=True)).to_be_visible()
+
             if version == RECOVERY_VERSION:
-                bp = page.locator('article[data-factor="bp"]')
-                if not bp.locator('details').evaluate('e=>e.open'):
-                    bp.locator('summary').click()
-                expect(bp.get_by_text('本轮补缺', exact=True)).to_be_visible()
-                expect(bp.locator('details')).to_contain_text(f"新增 {quality.changes['bp']['added']:,}")
-                expect(bp.locator('details')).to_contain_text('永续债')
+                show_factor('bp')
+                expect(page.get_by_text('本轮补缺', exact=True)).to_be_visible()
+                expect(page.get_by_text(f"新增 {quality.changes['bp']['added']:,}",exact=False)).to_be_visible()
+                expect(page.get_by_text('永续债', exact=False).first).to_be_visible()
+            show_factor('cash_profit')
+            expect(page.locator('[data-testid=stCode]')).to_contain_text('同期累计经营现金流 ÷ 同期累计合并净利润绝对值')
             fit()
-            page.locator('.st-key-workbench_page').get_by_text('研究实验',exact=True).click()
+            capture('factors')
+            go('实验与回测')
+            select('实验区视图','实验')
             directory=page.get_by_role('button',name=re.compile('^(返回)?实验目录$'))
             history=page.get_by_text('历史档案',exact=True)
             directory.or_(history).first.wait_for()
@@ -267,9 +277,10 @@ def run(port, screenshots, require_finance_version=None):
             capture('account')
             page.reload()
             expect(page.locator('canvas.curve')).to_be_visible()
-            go('因子库')
-            expect(card.locator('details')).to_have_attribute('open','')
-            go('数据质量')
+            go('因子研究')
+            expect(page.get_by_text('可用时点',exact=True)).to_be_visible()
+            expect(page.locator('[data-testid=stCode]')).to_contain_text('同期累计经营现金流')
+            select('质量视图','财务与估值')
             expect(page.get_by_text('逐交易日覆盖',exact=True)).to_be_visible()
             expect(page.locator('button[data-factor]')).to_have_count(910)
             assert not errors, errors
@@ -285,8 +296,27 @@ def run(port, screenshots, require_finance_version=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', default=8501, type=int, choices=range(1, 65536), metavar='PORT')
+    parser.add_argument('--isolated', action='store_true', help='Use a disposable copy of the local preferences')
     parser.add_argument('--screenshots', type=Path)
     parser.add_argument('--require-finance-version', choices=('v9',RECOVERY_VERSION),
                         help='Require the selected financial publication and reconcile its public coverage')
     args = parser.parse_args()
-    run(args.port, args.screenshots, args.require_finance_version)
+    if args.isolated:
+        from browser_record_names import main
+
+        def check(origin, store):
+            # Job metadata is in SQLite, but its verified diagnostic results are local sidecars.
+            original = workbench_dir() / "diagnostics"
+            for report in original.glob("*/report.json"):
+                if not re.fullmatch("[0-9a-f]{32}", report.parent.name):
+                    continue
+                dest = store.workspace/"diagnostics"/report.parent.name
+                dest.mkdir(parents=True)
+                for name in ("report.json", "daily.parquet", "yearly.parquet", "strata.parquet"):
+                    path = report.parent/name
+                    if path.is_file() and path.resolve() == path:
+                        (dest/name).write_bytes(path.read_bytes())
+            run(urlsplit(origin).port, args.screenshots, args.require_finance_version)
+        main(check)
+    else:
+        run(args.port, args.screenshots, args.require_finance_version)

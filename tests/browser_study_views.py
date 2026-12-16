@@ -7,7 +7,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from browser_research_lab import LabStore, choose, load_settings
 from ui.lab_results import LabArchive
-from ui.report_sources import account
+from quant_core.workbench.reports import account
 from ui.study_catalog import Catalog
 
 

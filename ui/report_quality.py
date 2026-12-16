@@ -2,13 +2,12 @@
 
 import streamlit as st
 from quant_core.lab_store import LabStore
-from ui.view_state import saved, select, user_change
+from ui.view_state import disclosure, saved, select, user_change
+from ui.navigation import workspace_tabs
 
 from quant_core.workbench_factors import finance_label
-from ui.report_layout import component, count, esc, grid_table, heading, pct, section
-from ui.report_sources import QualityIndex, REASONS, SOURCE_ERRORS, cached_quality_index, current_finance_version, source_issue
-
-LIBRARY_VIEWS = ("单因子准入", "行情因子与公式", "财务与冻结因子目录")
+from ui.report_layout import component, count, grid_table, pct, section
+from quant_core.workbench.reports import REASONS, SOURCE_ERRORS, cached_quality_index, current_finance_version, source_issue
 
 
 def why_list(why):
@@ -136,42 +135,33 @@ def finance_security_gaps(index, factor, days, scope):
                [('stock', '证券代码'), ('sid', '证券身份'), ('period', '报告期'), ('reason', '缺失原因')])
 
 
-def factor_cards(factors, rows, changes=None, opened=None):
-    by_key = {r['key']: r for r in rows}
-    groups = {}
-    for f in factors:
-        row = by_key[f.key]
-        coverage = (
-            pct(row['valid'] / row['total']) if row['valid'] is not None and row['total'] else '来源待核'
+def factor_records(index):
+    """One row per published definition, even when the quality report is incomplete."""
+    rows = {row["key"]: row for row in index.rows()}
+    records = {}
+    for f in index.items:
+        row = rows[f.key]
+        valid, total = row["valid"], row["total"]
+        coverage = pct(valid / total) if valid is not None and total else "来源待核"
+        records[f.key] = dict(
+            name=f.name, group=f.group, coverage=coverage, version=f.version, unit=f.unit,
+            formula=f.formula, fields=f.fields, boundary=f.boundary,
+            clock=("已完成的信号日行情，历史信号按北京时间 15:01。"
+                   if f.source != "finance" or f.key == "size"
+                   else "实际披露次日起可用，信号日查当时版本，主报告从期末起最多 250 天。"),
+            sample=f"{count(valid)} / {count(total)} 个证券日",
+            change=index.changes.get(f.key) if valid is not None else None,
         )
-        clock = (
-            '已完成的信号日行情，历史信号按北京时间 15:01。'
-            if f.source != 'finance' or f.key == 'size'
-            else '实际披露次日起可用，信号日查当时版本，主报告从期末起最多 250 天。'
-        )
-        change = (changes or {}).get(f.key)
-        change_detail = ''
-        if change and row['valid'] is not None:
-            change_detail = (f"<dt>本轮补缺</dt><dd>新增 {count(change['added'])}，退出 {count(change['exited'])} 个证券日</dd>")
-        content = f"""<article class="factor-card" data-factor="{esc(f.key)}"><div class="factor-top"><h3>{esc(f.name)}</h3>
-        <b title="量价合格池全期间覆盖率">{esc(coverage)}</b></div><p class="factor-formula">{esc(f.formula)}</p>
-        <div class="factor-meta">{esc(f.unit)} · {esc(f.version)}</div><details{' open' if (opened or {}).get(f.key) else ''}><summary>组成与使用条件</summary>
-        <dl><dt>组成项</dt><dd>{esc(f.fields)}</dd><dt>可用时点</dt><dd>{esc(clock)}</dd>
-        <dt>使用限制</dt><dd>{esc(f.boundary)}</dd><dt>有效数</dt><dd>{count(row['valid'])} / {count(row['total'])} 个证券日</dd>{change_detail}</dl></details></article>"""
-        groups.setdefault(f.group, []).append(content)
-    return groups
+    return records
 
 
 def library_page(settings):
-    heading('因子研究', '单因子准入检验、行情公式目录与 PIT 财务因子字典（策略盘后跟踪统一收口在「今日决策」）。')
-    with st.container(key='library_views'):
-        view = select(LabStore(settings), "library", "domain", "因子库视图", list(LIBRARY_VIEWS),
-                      kind="radio", label_visibility="collapsed", force=st.session_state.pop('_factor_view',None))
-    if view == "单因子准入":
+    view = workspace_tabs(LabStore(settings), "因子研究")
+    if view == "admission":
         from ui.mining_library import library
         library(settings)
         return
-    if view == "行情因子与公式":
+    if view == "formulas":
         from ui.market_formula_library import market_library
         market_library(settings)
         return
@@ -183,13 +173,25 @@ def finance_library(settings):
     index = cached_quality_index(settings, version=version)
     store = LabStore(settings)
     scope = 'library/' + version
-    opened = saved(store, scope)
-    section('财务与冻结因子目录', f'{len(index.items)} 个活跃因子 · 量价合格池覆盖率')
-    for label, cards in factor_cards(index.items, index.rows(), index.changes, opened).items():
-        section(label)
-        st.html('<div class="factor-cards">' + ''.join(cards) + '</div>')
-    def toggle():
-        change = st.session_state.factor_disclosures.change
-        if isinstance(change,dict) and change.get('factor') in {f.key for f in index.items} and type(change.get('open')) is bool:
-            user_change(store, scope, **{change['factor']:change['open']})
-    component('factor_disclosures')(key='factor_disclosures', data=dict(opened=opened), on_change_change=toggle)
+    records = factor_records(index)
+    if not records:
+        st.info("当前没有可查看的因子。")
+        return
+    key = select(store, scope, "selected_factor", "查找财务或冻结因子", records,
+                 labeler=lambda k: records[k]["group"] + " · " + records[k]["name"])
+    item = records[key]
+    section("量价合格池覆盖 " + item["coverage"], item["unit"] + " · " + item["version"])
+    st.code(item["formula"], language=None)
+    if item["coverage"] == "来源待核":
+        st.warning("当前版本缺少可核对的覆盖率。")
+    with disclosure(store, scope, key, "组成与使用条件") as details:
+        if details.open:
+            for label, field in (("组成项", "fields"), ("可用时点", "clock"),
+                                 ("使用限制", "boundary"), ("有效数", "sample")):
+                st.write(f"**{label}**　{item[field]}")
+            if change := item["change"]:
+                st.write(f"**本轮补缺**　新增 {count(change['added'])}，退出 {count(change['exited'])} 个证券日")
+    with st.expander(f"全部因子 · {len(records)}", key="finance_directory", on_change="rerun") as directory:
+        if directory.open:
+            grid_table(list(records.values()), [("name", "因子"), ("group", "分组"), ("coverage", "覆盖率"),
+                                                ("formula", "公式"), ("unit", "单位"), ("version", "版本")])

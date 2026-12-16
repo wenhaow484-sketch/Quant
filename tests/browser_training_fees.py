@@ -44,6 +44,7 @@ def check(origin, store):
 
             training_controls()
             modes.get_by_text('用已有预测跑回测', exact=True).click()
+            page.get_by_text('交易费用与滑点',exact=True).click()
             expect(commission).to_have_value('1.0000')
             expect(page.get_by_role('spinbutton', name='最低佣金（元）',exact=True)).to_have_value('5.0000')
             commission.fill('2')

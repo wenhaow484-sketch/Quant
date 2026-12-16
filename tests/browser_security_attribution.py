@@ -10,6 +10,7 @@ import browser_record_names as isolated
 from browser_research_lab import ROOT,choose
 from quant_core.forward_selection_campaign import status
 from quant_core.published_experiments import PublicationReader
+from quant_core.stock_names import annotate, names_for_display
 
 
 def check_page(origin,store):
@@ -25,6 +26,8 @@ def check_page(origin,store):
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(url)
+        page.get_by_text('同池基准与模型增量',exact=True).click(timeout=65000)
+        expect(page.get_by_role('combobox',name='逐股归因季度')).to_have_count(0)
         page.get_by_text('逐股盈亏与原始订单',exact=True).click(timeout=65000)
         expect(page.get_by_role('combobox',name='逐股归因季度')).to_have_value('2026Q2')
         choose(page,'逐股归因季度','2026Q3')
@@ -34,11 +37,13 @@ def check_page(origin,store):
         rows=release['quarters']['2026Q3']['details']
         symbol=con.execute('SELECT security_id FROM read_parquet(?) WHERE phase=0 GROUP BY 1 ORDER BY abs(sum(net)) DESC LIMIT 1 OFFSET 1',
                            [str(reader.file(rows))]).fetchone()[0]
-        choose(page,'核对证券身份',symbol)
+        names=names_for_display(store.settings)
+        selected=annotate(symbol,names)
+        choose(page,'核对证券身份',selected)
         count=sum(con.execute('SELECT count(*) FROM read_parquet(?) WHERE phase=0 AND security_id=?',
                               [str(reader.file(ref)),symbol]).fetchone()[0] for ref in release['order_refs'].values())
         try:
-            expect(page.get_by_text(f'{symbol} 原始订单 · 全窗口共 {count} 笔',exact=True)).to_be_visible(timeout=30000)
+            expect(page.get_by_text(f'{selected} 原始订单 · 全窗口共 {count} 笔',exact=True)).to_be_visible(timeout=30000)
         except AssertionError:
             print('Expected',symbol,count,'observed',page.get_by_text(re.compile(r'原始订单 · 全窗口共')).all_text_contents(),
                   [(label,page.get_by_role('combobox',name=label,exact=True).input_value()) for label in
@@ -49,7 +54,7 @@ def check_page(origin,store):
         grid=page.locator('[class*="st-key-stocks-"] .dvn-scroller').first
         grid.scroll_into_view_if_needed()
         grid.click(position={'x':15,'y':52})
-        expect(page.get_by_role('combobox',name='核对证券身份',exact=True)).to_have_value(leaders[0],timeout=20000)
+        expect(page.get_by_role('combobox',name='核对证券身份',exact=True)).to_have_value(annotate(leaders[0],names),timeout=20000)
         page.get_by_text('五因子前瞻输入与对照登记',exact=True).click()
         expect(page.get_by_text('最近批次',exact=False)).to_be_visible()
         campaign=status(reader.settings)

@@ -49,7 +49,8 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
         self.assertTrue(callable(infra.config.load_settings))
         self.assertTrue(callable(infra.locking.exclusive_catalog_lock))
         self.assertTrue(callable(infra.http_guard.validate_https_url))
-        self.assertTrue(callable(infra.catalog_registry.build_master_registry))
+        from quant_core import catalog_registry
+        self.assertTrue(callable(catalog_registry.build_master_registry))
         self.assertTrue(callable(data.data_api.read_financial))
         self.assertTrue(callable(data.data_api.read_auction))
         self.assertTrue(callable(data.financial_canonical.materialize))
@@ -131,7 +132,7 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
             fake_pin_dir = Path(tmp) / "fake_proj"
             (fake_pin_dir / "config").mkdir(parents=True, exist_ok=True)
             (fake_pin_dir / "config" / "target_recovery_release_v1.json").write_text(
-                json.dumps({"panel": panel_ref}), encoding="utf-8"
+                json.dumps({"published": True, "panel": panel_ref}), encoding="utf-8"
             )
 
             with (
@@ -150,6 +151,19 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
                 self.assertEqual(loaded.attrs.get("dataset"), financial_canonical.KIND)
                 self.assertEqual(len(loaded), 2)
                 self.assertAlmostEqual(float(loaded.iloc[0]["parent_earnings_yield_ttm"]), 0.06)
+
+                frozen = data_api.freeze_snapshot(settings, domains=["financial_pit"])
+                changed = financial_canonical.write_object(settings,settings.mart / "target_recovery_v1",
+                                                          dict(panel_doc, revision="unrelated"))
+                (fake_pin_dir / "config" / "target_recovery_release_v1.json").write_text(
+                    json.dumps({"published":True,"panel":changed}),encoding="utf-8")
+                with self.assertRaisesRegex(ValueError,"上游"):
+                    data_api.read_financial(settings,month="2025-06")
+                pd.testing.assert_frame_equal(loaded,data_api.read_financial(settings,month="2025-06",snapshot=frozen))
+                with self.assertRaises(ValueError):
+                    data_api.read_financial(settings,month="2025-06",snapshot=frozen,version="v9")
+                data_api.read_financial(settings,month="2025-06",version="target_recovery_v1")
+                mock_legacy.assert_called_once()
 
             health = workbench_api.workspace_health_summary(settings)
             self.assertTrue(health["financial_canonical_v10"]["materialized"])
@@ -246,6 +260,8 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
 
         import ui.auction_quality
         import ui.capacity_view
+        import ui.data_fields
+        import ui.navigation
         import ui.report_quality
         import ui.today_workspace
         import ui.warehouse_health
@@ -255,24 +271,28 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
         self.assertTrue(callable(ui.capacity_view.capacity_study_view))
         self.assertTrue(callable(ui.today_workspace.today_page))
         self.assertTrue(callable(ui.warehouse_health.data_assets_overview))
-        self.assertTrue(callable(ui.warehouse_health.warehouse_health_view))
+        self.assertTrue(callable(ui.warehouse_health.show_inventory))
+        self.assertTrue(callable(ui.report_quality.library_page))
 
         # 数据与运维单入口，同时兼容五类原专题书签。
-        self.assertNotIn("盘后选股", ui.report_quality.LIBRARY_VIEWS)
-        self.assertEqual(ui.report_quality.LIBRARY_VIEWS, ("单因子准入", "行情因子与公式", "财务与冻结因子目录"))
+        self.assertNotIn("盘后选股", tuple(ui.navigation.FACTOR_VIEWS.values()))
+        self.assertEqual(tuple(ui.navigation.FACTOR_VIEWS.values()), ("单因子准入", "行情因子与公式", "财务与冻结因子目录"))
         self.assertEqual(set(ui.warehouse_health.LEGACY_DOMAIN_LINKS.values()),
                          {"daily", "opening_auction", "minute_bars", "lhb", "finance"})
 
         # 交互式字段字典直接驱动自 quant_core.schemas，按关键词可精准过滤
-        auc_cols = ui.warehouse_health.schema_catalog_rows("opening_auction_daily", query="auction")
+        auc_cols = ui.data_fields.schema_catalog_rows("opening_auction_daily", query="auction")
         self.assertGreaterEqual(len(auc_cols), 3)
-        self.assertTrue(all("auction" in row["字段名"].casefold() for row in auc_cols))
-        volume = ui.warehouse_health.schema_catalog_rows("opening_auction_daily", query="成交量")
+        self.assertEqual({row["字段名"] for row in auc_cols},
+                         {"auction_amount_cny", "auction_price", "auction_volume_shares", "status"})
+        self.assertTrue(all("auction" in " ".join(row.values()).casefold() for row in auc_cols))
+        volume = ui.data_fields.schema_catalog_rows("opening_auction_daily", query="成交量")
         self.assertEqual([row["字段名"] for row in volume], ["auction_volume_shares"])
 
         # 资产总览表完整区分「历史日线整月归档」与「盘后当月逐日增量」，并展示财务月份范围
         overview_rows = ui.warehouse_health.dataset_overview_rows(
             {
+                "ths_indices": {"available": True, "first_day": "2021-01-04", "latest_day": "2026-10-30"},
                 "historical_daily": {
                     "available": True,
                     "months": 178,
@@ -306,10 +326,11 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
             }
         )
         by_domain = {r["数据域"]: r["覆盖范围"] for r in overview_rows}
-        self.assertIn("2012-01 .. 2026-10（178 月", by_domain["历史日线行情与标签（整月归档）"])
+        self.assertEqual(by_domain["同花顺指数与板块"], "2021-01-04 至 2026-10-30")
+        self.assertIn("2012-01 至 2026-10（178 月", by_domain["历史日线行情与标签（整月归档）"])
         self.assertIn("接续 2026-10 整月归档", by_domain["盘后日线与估值（当月逐日增量）"])
-        self.assertIn("2021-01 .. 2026-10（70 月 · target_recovery_v1）", by_domain["PIT 财务与估值特征（主区）"])
-        self.assertIn("2012-01 .. 2020-12（108 月）", by_domain["早期财务三表底稿与市值（历史回补）"])
+        self.assertIn("2021-01 至 2026-10（70 月 · target_recovery_v1）", by_domain["PIT 财务与估值特征（主区）"])
+        self.assertIn("2012-01 至 2020-12（108 月）", by_domain["早期财务三表底稿与市值（历史回补）"])
 
         # 验证 .streamlit/config.toml 已启用热重载并排除 .tmp/.git
         import tomllib
@@ -421,7 +442,8 @@ class ArchitectureAndWorkbenchTests(unittest.TestCase):
                 }
             }
         )
-        self.assertFalse(has_gap)
+        self.assertTrue(has_gap)
+        self.assertIn("分钟落后于日线", line_ok)
         self.assertIn("2026-11-30", line_ok)
         self.assertIn("数据与运维", line_ok)
 

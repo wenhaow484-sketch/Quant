@@ -23,7 +23,7 @@ def check(origin, store):
             name = record['name']
             row = rows.filter(has_text=name)
             expect(row).to_contain_text('1 个回测账户',timeout=30000)
-            row.get_by_role('button',name='打开训练版本').click()
+            row.get_by_role('button',name='个回测账户').click()
             expect(page.get_by_role('heading',name=name,exact=True)).to_be_visible()
             explanation = page.get_by_role('region', name='因子说明')
             expect(explanation.locator('header span')).to_have_text(name)

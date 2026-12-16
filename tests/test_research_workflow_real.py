@@ -27,6 +27,44 @@ class RealWorkflowTests(TestCase):
         override.start()
         self.addCleanup(override.stop)
 
+    def test_published_generators_still_bind_the_registered_implementations(self):
+        """Infrastructure changes must not make an accepted engine unrecognizable."""
+        import json
+        import pandas as pd
+        from quant_core import data_api, market_formula_store as formulas
+        from quant_core.config import PROJECT_ROOT
+        from quant_core.infra.publication import PublicationReader
+        from quant_core.ml_finance_plan import PINS
+        from quant_core.ml_finance_verify import verify
+
+        settings = load_settings()
+        reader = PublicationReader(settings)
+        with (
+            patch("socket.socket.connect", side_effect=AssertionError("no network")),
+            patch("socket.socket.connect_ex", side_effect=AssertionError("no network")),
+        ):
+            result = verify(settings, json.loads(PINS.read_bytes()))
+            self.assertEqual(result["failed"], 0)
+            self.assertTrue(result["frozen_hashes"])
+            pins = json.loads((PROJECT_ROOT / "config/market_formula_inputs_v1.json").read_bytes())
+            for entry in pins["factors"].values():
+                with self.subTest(name=entry["name"]):
+                    job = reader.json(entry["job"])
+                    self.assertEqual(job["state"], "complete")
+                    self.assertEqual(entry["definition_sha256"], job["definition"]["sha256"])
+                    self.assertEqual(
+                        formulas._definition(entry["name"], entry["expression"]),
+                        reader.json(job["definition"]),
+                    )
+                    period = max(job["months"])
+                    record = reader.json(job["months"][period])
+                    self.assertEqual(record["definition"], job["definition"])
+                    expected = data_api.read_pinned_parquet(reader.file(record["data"]))
+                    actual = formulas.preview_formula(settings, pins["market"], entry["expression"], period)
+                    for field in actual.select_dtypes(include=["category"]):
+                        actual[field] = actual[field].astype("str")
+                    pd.testing.assert_frame_equal(actual, expected, check_exact=True, check_dtype=False)
+
     def test_both_schemas_all_cells_and_phases_read_only(self):
         settings=load_settings()
         with patch('socket.socket.connect',side_effect=AssertionError('no network')), \
@@ -52,8 +90,8 @@ class RealWorkflowTests(TestCase):
         from streamlit.testing.v1 import AppTest
         from ui.report_layout import PAGES
         forbidden=AssertionError('read-only view attempted a write, query of retired catalog or diagnostic launch')
-        with patch('ui.workspace.Workspace',side_effect=forbidden), \
-             patch('ui.data.Catalog',side_effect=forbidden), \
+        with patch('legacy_ui.workspace.Workspace',side_effect=forbidden), \
+             patch('legacy_ui.data.Catalog',side_effect=forbidden), \
              patch.object(WorkflowStore,'connection',side_effect=forbidden), \
              patch.object(LabStore,'register',side_effect=forbidden), \
              patch.object(LabStore,'launch',side_effect=forbidden), \
@@ -69,7 +107,7 @@ class RealWorkflowTests(TestCase):
 
     def test_frozen_model_and_phase_selection(self):
         from streamlit.testing.v1 import AppTest
-        from ui.report_sources import Archive
+        from quant_core.workbench.reports import Archive
         LabStore(load_settings()).save_view('diagnostics',{'open':True})
         LabStore(load_settings()).save_view('directory/example',{'topics':True})
         app=AppTest.from_file(APP,default_timeout=60)
@@ -79,7 +117,7 @@ class RealWorkflowTests(TestCase):
         def field(label):
             return next(x for x in app.selectbox if x.label==label)
         field('研究因子').set_value('bp').run()
-        from ui.report_sources import current_finance_version
+        from quant_core.workbench.reports import current_finance_version
         from quant_core.workbench_factors import finance_label
         self.assertTrue(any(finance_label(current_finance_version())+' 尚无' in x.value for x in app.info))
         field('实验档案').set_value('quarterly_v1').run()
@@ -99,12 +137,12 @@ class RealWorkflowTests(TestCase):
         import json
         from streamlit.testing.v1 import AppTest
         from quant_core.workbench_factors import active_factors
-        from ui.report_sources import local_json
+        from quant_core.workbench.reports import local_json
 
         factors=active_factors()
         extra=replace(factors[0],key='synthetic_factor',name='合成核验因子')
-        with patch('ui.report_sources.active_factors',return_value=(*factors,extra)), \
-             patch('ui.report_sources._QUALITY_INDEX_CACHE', {}):
+        with patch('quant_core.workbench.reports.active_factors',return_value=(*factors,extra)), \
+             patch('quant_core.workbench.reports._QUALITY_INDEX_CACHE', {}):
             app=AppTest.from_file(APP,default_timeout=60).run()
             app.radio(key='workbench_page').set_value('数据与运维').run()
             app.button(key='cov_finance_overview').click().run()
@@ -115,19 +153,22 @@ class RealWorkflowTests(TestCase):
             self.assertEqual(rows[-1]['cells'],[None]*70)
             app.radio(key='workbench_page').set_value('因子研究').run()
             next(r for r in app.radio if r.label == '因子库视图').set_value('财务与冻结因子目录').run()
-            cards=''.join(item.proto.body for item in app.get('html'))
-            self.assertEqual(cards.count('class="factor-card"'),14)
-            self.assertIn('合成核验因子',cards)
+            picker = next(s for s in app.selectbox if s.label == "查找财务或冻结因子")
+            self.assertEqual(len(picker.options), 14)
+            synthetic = next(i for i, name in enumerate(picker.options) if "合成核验因子" in name)
+            picker.select_index(synthetic).run()
+            self.assertFalse(app.exception)
+            self.assertIn("来源待核", "".join(item.proto.body for item in app.get("html")))
 
-        from ui.report_sources import current_finance_version
+        from quant_core.workbench.reports import current_finance_version
         release_file={'v9':'ml_complete_release_v9.json','v8':'ml_disclosure_release_v8.json',
                       'target_recovery_v1':'target_recovery_release_v1.json'}[current_finance_version()]
         def damaged_pin(name):
             value=local_json(name)
             return dict(value,quality=dict(value['quality'],sha256='0'*64)) if name.endswith(release_file) else value
         # The simulated change is in memory; the real release file deliberately keeps its mtime.
-        with patch('ui.report_sources.local_json',side_effect=damaged_pin), \
-             patch('ui.report_sources._QUALITY_INDEX_CACHE', {}):
+        with patch('quant_core.workbench.reports.local_json',side_effect=damaged_pin), \
+             patch('quant_core.workbench.reports._QUALITY_INDEX_CACHE', {}):
             app=AppTest.from_file(APP,default_timeout=60)
             app.query_params.update({'page':'数据质量','view':'finance'})
             app.run()

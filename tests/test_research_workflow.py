@@ -17,7 +17,7 @@ from quant_core.experiment_evaluation import evaluate_prediction_day
 from quant_core.lake import sha256
 from quant_core.published_experiments import PublicationReader, PublishedStudy
 from quant_core.research_workflow import WorkflowStore, import_payload, validate_proposal
-from ui.workspace import Workspace
+from legacy_ui.workspace import Workspace
 
 
 def proposal():

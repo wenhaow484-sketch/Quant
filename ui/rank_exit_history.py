@@ -7,11 +7,11 @@ import streamlit as st
 from quant_core.config import PROJECT_ROOT
 from quant_core.data_api import read_pinned_parquet
 from quant_core.lab_spec import BASE_FEE
-from quant_core.published_experiments import PublicationReader
+from quant_core.infra.publication import PublicationReader
 from quant_core.stock_pools import FULL, MAIN, LABELS
 from ui.components import capacity_risk_banner, provenance_bar
 from ui.report_layout import heading, grid_table
-from ui.report_sources import SOURCE_ERRORS, source_issue
+from quant_core.workbench.reports import SOURCE_ERRORS, source_issue
 from ui.stock_notes import stock_frame
 
 

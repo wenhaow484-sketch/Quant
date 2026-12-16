@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from playwright.sync_api import expect, sync_playwright
 
 
-def main():
+def main(base="http://127.0.0.1:8501/"):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", headless=True)
         page = browser.new_page(viewport={"width": 1450, "height": 1000}, locale="zh-CN")
@@ -17,7 +17,7 @@ def main():
         page.add_init_script(
             "window.showSaveFilePicker=async()=>{throw new DOMException('Headless','NotSupportedError')}"
         )
-        url = "http://127.0.0.1:8501/?" + urlencode(
+        url = base + "?" + urlencode(
             dict(page="数据质量", view="lhb", lhb_day="2025-01-02", lhb_symbol="001314.SZ")
         )
         page.goto(url)
@@ -61,7 +61,12 @@ def main():
         expect(page.get_by_text("请输入六位股票代码，也可加 .SH 或 .SZ。")).to_be_visible()
         code.fill("001314")
         code.press("Enter")
-        expect(page.get_by_text("上榜事件", exact=True)).to_be_visible()
+        expect(page.get_by_text("上榜事件", exact=True)).to_be_visible(timeout=20000)
+        page.wait_for_function("new URLSearchParams(location.search).get('lhb_symbol')==='001314'")
+        page.reload()
+        expect(page.get_by_role("textbox", name="龙虎榜股票代码")).to_have_value("001314", timeout=20000)
+        expect(page.get_by_text("上榜事件", exact=True)).to_be_visible(timeout=20000)
+        expect(page.get_by_text("龙虎榜交易日", exact=True)).to_have_count(0)
         assert not errors, errors
         browser.close()
         print("龙虎榜真实页面、日期和股票筛选、两种原因、同名席位及导出均通过")

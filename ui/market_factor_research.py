@@ -5,16 +5,15 @@ import streamlit as st
 
 from quant_core.market_factor_diagnostics import BUILTINS, run_diagnostic, saved_diagnostics
 from quant_core.config import PROJECT_ROOT
-from quant_core.published_experiments import PublicationReader
-from quant_core.workbench_api import readonly_connection
+from quant_core.infra.hashing import fingerprint
+from quant_core.infra.publication import PublicationReader
+from quant_core.data_api import read_pinned_parquet
 from ui.report_layout import section
 
 
 def show_result(settings, report):
     reader = PublicationReader(settings)
-    with readonly_connection() as con:
-        daily, groups = [con.read_parquet(str(reader.file(report['outputs'][name]))).df()
-                         for name in ('daily','groups')]
+    daily, groups = [read_pinned_parquet(reader.file(report['outputs'][name])) for name in ('daily','groups')]
     st.caption(f"行情版本 {report['market']['sha256'][:12]} · 标签截止 {report['cutoff']} · "
                f"{report['horizon']} 个交易日 · {report['groups']} 组")
     labels = {'trade_date':'信号日', 'period':'月份', 'universe':'全池证券日', 'candidates':'可入池证券日',
@@ -55,7 +54,7 @@ def show_result(settings, report):
         st.line_chart(result, x_label='收益实现日', y_label='累计报价净值')
 
 
-def _report_history(settings, selected=None):
+def _report_history(settings, selected=None, *, request=None, clear=False):
     saved = saved_diagnostics(settings)
     if not saved:
         return
@@ -64,10 +63,21 @@ def _report_history(settings, selected=None):
     def label(key):
         r = records[key]
         return f"{r['name']} · {r['start']} 至 {r['end']} · {r['horizon']} 日 · {key[:8]}"
-    if selected:
-        st.session_state['market_diag_saved'] = selected['sha256']
-    chosen = st.selectbox('诊断记录', list(records), format_func=label, key='market_diag_saved')
-    show_result(settings, records[chosen])
+    key = "market_diag_saved"
+    if clear or st.session_state.get("market_diag_request") != request or st.session_state.get(key) not in records:
+        st.session_state.pop(key, None)
+    st.session_state["market_diag_request"] = request
+    if selected is not None:
+        if selected['sha256'] not in records:
+            st.warning("新诊断尚未核验，未加载历史数据。")
+            return
+        st.session_state[key] = selected['sha256']
+    chosen = st.selectbox('诊断记录', list(records), format_func=label, key=key, index=None,
+                          placeholder="按版本单独查看已保存结果")
+    if chosen is not None:
+        report = records[chosen]
+        st.caption("已保存记录 · " + label(chosen) + " · 只按该记录冻结的参数展示")
+        show_result(settings, report)
 
 
 def _single_gate(settings, market_ref):
@@ -130,9 +140,9 @@ def research_page(settings):
     names.update({k:f"{f['name']} · {f['definition']['sha256'][:12]}" for k,f in formulas.items() if f['months']})
     key = st.selectbox('研究因子及公式版本', list(names), format_func=names.get)
     months = sorted(set(market['months']) & (set(formulas[key]['months']) if key in formulas else set(market['months'])))
-    submitted = None
+    submitted, request, clicked = None, None, False
     if months:
-        with st.form('market_diagnostic_request'):
+        with st.container():
             first = pd.Period(min(market['periods']), freq='M').start_time.date()
             last = pd.Period(max(market['periods']), freq='M').end_time.date()
             # 默认优先展示已发布的早期标签样本，仍允许选择任意行情月份。
@@ -146,7 +156,8 @@ def research_page(settings):
             a,b = st.columns(2)
             horizon = a.selectbox('开盘报价期限（交易日）', (5,10,20), index=2)
             groups = b.selectbox('截面分组数', (5,10))
-            clicked = st.form_submit_button('运行行情因子诊断')
+            request = fingerprint([ref, key, str(start), str(end), str(as_of), horizon, groups])
+            clicked = st.button('运行行情因子诊断')
         if clicked:
             try:
                 with st.status('逐月核对行情与成熟标签', expanded=True) as status:
@@ -155,4 +166,4 @@ def research_page(settings):
                     status.update(label='行情因子诊断已保存', state='complete', expanded=False)
             except (ValueError, FileNotFoundError, KeyError) as exc:
                 st.error(str(exc))
-    _report_history(settings, submitted)
+    _report_history(settings, submitted, request=request, clear=clicked)

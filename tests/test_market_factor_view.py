@@ -11,7 +11,7 @@ from quant_core.lake import parquet_new
 from quant_core.market_factor_store import KIND, update_pointer, write_object
 from quant_core.market_factor_values import FACTORS, coverage
 from quant_core.market_month import file_reference
-from ui.market_factor_sources import CORE_MISSING, CORE_WAIT, MarketFactorView, release_refs
+from quant_core.workbench.market import CORE_MISSING, CORE_WAIT, MarketFactorView, release_refs
 
 
 def fixture(settings):

@@ -27,12 +27,13 @@ def show_training(catalog,summary_host,*,model=None,archive=None,cell=None,detai
         plan=archive.plan
         feature_model=next(f for f in plan.models if cell==f.name or cell.startswith(f.name+'_'))
         features=list(feature_model.feature_names)
+        if not details:
+            summary_host.caption(f'冻结模型 · XGBoost · {plan.label["horizon"]} 个交易日')
+            return
         d=plan.dates
         with summary_host:
             facts([('评分方法','XGBoost'), ('预测期限',f'{plan.label["horizon"]} 个交易日'),
                    ('训练标签','原始开盘收益'), ('评分因子数',len(features))])
-        if not details:
-            return
         show_factors(features)
         st.caption('冻结运行版本　'+version[:12])
         st.write('模型参数　'+str(plan.training['rounds'])+' 轮，树深 '+str(plan.training['parameters']['max_depth'])
@@ -64,9 +65,15 @@ def show_training(catalog,summary_host,*,model=None,archive=None,cell=None,detai
     prep=prediction.get('preprocessing',{})
     method={'SingleFactor':'单因子排序','EqualRank':'因子排名等权','IdentityHash':'同池哈希排序'}.get(algo,algo)
     label='固定规则，无需训练' if fixed else TARGET_LABELS[prep.get('target_transform','raw')]
-    with summary_host:
-        facts([('评分方法',method), ('因子检验期限' if algo=='SingleFactor' else '预测期限',f'{prediction["horizon"]} 个交易日'),
-               ('训练标签',label), ('评分因子数',len(score_factors))])
+    if details:
+        with summary_host:
+            facts([('评分方法',method), ('因子检验期限' if algo=='SingleFactor' else '预测期限',f'{prediction["horizon"]} 个交易日'),
+                   ('训练标签',label), ('评分因子数',len(score_factors))])
+    else:
+        expected = f'{prediction["horizon"]} 日 · {method}'
+        if model['name'] != expected or algo == 'SingleFactor':
+            period = '因子检验期限' if algo == 'SingleFactor' else '预测期限'
+            summary_host.caption(f'{method} · {period} {prediction["horizon"]} 个交易日')
     owner=catalog.accounts.get(model.get('source'))
     if not owner:
         st.warning('原训练登记缺档，训练区间与参数待核。')

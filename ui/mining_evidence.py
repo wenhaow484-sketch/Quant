@@ -1,5 +1,5 @@
 """Present the locked factor decision, alternative horizons and daily evidence."""
-from quant_core.workbench_api import readonly_connection
+from quant_core.workbench.scores import daily_factor
 import pandas as pd
 import streamlit as st
 
@@ -53,8 +53,6 @@ def decision(rec, follow, key, status_label, compared, comparison_issue=''):
     st.html(f'<article class="factor-focus"><header><h3>{esc(item["name"])}</h3>'
             f'<span class="verdict {kind}">{esc(status_label)}</span></header>'
             f'<p>{horizon_label} {h} 个交易日 · 原始收益率<br>收盘算分，从下一交易日开盘到再过 {h} 个交易日的开盘。</p></article>')
-    from ui.factor_explanation import show_explanation
-    show_explanation(key,item)
     spans = {stage: protocol[stage] for stage in ('screen', 'confirm')} | follow.get('periods', {})
     records = {stage: item[stage] for stage in ('screen', 'confirm')}
     records.update({s: values.get(key) for s, values in follow.get('summary', {}).items()})
@@ -71,8 +69,18 @@ def decision(rec, follow, key, status_label, compared, comparison_issue=''):
         rows.append((PHASES[stage], date_range(span), values, state, tone, False))
     section('各阶段表现', f'入库看筛选和确认 · 两项均须 > {threshold:g}')
     evidence_table(['阶段', '日均 IC', '日均 RankIC', '结果'], rows)
+    with st.expander("计算方法与研究假设", key="definition_"+key, on_change="rerun") as definition:
+        if definition.open:
+            from ui.factor_explanation import show_explanation
+            show_explanation(key,item)
+    with st.expander("预测期限对照 · "+date_range(protocol['screen']), key="horizons_"+key, on_change="rerun") as periods:
+        if periods.open:
+            _horizons(rec, key, h, threshold, compared, comparison_issue)
+    return spans, records
+
+
+def _horizons(rec, key, h, threshold, compared, comparison_issue):
     cells = sorted((c for c in rec['screen_cells'] if c['factor'] == key), key=lambda c: c['horizon'])
-    section('预测期限对照', date_range(protocol['screen']) + ' 年筛选')
     rows = []
     accounts = compared.get('accounts', [])
     for cell in cells:
@@ -85,12 +93,10 @@ def decision(rec, follow, key, status_label, compared, comparison_issue=''):
         rows.append((f'{cell["horizon"]} 日', '', values, selected, 'pass' if chosen and locked else '', chosen))
     evidence_table(['未来收益', '筛选 IC', '筛选 RankIC', '同研究扣费对照', '期限选择'], rows)
     st.caption('期限按筛选 IC 与 RankIC 的较低值择优，同分选短期限。账户数涵盖该研究同期限的所有评分方法和持仓组合；各账户实际使用的因子见训练版本。')
-    return spans, records
 
 
 def daily_evidence(reader, rec, follow, key, spans, records):
     item = rec['factors'][key]
-    section('稳定性与样本')
     stages = [s for s in spans if records.get(s)]
     if not stages:
         st.info('这个因子尚无逐日证据。')
@@ -107,9 +113,7 @@ def daily_evidence(reader, rec, follow, key, spans, records):
         h = selected
     after = stage in follow.get('summary', {})
     path = reader.file(follow['daily'] if after else rec['daily'])
-    with readonly_connection() as con:
-        table = con.execute('SELECT date, ic, rank_ic, pairs FROM read_parquet(?) WHERE factor=? AND stage=? AND horizon=? ORDER BY date',
-                            [str(path), key, stage, h]).df()
+    table = daily_factor(path,key,stage,h)
     if table.empty:
         st.info('该区间与期限尚无已成熟的有效数据。')
         return

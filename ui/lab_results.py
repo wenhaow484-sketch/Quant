@@ -4,19 +4,21 @@ from functools import partial
 
 import pandas as pd
 import streamlit as st
-from quant_core.workbench_api import readonly_connection
+from quant_core.workbench import accounts as account_data
 
 from quant_core.backtest_contract import BacktestContract
 from quant_core.lab_store import LabStore,source_pins
 from quant_core.lab_spec import resolved
-from quant_core.published_experiments import PublicationReader
+from quant_core.infra.publication import PublicationReader
 from quant_core.workbench_factors import finance_label
 from ui.report_layout import pct
 from ui.record_names import rename_button
-from ui.report_sources import QualityIndex, cached_quality_index, parquet
-from ui.study_catalog import Catalog, FROZEN, cached_catalog, frozen_group, local_date, study_issues, study_meta, study_picker
+from quant_core.workbench.reports import cached_quality_index, parquet
+from ui.study_catalog import FROZEN, cached_catalog, frozen_group, local_date, study_issues, study_meta, study_picker
 from ui.view_state import disclosure, remember, saved, select, text_field
 from ui.lab_methods import benchmark_view
+from ui.components import research_evidence
+from quant_core.workbench.studies import capacity_label
 from ui.stock_notes import stock_frame
 
 
@@ -44,7 +46,7 @@ class LabArchive:
         return self.reader.file(self.data['outputs'][name])
 
     def phases(self,cell):
-        rows=parquet(self.output('phase_metrics',cell),order='ORDER BY phase')
+        rows=account_data.metrics(self.output('phase_metrics',cell))
         if rows.phase.tolist()!=self.plan.phases or not rows.model.eq(cell).all():
             raise ValueError('实验账户或调仓起点不匹配')
         return rows
@@ -57,11 +59,17 @@ def data_table(df):
 def performance_table(frame):
     formats={key:'{:.4f}' for key in ('IC','RankIC','平均 IC','平均 RankIC') if key in frame}
     formats.update({key:'{:.2%}' for key in frame if key.endswith('组报价收益')})
-    data_table(frame.style.format(formats,na_rep=''))
+    method = '逐日比较股票分数与后续报价收益，再按阶段取平均。'
+    columns = {
+        field: st.column_config.NumberColumn('日均 ' + field.removeprefix('平均 '), help=method)
+        for field in frame if field in ('IC', 'RankIC', '平均 IC', '平均 RankIC')
+    }
+    st.dataframe(frame.style.format(formats, na_rep=''), column_config=columns,
+                 hide_index=True, width='stretch')
 
 
 def model_view(settings,*,context=None,catalog=None):
-    from ui.report_sources import Archive
+    from quant_core.workbench.reports import Archive
 
     store = LabStore(settings)
     catalog = catalog or cached_catalog(store)
@@ -106,7 +114,7 @@ def model_view(settings,*,context=None,catalog=None):
         if model['owner'] != study and model['owner'] in catalog.studies:
             st.caption('模型来源 · ' + catalog.studies[model['owner']]['name'])
     if st.query_params.get('result') and st.query_params.get('result') != account_link:
-        st.query_params.from_dict({'page':'研究实验','view':'model','result':account_link})
+        st.query_params.from_dict({'page':'实验与回测','view':'model','result':account_link})
     from ui.training_details import show_training
     scope += '/' + mid
     summary_host = st.container()
@@ -214,13 +222,12 @@ def model_view(settings,*,context=None,catalog=None):
     summary=metrics.groupby('stage',sort=False).agg(**({'IC':('ic','mean')} if 'ic' in metrics else {}),RankIC=('rank_ic','mean'),有效日=('rank_ic','count'),有效配对=('pairs','sum'),
         **{f'第{i}组报价收益':(f'q{i}','mean') for i in range(1,6)}).reset_index()
     summary['stage']=summary.stage.map({'validation':'验证段','diagnostic':'历史评价段'})
-    st.caption('逐日比较股票分数与后续报价收益，再按阶段取平均。')
     performance_table(summary.rename(columns={'stage':'阶段'}))
     scores=disclosure(store,scope,'scores_open','逐日预测分数')
     if scores.open:
         with scores:
             from quant_core.security_day import local_sources
-            from ui.report_sources import SOURCE_ERRORS, source_issue
+            from quant_core.workbench.reports import SOURCE_ERRORS, source_issue
             source = catalog.accounts.get(model['source'])
             sources, windows, formulas, mining = None, None, None, None
             if source is not None:
@@ -360,29 +367,23 @@ def compare_date(reader,left,right,store,scope):
         return
     ph=select(store,scope,'phase','比较起点',phases)
     files=[str(reader.file(x['outputs']['holdings'])) for x in (a,b)]
-    start=max(a['start'],b['start'])
-    end=min(a['end'],b['end'])
-    if start>end:
+    days=account_data.common_days(reader,(a,b),ph)
+    if days.empty:
         st.info('两组没有共同账户日期。')
         return
-    days=parquet(reader.file(a['outputs']['nav']),'date',where='WHERE phase=? AND date BETWEEN ? AND ?',params=[ph,start,end])
     d=select(store,scope+'/'+str(ph),'day','对照交易日',sorted(days.date.dt.strftime('%Y-%m-%d')))
-    with readonly_connection() as con:
-        bags=[set(con.execute('SELECT stock_code FROM read_parquet(?) WHERE phase=? AND date=?',[file,ph,d]).fetchnumpy()['stock_code']) for file in files]
-        st.write('仅左组持仓　'+('、'.join(sorted(bags[0]-bags[1])) or '无'))
-        st.write('仅右组持仓　'+('、'.join(sorted(bags[1]-bags[0])) or '无'))
-        models=[r['prediction'] for r in (left,right)]
-        if models[0]['id']==models[1]['id']:
-            st.caption('两组使用同一份股票排名。')
-            return
-        paths=[[str(reader.file(ref)) for ref in m['parts'].get(d[:7],[])] for m in models]
-        if all(paths) and all(m.get('evaluation') for m in models):
-            result=con.execute('''SELECT a.stock_code 股票,a.rank 左组排名,b.rank 右组排名
-                FROM read_parquet(?) a JOIN read_parquet(?) b USING(security_id,trade_date)
-                WHERE a.trade_date=? AND a.rank<>b.rank ORDER BY abs(a.rank-b.rank) DESC,a.stock_code LIMIT 50''',
-                [*paths,d]).df()
-            st.caption('当日信号排名变化最大的 50 只 · 当日收盘信号供下一交易日使用')
-            data_table(result)
+    bags=account_data.holdings(files,ph,d)
+    st.write('仅左组持仓　'+('、'.join(sorted(bags[0]-bags[1])) or '无'))
+    st.write('仅右组持仓　'+('、'.join(sorted(bags[1]-bags[0])) or '无'))
+    models=[r['prediction'] for r in (left,right)]
+    if models[0]['id']==models[1]['id']:
+        st.caption('两组使用同一份股票排名。')
+        return
+    paths=[[str(reader.file(ref)) for ref in m['parts'].get(d[:7],[])] for m in models]
+    if all(paths) and all(m.get('evaluation') for m in models):
+        result=account_data.rank_changes(paths,d)
+        st.caption('当日信号排名变化最大的 50 只 · 当日收盘信号供下一交易日使用')
+        data_table(result)
 
 
 def compare(catalog,rows,keys):
@@ -404,9 +405,15 @@ def compare(catalog,rows,keys):
             '累计收益中位数':pct(ph.total_return.median()),'最低 / 最高':pct(ph.total_return.min())+' / '+pct(ph.total_return.max()),
             '回撤中位数':pct(ph.max_drawdown.median()),'换手中位数':f'{ph.turnover.median():.2f} 倍'})
         if acc.get('benchmark'):
-            excess=parquet(reader.file(acc['benchmark']['metrics']),where="WHERE period='all'")
+            excess=account_data.benchmark_totals(reader.file(acc['benchmark']['metrics']))
             records[-1].update(基准=acc['benchmark']['code'],相对净值收益中位数=pct(excess.relative_return.median()),
                                跟踪误差中位数=pct(excess.tracking_error.median()),信息比率中位数=excess.information_ratio.median())
+    spans=sorted({f"{r['account']['start']} 至 {r['account']['end']}" for r in rows})
+    research_evidence(version=" · ".join(r["account"]["outputs"]["nav"]["sha256"][:10] for r in rows),
+        sample=spans[0] if len(spans)==1 else "区间不同，按下表分开查看",
+        capacity=" / ".join(sorted({capacity_label(r["account"]["contract"]) for r in rows})),
+        benchmark=" / ".join(sorted({(r["account"].get("benchmark") or {}).get("code","未设置") for r in rows})),
+        mode="历史账户")
     data_table(pd.DataFrame(records))
     choice=select(store,scope,'case','打开结果',range(len(rows)),
                   labeler=lambda i:f"{records[i]['模型']} · 持仓 {records[i]['持仓上限']} 只 · {groups[i]}", mutable_labels=True)
@@ -439,7 +446,7 @@ def compare(catalog,rows,keys):
             phase=select(store,scope,'curve_phase','净值比较起点',common_phases)
             curves={}
             for group,row in zip(groups,rows):
-                nav=parquet(reader.file(row['account']['outputs']['nav']),where='WHERE phase=?',params=[phase],order='ORDER BY date')
+                nav=account_data.phase_rows(reader.file(row['account']['outputs']['nav']),phase,ordered=True)
                 curves[group]=nav.set_index('date').equity/row['spec']['initial_cash']
             st.line_chart(pd.DataFrame(curves))
             st.caption('同日期、同调仓起点，净值均以各账户期初资金为 1。')

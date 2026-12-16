@@ -6,16 +6,18 @@ from pathlib import Path
 
 import duckdb
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .csmar_financial import read
 from .csmar_indicator_history import checkpoint
-from .lake import json_new, sha256
+from .infra.artifacts import json_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .ml_coverage_queue import RELEASE, baseline, bind_ref, bind_shared, prior_releases
 from .ml_coverage_panel import calculate, reason
 from .ml_finance_panel import FEATURE_NAMES
-from .published_experiments import PublicationReader, research_sources
+from .infra.publication import PublicationReader
+from .published_experiments import research_sources
 from .style_panel import KEY
 from .workbench_factors import active_factors
 

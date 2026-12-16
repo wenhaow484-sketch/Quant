@@ -9,7 +9,7 @@ from . import closing_update, data_api, minute_catalog
 from .forward_inputs import get_pool, state_requests
 from .market_factor_sources import selected_views
 from .market_factor_store import current_market
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 
 def _unavailable(note, *, applicable=True):

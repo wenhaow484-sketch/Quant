@@ -131,6 +131,7 @@ def check_sample(page, origin, settings):
     pointer=settings.reports/KIND/"ifind_random_sample"/"v1"/"current.json"
     sample=reader.json(json.loads(pointer.read_bytes()))
     page.goto(origin + "/?" + urlencode(dict(page="数据质量", view="minute")))
+    page.get_by_text("跨来源抽样与历次采集记录", exact=True).click(timeout=35000)
     toggle=page.get_by_text("PandaData 与 iFinD 的抽样差异",exact=True)
     expect(toggle).to_be_visible(timeout=35000)
     toggle.click()
@@ -152,6 +153,22 @@ def check_sample(page, origin, settings):
 def check_derived(page, origin, settings):
     day, code = "2026-09-01", "000006.SZ"
     if not derived_partitions(settings, day, day):
+        current = partitions(settings, day, day)
+        if not current:
+            return
+        # 2026-09-01 acquired native post-adjusted bars after the derived release.
+        # Its old bookmark must not silently switch to another price basis.
+        stats = current[0]["statistics"]["post"]
+        page.goto(origin + "/?" + urlencode(dict(page="数据质量", view="minute", minute_day=day,
+                                                 minute_adjustment=DERIVED, minute_symbol=code)))
+        expect(page.get_by_text(f"{day} 当前未提供「推算后复权」。请选择上方可用口径。")).to_be_visible(timeout=35000)
+        page.get_by_role("radiogroup", name="分钟价格口径").get_by_text("后复权", exact=True).click()
+        expect(page.get_by_text(f"后复权价格通过 {stats['securities']:,} / {stats['expected']:,} 只",
+                                exact=True)).to_be_visible(timeout=35000)
+        expect(page.get_by_role("textbox", name="分钟证券代码")).to_have_value(code)
+        expect(page.get_by_text(f"{code} · 价格通过", exact=True)).to_be_visible()
+        expect(page.get_by_text(f"{code} · 已显示 240 / 240 根分钟线", exact=True)).to_be_visible()
+        print("Native post", day, stats["securities"], stats["rows"], flush=True)
         return
     expected = bars(settings, day, day, DERIVED, symbol=code, limit=240)
     assert len(expected) == 240
@@ -212,6 +229,7 @@ def check(origin, store):
         page.goto(origin + "/?" + urlencode({"page": "数据质量"}))
         choose(page, "质量视图", "分钟行情")
         expect(page.get_by_role("heading", name="沪深 A 股 1 分钟行情")).to_be_visible(timeout=35000)
+        page.get_by_text("跨来源抽样与历次采集记录", exact=True).click(timeout=35000)
         folder = job_folder(store.settings, START, END, 512)
         if (folder / "plan.json").is_file():
             expect(page.get_by_text(re.compile(r"已登记 [\d,]+ / 3,375 个交易日"))).to_be_visible()
@@ -222,12 +240,15 @@ def check(origin, store):
         if (store.settings.state / "api_control.duckdb").is_file():
             for module in ("分钟", "日线"):
                 expect(page.get_by_text(re.compile("今日" + module + "模块"))).to_be_visible()
+        page.get_by_text("跨来源抽样与历次采集记录", exact=True).click()
         for i, adj in ((0, "普通"), (min(1, len(entries) - 1), "后复权")):
             if adj == "后复权":
                 page.set_viewport_size({"width": 390, "height": 844})
             item = entries[i]
             choose(page, "分钟交易日", item["day"])
-            page.get_by_role("radiogroup", name="分钟价格口径").get_by_text(adj, exact=True).click()
+            basis = page.locator(".st-key-minute_quality_adjustment_" + item["day"])
+            expect(basis).to_be_visible(timeout=35000)
+            basis.get_by_text(adj, exact=True).click()
             stats = item["statistics"]["plain" if adj == "普通" else "post"]
             label = f"{adj}价格通过 {stats['securities']:,} / {stats['expected']:,} 只"
             expect(page.get_by_text(label, exact=True)).to_be_visible()
@@ -235,13 +256,22 @@ def check(origin, store):
             search.fill("000001.SZ")
             search.press("Enter")
             expect(page.get_by_text("000001.SZ · 价格通过", exact=True)).to_be_visible()
-            expect(page.locator('[data-testid="stDataFrame"]')).to_be_visible()
+            table = page.locator(".st-key-minute_price_bars").get_by_test_id("stDataFrame")
+            expect(table).to_have_count(1, timeout=15000)
+            expect(table).to_be_visible(timeout=15000)
+        choose(page, "分钟交易日", entries[0]["day"])
+        selected = page.locator(".st-key-minute_quality_adjustment_" + entries[0]["day"])
+        expect(selected.get_by_role("radio", name="后复权", exact=True)).to_be_checked(timeout=35000)
+        expect(search).to_have_value("000001.SZ")
         search.fill("000000.SZ")
         search.press("Enter")
         expect(page.get_by_text("该代码不在所选交易日的冻结名单。", exact=True)).to_be_visible()
+        page.set_viewport_size({"width": 1360, "height": 850})
         check_derived(page, origin, store.settings)
-        check_timeouts(page, origin, store.settings)
-        check_disputes(page, origin, store.settings)
+        print("Timeouts checked", check_timeouts(page, origin, store.settings), flush=True)
+        print("Dispute cases", check_disputes(page, origin, store.settings), flush=True)
+        if (store.settings.reports / KIND / "ifind_random_sample/v1/current.json").is_file():
+            print("Vendor samples", check_sample(page, origin, store.settings), flush=True)
         browser.close()
     print("Verified minute quality day selection, both adjustments, security bars and missing membership.")
 

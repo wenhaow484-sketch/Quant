@@ -86,5 +86,11 @@ class CalendarCoverageTests(unittest.TestCase):
                 Path(str(coverage.minute_catalog.location(s)) + ".wal").write_bytes(b"new")
                 observed.add(cal[1])
                 second = coverage.calendar_coverage(s, 2026, now=now)
-                self.assertEqual(second["months"]["daily"][10]["status"], "complete")
+                self.assertEqual(second["months"]["daily"][10]["missing_dates"], ["2026-11-03"])
+                self.assertEqual(lookup.call_count, 1)
+                pointer = s.reports / "closing_update_v1" / "current.json"
+                pointer.parent.mkdir(exist_ok=True)
+                pointer.write_text("{}",encoding="utf-8")
+                third = coverage.calendar_coverage(s, 2026, now=now)
+                self.assertEqual(third["months"]["daily"][10]["status"], "complete")
                 self.assertEqual(lookup.call_count, 2)

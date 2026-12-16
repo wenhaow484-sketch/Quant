@@ -3,7 +3,7 @@ from itertools import product
 
 import pandas as pd
 
-from ui.data import PAGE_SIZE
+from legacy_ui.data import PAGE_SIZE
 
 
 STRATEGIES = {
@@ -12,11 +12,6 @@ STRATEGIES = {
 }
 COST_FIELDS = ("commission", "minimum", "stamp", "slippage")
 FILL_FIELDS = ("liquidity", "limit_buffer")
-
-
-def scenario_options(review, fields):
-    return list(dict.fromkeys(tuple(config[key] for key in fields)
-                              for config in review["execution"].values()))
 
 
 def frozen_scenario(review, draft):
@@ -125,11 +120,3 @@ def trade_orders(research, lot):
         """, [research.output("review", "orders.parquet")],
         [research.output("attribution", "blocked_sales")],
         parameters=(lot.strategy, int(lot.phase), lot.security_id, lot.due_date, lot.entry_date))
-
-
-def stock_orders(research, code, strategy, phase, scenario, start, end, page=0):
-    return research.query("stock_orders", """
-        SELECT * FROM read_parquet(?) WHERE stock_code=? AND strategy=? AND phase=?
-          AND scenario=? AND date BETWEEN ? AND ? ORDER BY date,side,due_date LIMIT ? OFFSET ?
-        """, [research.output("review", "orders.parquet")],
-        parameters=(code, strategy, phase, scenario, start, end, PAGE_SIZE + 1, page * PAGE_SIZE))

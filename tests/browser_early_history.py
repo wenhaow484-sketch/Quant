@@ -113,6 +113,7 @@ def check_page(origin, store):
                 page.get_by_text(f"后复权开盘最大差值 {diffs[0]:g}，收盘最大差值 {diffs[1]:g}", exact=False)
             ).to_be_visible()
             expect(page.get_by_text("跨月接缝 SHA-256 · " + ref["sha256"], exact=True)).to_be_visible()
+        choose(page, "质量视图", "财务与估值")
         expect(page.get_by_text("早期财务输入覆盖", exact=True)).to_be_visible()
         expect(page.locator('[data-testid="stException"]')).to_have_count(0)
         assert not errors, errors

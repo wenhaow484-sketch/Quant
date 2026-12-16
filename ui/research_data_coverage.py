@@ -4,60 +4,13 @@ from datetime import date, datetime, timedelta, timezone
 
 import streamlit as st
 
+from quant_core import data_api
+from quant_core.workbench.coverage import triage
+from ui.navigation import sync
 from quant_core.workbench_calendar_coverage import calendar_coverage
 from quant_core.workbench_stock_coverage import audit_stock_day
-from ui.report_layout import count, esc, facts, heading, section
-from ui.report_sources import SOURCE_ERRORS, source_issue
-
-
-_MATRIX_STYLE = """
-<style>
-.st-key-cov_grid [data-testid="stHorizontalBlock"] {
-  display:grid!important; grid-template-columns:minmax(48px,.88fr) repeat(6,minmax(0,1fr));
-  align-items:center; gap:5px;
-}
-.st-key-cov_grid [data-testid="stColumn"] {width:100%!important;min-width:0!important;}
-.st-key-cov_grid [data-testid="stVerticalBlock"] {gap:5px;}
-.st-key-cov_grid .cov-month {text-align:center;color:var(--desk-secondary);font-size:.78rem;}
-.st-key-cov_grid [class*="st-key-cov_profile_"] button {
-  text-align:left;justify-content:flex-start;background:transparent;color:var(--desk-ink);
-  border-color:transparent;padding-left:4px;
-}
-.st-key-cov_grid [class*="st-key-cov_profile_"] button:hover {border-color:var(--desk-green);}
-.st-key-cov_grid button {width:100%;min-height:50px;padding:3px 2px;border-radius:4px;}
-.st-key-cov_grid button p {font:600 .74rem/1.35 var(--desk-body);font-variant-numeric:tabular-nums;}
-.st-key-cov_grid button :is([data-testid="stMarkdownContainer"],p) {
-  white-space:normal!important;overflow:visible!important;text-overflow:clip!important;word-break:normal;
-}
-.st-key-cov_grid [class*="st-key-cov_cell_complete_"] button {
-  background:var(--desk-wash);color:var(--desk-green);border-color:var(--desk-wash);
-}
-.st-key-cov_grid :is([class*="st-key-cov_cell_partial_"],[class*="st-key-cov_cell_missing_"]) button {
-  background:var(--desk-amber-wash);color:var(--desk-amber);border-color:var(--desk-amber-wash);
-}
-.st-key-cov_grid :is([class*="st-key-cov_cell_outside_"],[class*="st-key-cov_cell_pending_"],
-  [class*="st-key-cov_cell_unverified_"]) button {background:var(--desk-inset);color:var(--desk-muted);border-color:var(--desk-rule);}
-.st-key-cov_grid button[kind="primary"] {outline:2px solid var(--desk-green);outline-offset:0;}
-.st-key-cov_grid button:focus-visible {outline:3px solid var(--desk-focus);outline-offset:2px;}
-.cov-profile-facts {display:grid;margin:.25rem 0;}
-.cov-profile-facts div {display:flex;align-items:baseline;justify-content:space-between;gap:12px;
-  padding:7px 0;border-top:1px solid var(--desk-rule);}
-.cov-profile-facts dt {color:var(--desk-secondary);font-size:.85rem;}
-.cov-profile-facts dd {margin:0;text-align:right;color:var(--desk-ink);font-weight:650;
-  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
-.st-key-cov_side .study-facts {grid-template-columns:repeat(2,minmax(0,1fr));}
-.st-key-cov_side {border-left:1px solid var(--desk-rule);padding-left:clamp(12px,1.6vw,24px);}
-.st-key-cov_side [data-testid="stPills"] button {min-height:25px;padding:1px 7px;}
-.st-key-cov_side [data-testid="stPills"] button p {font-size:.76rem;}
-@media(max-width:680px) {
-  .st-key-cov_grid [data-testid="stHorizontalBlock"] {gap:3px;grid-template-columns:51px repeat(6,minmax(0,1fr));}
-  .st-key-cov_grid button {height:74px;}
-  .st-key-cov_grid button p {font-size:.66rem;}
-  .st-key-cov_grid [class*="st-key-cov_profile_"] button {padding-left:0;}
-  .st-key-cov_side {border-left:0;border-top:1px solid var(--desk-rule);padding:12px 0 0;}
-}
-</style>
-"""
+from ui.report_layout import count, esc, facts, section
+from quant_core.workbench.reports import SOURCE_ERRORS, source_issue
 
 
 def _month_label(record):
@@ -107,7 +60,7 @@ def _render_detail(settings, domain, day):
 
 @st.dialog("字段字典", width="large")
 def _field_dictionary(domain=None):
-    from ui.warehouse_health import render_field_dictionary
+    from ui.data_fields import render_field_dictionary
 
     render_field_dictionary(domain)
 
@@ -118,10 +71,18 @@ def _initial_day_link(today):
     st.session_state["_cov_link_checked"] = True
     domain = st.query_params.get("coverage_domain")
     raw_day = st.query_params.get("coverage_day")
+    raw_month=st.query_params.get("coverage_month")
+    if not raw_day and raw_month and domain in ("daily","opening_auction","minute_bars","lhb"):
+        try:
+            period=date.fromisoformat(raw_month+"-01")
+        except ValueError:
+            return
+        if 2012<=period.year<=today.year:
+            st.session_state.update(cov_year=period.year,cov_half="上半年" if period.month<=6 else "下半年")
+            _set_focus(domain,period.month,"profile" if st.query_params.get("mode")=="profile" else "day")
+        return
     if not raw_day and st.query_params.get("view") == "overview":
-        if domain == "finance":
-            st.session_state["cov_finance_open"] = True
-        elif domain in ("daily", "opening_auction", "minute_bars", "lhb"):
+        if domain in ("daily", "opening_auction", "minute_bars", "lhb"):
             _set_focus(domain, today.month, "profile")
         return
     if domain not in ("daily", "opening_auction", "minute_bars", "lhb") or not raw_day:
@@ -153,6 +114,7 @@ def _apply_day_link(settings, domain, day):
     })
     if st.query_params.get("coverage_audit") == "1":
         st.session_state[f"cov_audit_{domain}_{iso_day}"] = True
+    return True
 
 
 def _render_matrix(calendar, year, first_month, focus, mode):
@@ -177,7 +139,7 @@ def _render_matrix(calendar, year, first_month, focus, mode):
                 comparable = state not in ("outside", "unverified") and cell["expected"] is not None
                 ratio = f"{cell['received']}/{cell['expected']}" if comparable else "—"
                 column.button(
-                    f"{title}  \n{ratio}", key=f"cov_cell_{state}_{year}_{domain}_{month}",
+                    (ratio if state == "complete" else f"{title}  \n{ratio}"), key=f"cov_cell_{state}_{year}_{domain}_{month}",
                     type="primary" if mode == "day" and focus == (domain, month) else "secondary",
                     width="stretch", on_click=_set_focus, args=(domain, month),
                 )
@@ -286,8 +248,6 @@ def _render_month(settings, calendar, year, domain, month):
     record = calendar["months"][domain][month - 1]
     label = calendar["domains"][domain]
     section("交易日明细", f"{label} · {year} 年 {month} 月")
-    if domain == "daily":
-        st.caption("日线按历史归档与每日增量的实际交易日合并去重。")
     if record["status"] == "outside":
         st.caption("本月在该数据域采集范围之外。")
         return
@@ -295,8 +255,7 @@ def _render_month(settings, calendar, year, domain, month):
     if record["status"] == "unverified":
         st.warning("本月缺少可靠的日历或发布证据，暂不能判定缺几天。")
     else:
-        st.write(f"全月 {len(dates)} 个交易日，已到更新时点 {count(record['expected'])} 天，"
-                 f"其中已登记 {count(record['received'])} 天。")
+        st.caption(f"全月 {len(dates)} 日 · 到期已登记 {count(record['received'])}/{count(record['expected'])} 日")
         if record["missing_dates"]:
             st.caption("缺少日期 · " + "、".join(record["missing_dates"]))
         if record["pending_dates"]:
@@ -309,12 +268,11 @@ def _render_month(settings, calendar, year, domain, month):
     saved_day = st.session_state.get("cov_last_day", {}).get(day_key)
     if saved_day in dates:
         first_day = saved_day
-    day = st.pills(
-        "选择交易日查看股票", sorted(dates), required=True,
-        default=None if day_key in st.session_state else first_day,
-        format_func=lambda value: f"{value[-2:]} · {_date_status(value, record)}",
-        key=day_key, width="stretch", on_change=_close_detail,
-    )
+    if st.session_state.get(day_key) not in dates:
+        st.session_state[day_key] = first_day
+    day = st.selectbox("选择交易日查看股票", sorted(dates, reverse=True),
+                       format_func=lambda value: f"{value} · {_date_status(value, record)}",
+                       key=day_key, label_visibility="collapsed", on_change=_close_detail)
     if day is None:
         return
     st.session_state.setdefault("cov_last_day", {})[day_key] = day
@@ -327,10 +285,75 @@ def _render_month(settings, calendar, year, domain, month):
     return day
 
 
-def _toggle_finance():
-    st.session_state["cov_finance_open"] = not st.session_state.get("cov_finance_open", False)
-    if not st.session_state["cov_finance_open"] and st.session_state.get("cov_detail_context", {}).get("domain") == "finance":
-        _close_detail()
+def _open_coverage(domain=None, day=None, *, calendar=False):
+    _close_detail()
+    st.session_state.pop("_cov_link_checked", None)
+    if domain is None:
+        sync("数据与运维", view="overview")
+        return
+    sync("数据与运维", view="overview", coverage_domain=domain, coverage_day=day,
+         coverage_audit="1" if day else None, mode="day" if calendar else None,
+         coverage_month=datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m") if calendar else None)
+
+
+def operations_home(settings):
+    """The opening view never builds a calendar, a stock audit, or an index ranking."""
+    sync("数据与运维", view="overview")
+    _after_close_report(settings)
+    with st.container(horizontal=True, vertical_alignment="center", key="ops_tools"):
+        if st.button("交易日明细", key="cov_calendar", icon=":material/calendar_month:"):
+            _open_coverage("daily", calendar=True)
+            st.rerun()
+        if st.button("查字段", key="cov_fields_all", icon=":material/search:"):
+            _field_dictionary()
+        if st.button("数据范围", key="cov_ranges"):
+            from ui.warehouse_health import show_inventory
+            show_inventory(settings)
+    with st.container(key="cov_shortcuts", horizontal=True, gap="small"):
+        for domain, label in (("daily", "日线"), ("opening_auction", "开盘竞价"),
+                              ("minute_bars", "分钟线"), ("lhb", "龙虎榜"), ("finance", "财务与估值")):
+            key = "cov_finance_overview" if domain == "finance" else f"open_{domain}"
+            st.button(label, key=key, on_click=_open_coverage, args=(domain,), width="stretch")
+        with st.container(key="cov_ths_indices"):
+            if st.button("查看指数榜单", key="ths_indices_open", width="stretch"):
+                sync("数据与运维", view="ths-indices")
+                st.rerun()
+
+
+def _after_close_report(settings):
+    report, audit = {}, {}
+    try:
+        report = data_api.after_close_report(settings) or {}
+        if report:
+            audit = triage(report)
+            day = report["day"]
+            checks = report["days"].get(day, {})
+            # 放行历史传输并不代表当日数据通过严格核验。
+            ok = report["admission"].get("ready") is True and all(
+                checks.get(k, {}).get("ok") is True
+                for k in ("daily", "opening_auction", "minute_bars", "lhb", "ths")
+            )
+            headline = "五项通过" if ok else "仍有待核"
+            pending = audit["pending"]
+            tone = " attention" if pending or not ok else ""
+            st.html(f'<div class="ops-strip{tone}"><strong>上次巡检待核 {len(pending)} 条</strong>'
+                    f'<span>{esc(day)} · {headline} · 该日待核 {audit["today"]} 条</span></div>')
+            if pending:
+                latest = pending[0]
+                domain = {"plain": "minute_bars", "post": "minute_bars"}.get(latest["domain"], latest["domain"])
+                if domain in ("daily", "opening_auction", "minute_bars", "lhb"):
+                    st.button(f"核对最近异常 · {latest['day']} · {latest['category']}", key="jump_to_issue",
+                              on_click=_open_coverage, args=(domain, latest["day"]), type="primary")
+        else:
+            st.caption("还没有盘后巡检报告。可展开监控查看本地登记。")
+    except SOURCE_ERRORS as exc:
+        report, audit = {}, {}
+        st.warning("盘后巡检报告待核 · " + source_issue(exc))
+    with st.expander("盘后巡检与补库", key="after_close_audit", on_change="rerun") as panel:
+        if panel.open:
+            from ui.collection_monitor import render_monitor
+
+            render_monitor(settings, report, audit)
 
 
 @st.fragment
@@ -338,14 +361,28 @@ def render_research_coverage(settings):
     """展示月份登记情况；逐股核验仅在用户选择时读取当天证据。"""
     now = datetime.now(timezone(timedelta(hours=8)))
     link = _initial_day_link(now.date())
-    if link:
-        _apply_day_link(settings, *link)
-    st.html(_MATRIX_STYLE)
-    title, tools = st.columns([4, 1], vertical_alignment="center")
-    with title:
-        heading("研究数据总览", "沪深普通 A 股 · 交易日覆盖与逐股核验")
-    if tools.button("查字段", key="cov_fields_all", icon=":material/search:"):
-        _field_dictionary()
+    if link and not _apply_day_link(settings, *link):
+        st.warning("链接中的日期暂时无法核验，请核对日历和数据范围。")
+    finance = st.query_params.get("coverage_domain") == "finance"
+    with st.container(horizontal=True, vertical_alignment="center"):
+        if st.button("← 返回运维", key="cov_overview"):
+            _open_coverage()
+            st.rerun(scope="app")
+        if st.button("查字段", key="cov_fields_all", icon=":material/search:"):
+            _field_dictionary()
+        if st.button("返回月历" if finance else "财务与估值", key="cov_finance_switch"):
+            if finance:
+                sync("数据与运维", view="calendar")
+            else:
+                sync("数据与运维", view="overview", coverage_domain="finance")
+            _close_detail()
+            finance = not finance
+    if finance:
+        with st.container(key="cov_profile_panel_finance"):
+            _render_profile(settings, "finance", "财务与估值")
+            if st.session_state.get("cov_detail_context") == {"domain": "finance", "day": None}:
+                _render_detail(settings, "finance", None)
+        return
 
     left, right = st.columns([3, 2], gap="medium")
     active_detail = None
@@ -364,15 +401,15 @@ def render_research_coverage(settings):
             st.warning("交易日覆盖暂时不可用 · " + source_issue(exc))
             calendar = None
         if calendar is not None:
-            st.caption("点数据名称看全期总览，点月份看交易日。每格显示已登记 / 应有交易日数。")
+            st.caption("已登记 / 到期交易日 · 点月份查明细，登记不代表逐股齐全。")
             domain, month = st.session_state.get("cov_focus", ("daily", now.month))
             if not first_month <= month < first_month + 6:
                 month = first_month + (month - 1) % 6
             mode = st.session_state.get("cov_mode", "day")
             _render_matrix(calendar, year, first_month, (domain, month), mode)
-            st.caption("当天有发布记录即计入已登记。逐只股票是否齐全，可在所选交易日核验。")
-            st.caption(f"比较截至 {calendar['as_of']} · 北京时间 20:30 起，当日尚无发布记录计为缺日。"
-                       f" · {calendar['calendar_source']}")
+            with st.expander("登记口径与日历"):
+                st.caption(f"截至 {calendar['as_of']} · {calendar['calendar_source']}。北京时间 20:30 后未发布计为缺日。")
+                st.caption("日线按历史归档与每日增量的实际交易日合并去重。")
             for issue in calendar["issues"]:
                 st.caption(str(issue))
     with right:
@@ -388,30 +425,11 @@ def render_research_coverage(settings):
                 if day is not None:
                     active_detail = {"domain": domain, "day": day}
 
+    if calendar is not None:
+        pinned_day=active_detail.get("day") if active_detail else None
+        sync("数据与运维",view="overview",coverage_domain=domain,coverage_day=pinned_day,
+             coverage_month=f"{year:04d}-{month:02d}",mode=mode,
+             coverage_audit="1" if pinned_day and st.session_state.get(f"cov_audit_{domain}_{pinned_day}") else None)
     if active_detail and active_detail == st.session_state.get("cov_detail_context"):
         with st.container(border=True):
             _render_detail(settings, **active_detail)
-
-    st.divider()
-    with st.container(key="cov_ths_indices"):
-        label, action = st.columns([3, 1], vertical_alignment="center")
-        with label:
-            section("同花顺板块与指数")
-            st.caption("指数涨跌、涨停家数与成分股名单")
-        if action.button("查看指数榜单", key="ths_indices_open", icon=":material/leaderboard:"):
-            st.query_params.from_dict({"page": "数据与运维", "view": "ths-indices"})
-            st.rerun(scope="app")
-
-    st.divider()
-    label, action = st.columns([3, 1], vertical_alignment="center")
-    with label:
-        section("财务与估值")
-        st.caption("报告期、公告披露时间与财务版本")
-    finance_open = st.session_state.get("cov_finance_open", False)
-    action.button("收起总览" if finance_open else "查看总览", key="cov_finance_overview",
-                  on_click=_toggle_finance)
-    if finance_open:
-        with st.container(key="cov_profile_panel_finance", border=True):
-            _render_profile(settings, "finance", "财务与估值")
-            if st.session_state.get("cov_detail_context") == {"domain": "finance", "day": None}:
-                _render_detail(settings, "finance", None)

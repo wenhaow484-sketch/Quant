@@ -7,7 +7,9 @@ from quant_core.forward_selection_campaign import status
 
 
 def show_finance_inputs(reader, deployment):
-    with st.expander('五因子前瞻输入与对照登记'):
+    with st.expander('五因子前瞻输入与对照登记', key='finance-forward-inputs', on_change='rerun') as panel:
+        if not panel.open:
+            return
         scopes={'readiness':'登记准入','registered':'正式预测','input_only':'输入核验'}
         forecasts={'missing':'到期缺失','on_time':'已提交','pending':'待提交','source_gap':'待提交','inputs_ready':'待提交'}
         labels={'same_day_market_cap_missing':'未收到信号日市值','same_day_cap_crosscheck_missing':'同日市值缺少独立复核',

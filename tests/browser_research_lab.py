@@ -14,7 +14,7 @@ sys.path[:0]=[str(ROOT),str(ROOT/'src')]
 from quant_core.config import load_settings
 from quant_core.lab_store import LabStore
 from ui.lab_results import LabArchive
-from ui.report_sources import account
+from quant_core.workbench.reports import account
 from ui.study_catalog import Catalog,dated_labels
 
 
@@ -22,19 +22,32 @@ def choose(page,label,value,*,container=None):
     widget = container if container is not None else page
     data_domains = {'最新收盘数据':'daily', '开盘集合竞价':'opening_auction', '1 分钟行情':'minute_bars',
                     '分钟行情':'minute_bars', '龙虎榜':'lhb', '财务与估值':'finance'}
+    if label == "质量视图" and value == "历史行情因子":
+        page.locator(".st-key-workbench_page").get_by_text("因子研究", exact=True).click()
+        choose(page, "因子库视图", "行情公式")
+        if not page.locator(".st-key-back_to_formula").is_visible():
+            page.get_by_role("button", name="历史行情覆盖与早期验收").click()
+        expect(page.get_by_role("heading", name="行情因子覆盖时间轴")).to_be_visible(timeout=35000)
+        return
     if label == '质量视图' and value in data_domains:
         domain = data_domains[value]
+        page.locator(".st-key-workbench_page").get_by_text("数据与运维", exact=True).click()
         back = page.get_by_role('button', name='← 返回研究数据总览', exact=True)
         if back.is_visible():
             back.click()
         detail = page.locator(f'.st-key-cov_detail_{domain}_all').get_by_role('button').first
-        key = 'cov_finance_overview' if domain == 'finance' else f'cov_profile_{domain}'
+        key = "cov_finance_overview" if domain == "finance" else f"open_{domain}"
+        if not detail.is_visible() and page.locator(".st-key-cov_overview").is_visible():
+            page.locator(".st-key-cov_overview button").click()
         if not detail.is_visible():
             page.locator('.st-key-' + key).get_by_role('button').first.click()
         if '收起' not in detail.inner_text():
             detail.click()
         return
-    if label in ('因子库视图','质量视图','查看因子证据'):
+    if label == "因子库视图":
+        from ui.navigation import FACTOR_VIEWS, SHORT_TITLES
+        value = next((SHORT_TITLES[k] for k, name in FACTOR_VIEWS.items() if name == value), value)
+    if label in ('因子库视图','质量视图','查看因子证据','实验区视图'):
         group=widget.get_by_role('radiogroup',name=label,exact=True)
         group.get_by_text(value,exact=True).click()
         expect(group.get_by_role('radio',name=value,exact=True)).to_be_checked()
@@ -112,8 +125,7 @@ def train_in_browser(page,port,template,name):
     result=store.result(key)['results'][0]
     assert result['prediction']['algorithm']=='Ridge' and result['prediction']['horizon']==5
     page.get_by_role('button',name='查看模型评价').click()
-    page.get_by_role('button',name='管理训练版本').click()
-    page.get_by_role('button',name='修改训练版本名称').click()
+    page.get_by_role('button',name='改名',exact=True).click()
     dialog=page.get_by_role('dialog')
     dialog.get_by_role('textbox',name='训练版本名称').fill('网页重命名 · '+name)
     dialog.get_by_role('button',name='保存名称').click()
@@ -179,6 +191,7 @@ def run(port,directory,train_template=None,source_run=None):
         else:
             page.keyboard.press('Enter')
         expect(page.get_by_text('2025-01-02 至 2025-02-28',exact=False)).to_be_visible()
+        page.get_by_text('交易费用与滑点',exact=True).click()
         page.get_by_text('分段费率与成交示例',exact=True).click()
         changes=page.get_by_role('spinbutton',name='费用变更次数')
         changes.fill('1')

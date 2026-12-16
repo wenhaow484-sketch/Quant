@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from ui.report_layout import count, facts, grid_table, section
-from ui.report_sources import SOURCE_ERRORS, source_issue
+from quant_core.workbench.reports import SOURCE_ERRORS, source_issue
 
 
 FIELDS = {
@@ -117,21 +117,12 @@ def security_detail(rows, day):
 
 
 def _historical_day(settings, day):
-    from quant_core.data_api import read_pinned_parquet
-    from quant_core.market_factor_store import current_market
-    from quant_core.published_experiments import PublicationReader
-
-    _, market = current_market(settings)
-    month = (market or {}).get("months", {}).get(day[:7])
-    if not month or day not in month["calendar"]:
+    from quant_core.workbench.coverage import archived_prices
+    archived = archived_prices(settings,day)
+    if archived is None:
         st.info(f"{day} 在历史日线与每日更新中均无已发布明细。")
         return
-    ref = month["data"]
-    source = PublicationReader(settings).file(ref)
-    fields = ("trade_date", "stock_code", "close", "open", "high", "low", "volume_shares",
-              "amount_cny", "open_post", "close_post", "trade_status_native", "is_st", "is_suspended")
-    frame = read_pinned_parquet(source, columns=fields)
-    rows = frame.loc[pd.to_datetime(frame.trade_date).eq(pd.Timestamp(day))]
+    rows,ref = archived
     if rows.empty:
         st.warning(f"{day} 列在月度交易日历中，归档内没有该日证券明细。")
         return

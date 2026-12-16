@@ -7,7 +7,7 @@ from ui.stock_notes import stock_frame
 
 from quant_core.config import PROJECT_ROOT
 from quant_core.early_financial_live import current
-from quant_core.workbench_api import readonly_connection
+from quant_core.workbench.coverage import financial_days,financial_gaps
 
 
 def show_early_financial_inputs(reader,key='early_financial_inputs'):
@@ -48,25 +48,14 @@ def show_early_financial_inputs(reader,key='early_financial_inputs'):
         st.write(f"{totals['identity_days']:,} 个历史证券日 · 正市值 {totals['positive_cap']:,} · "
                  f"同报告期三表字段齐全 {totals['three_statements']:,} · 资产勾稽超差 {totals['balance_failed']:,}")
         st.caption('以当月历史身份日为分母。财报公告次日可用，报告期距当日最多 250 天。金额和市值为供应商事后回补，覆盖数只用于数据验收。')
-        with readonly_connection() as con:
-            daily=con.read_parquet(str(reader.file(item['outputs']['daily']))).order('trade_date').df()
-            out=daily[['trade_date','identity_days','positive_cap','recent_report','three_statements','balance_failed',
-                       'identity_unverified','same_day_conflict']].copy()
-            out.columns=['交易日','历史证券日','正市值','近期已披露','三表字段齐全','资产勾稽超差','未核实身份','同日版本冲突']
-            st.dataframe(out,hide_index=True,width='stretch')
-            dates=daily.trade_date.dt.strftime('%Y-%m-%d').tolist()
-            day=st.selectbox('核对财务缺口日期',dates,index=len(dates)-1,key=key+'_day_'+month)
-            result=con.execute("""
-              SELECT stock_code AS 证券代码, security_id AS 证券身份, market_cap AS 同日市值,
-                     report_period AS 报告期, announced_on AS 供应商公告日, last_retrieved_at AS 实际接收,
-                     total_assets-total_equity-total_liabilities AS 资产勾稽差额
-              FROM read_parquet(?) WHERE trade_date=CAST(? AS DATE) AND
-                  (identity_unverified OR market_cap IS NULL OR NOT isfinite(market_cap) OR market_cap<=0 OR
-                   report_period IS NULL OR same_day_conflict OR net_profit IS NULL OR parent_profit IS NULL OR
-                   total_assets IS NULL OR operating_cashflow IS NULL OR parent_equity IS NULL OR
-                   abs(total_assets-total_equity-total_liabilities)>.031)
-              ORDER BY security_id LIMIT 100
-            """,[str(reader.file(item['outputs']['identity_days'])),day]).df()
+        daily=financial_days(reader,item)
+        out=daily[['trade_date','identity_days','positive_cap','recent_report','three_statements','balance_failed',
+                   'identity_unverified','same_day_conflict']].copy()
+        out.columns=['交易日','历史证券日','正市值','近期已披露','三表字段齐全','资产勾稽超差','未核实身份','同日版本冲突']
+        st.dataframe(out,hide_index=True,width='stretch')
+        dates=daily.trade_date.dt.strftime('%Y-%m-%d').tolist()
+        day=st.selectbox('核对财务缺口日期',dates,index=len(dates)-1,key=key+'_day_'+month)
+        result=financial_gaps(reader,item,day)
         if result.empty:
             st.caption('所选日期未发现上述覆盖或勾稽缺口。')
         else:

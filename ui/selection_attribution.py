@@ -6,7 +6,8 @@ from ui.stock_notes import stock_frame
 from quant_core.config import PROJECT_ROOT
 from quant_core.lab_benchmark import planned_buy_mask
 
-from ui.report_sources import parquet
+from quant_core.workbench.studies import deployment_status
+from quant_core.workbench import accounts
 from ui.components import value_label
 from ui.security_attribution import show_securities
 from ui.selection_style import show_style
@@ -19,9 +20,9 @@ def show_attribution(reader,account,phase,key):
         return
     benchmark=account.get('benchmark') or {}
     st.subheader('选股、成交和仓位归因')
-    ranks=parquet(reader.file(outputs['ranking']),order='ORDER BY date')
+    ranks=accounts.rankings(reader.file(outputs['ranking']))
     def phase_rows(ref):
-        return parquet(reader.file(ref),where='WHERE phase=?',params=[int(phase)])
+        return accounts.phase_rows(reader.file(ref),phase)
     orders=phase_rows(outputs['orders'])
     buys=orders.loc[orders.side.eq('buy')]
     successful=buys.status.eq('simulated')
@@ -49,34 +50,44 @@ def show_attribution(reader,account,phase,key):
     if len(reasons):
         reasons.insert(0,'买入未成交原因',reasons['状态代码'].map(lambda code:value_label('status',code)))
         st.dataframe(reasons,hide_index=True,width='stretch')
-    with st.expander('逐日计划、成交与损益'):
-        daily=nav.set_index('date')[['cash','equity','costs']].copy()
-        for label,items in [('选中',buys),('计划买入',buys.loc[planned]),('实际成交',buys.loc[successful])]:
-            daily[label]=items.groupby('date').size().reindex(daily.index,fill_value=0)
-        daily['股票仓位']=1-daily.cash/daily.equity
-        daily['日净收益']=daily.equity/daily.equity.shift(fill_value=account['contract']['initial_cash'])-1
-        st.dataframe(daily.rename(columns={'cash':'现金','equity':'净资产','costs':'费用及滑点'}).rename_axis('估值日'),
-                     width='stretch')
-    with st.expander('候选分母与期末未退出持仓'):
-        dates=ranks.signal_date.dt.strftime('%Y-%m-%d').tolist()
-        day=st.selectbox('核对信号日',dates,index=len(dates)-1,key='selection-date-'+key)
-        counts=parquet(reader.file(outputs['candidate_coverage']),where='WHERE trade_date=CAST(? AS DATE)',params=[day])
-        st.dataframe(counts.rename(columns={'factor':'因子','entry_candidates':'当日可入池','entry_factor_valid':'入池中因子可用',
-                'scored_candidates':'最终评分','scored_factor_valid':'评分池中可用'}),hide_index=True,width='stretch')
-        held=phase_rows(outputs['terminal_holdings'])
-        if held.empty:
-            st.caption('截止日空仓')
-        else:
-            st.dataframe(stock_frame(held[['stock_code','due_date','not_yet_due','suspended','stale','overdue','exit_status','value']].rename(columns={
-                'stock_code':'证券','due_date':'计划退出日','not_yet_due':'未到期','suspended':'停牌','stale':'沿用旧估值',
-                'overdue':'到期未退出','exit_status':'当日卖出状态','value':'估值（元）'})),hide_index=True,width='stretch')
+    fills=st.expander('逐日计划、成交与损益', key='fills-open-'+key, on_change='rerun')
+    if fills.open:
+        with fills:
+            daily=nav.set_index('date')[['cash','equity','costs']].copy()
+            for label,items in [('选中',buys),('计划买入',buys.loc[planned]),('实际成交',buys.loc[successful])]:
+                daily[label]=items.groupby('date').size().reindex(daily.index,fill_value=0)
+            daily['股票仓位']=1-daily.cash/daily.equity
+            daily['日净收益']=daily.equity/daily.equity.shift(fill_value=account['contract']['initial_cash'])-1
+            st.dataframe(daily.rename(columns={'cash':'现金','equity':'净资产','costs':'费用及滑点'}).rename_axis('估值日'),
+                         width='stretch')
+    denominator=st.expander('候选分母与期末未退出持仓', key='denominator-open-'+key, on_change='rerun')
+    if denominator.open:
+        with denominator:
+            dates=ranks.signal_date.dt.strftime('%Y-%m-%d').tolist()
+            day=st.selectbox('核对信号日',dates,index=len(dates)-1,key='selection-date-'+key)
+            counts=accounts.candidates(reader.file(outputs['candidate_coverage']),day)
+            st.dataframe(counts.rename(columns={'factor':'因子','entry_candidates':'当日可入池','entry_factor_valid':'入池中因子可用',
+                    'scored_candidates':'最终评分','scored_factor_valid':'评分池中可用'}),hide_index=True,width='stretch')
+            held=phase_rows(outputs['terminal_holdings'])
+            if held.empty:
+                st.caption('截止日空仓')
+            else:
+                st.dataframe(stock_frame(held[['stock_code','due_date','not_yet_due','suspended','stale','overdue','exit_status','value']].rename(columns={
+                    'stock_code':'证券','due_date':'计划退出日','not_yet_due':'未到期','suspended':'停牌','stale':'沿用旧估值',
+                    'overdue':'到期未退出','exit_status':'当日卖出状态','value':'估值（元）'})),hide_index=True,width='stretch')
 
 
 def show_study_comparison(reader,study,key,end):
     release=json.loads((PROJECT_ROOT/'config/selection_release_v1.json').read_text(encoding='utf8'))
     if study!=release['study']:
         return
-    st.subheader('同池基准与模型增量')
+    with st.expander('同池基准与模型增量', key='study-comparison-'+key, on_change='rerun') as panel:
+        if panel.open:
+            _show_comparison(reader,release,key,end)
+
+
+def _show_comparison(reader,release,key,end):
+    study=release['study']
     windows=['historical','pilot']
     window=st.radio('对照窗口',windows,index=int(end<='2023-10-31'),horizontal=True,key='window-'+key,
         format_func=lambda v:'季度扩展 · 441 日' if v=='historical' else '固定窗口 · 60 日')
@@ -97,27 +108,29 @@ def show_study_comparison(reader,study,key,end):
         stats.append(row)
     st.dataframe(stats,hide_index=True,width='stretch')
     st.caption('每个交易日先对相同起点配对，再对时间序列分块抽样。1 个基点等于 0.01 个百分点。')
-    with st.expander('分季度差异与持仓暴露'):
-        quarters={p['left']+' − '+p['right']:p['quarters'] for p in report['paired']}
-        st.dataframe((pd.DataFrame(quarters)*10000).round(2).rename_axis('季度 · 日均基点'),width='stretch')
-        if window=='historical':
-            exposure=reader.json(release['exposure'])
-            if exposure['historical']!=release['historical']:
-                raise ValueError('持仓暴露与历史报告版本不符')
-            day=st.selectbox('暴露估值日',exposure['checkpoints'],index=len(exposure['checkpoints'])-1,key='exposure-'+key)
-            table=[]
-            for name,phases in exposure['exposures'][day].items():
-                frame=pd.DataFrame(phases)
-                v=frame.drop(columns='sector_stock_weights').median()
-                sectors=pd.DataFrame(frame.sector_stock_weights.tolist()).fillna(0).mean().nlargest(3)
-                table.append({'方法':name,'持仓市值中位数（亿元）':round(v.median_cap_cny/1e8,2),
-                    '前五只占股票仓位':f'{v.top5_stock_weight:.1%}','持股 HHI':round(v.stock_hhi,4),
-                    '市值未知':f'{v.cap_unknown:.1%}','行业未知':f'{v.industry_unknown:.1%}',
-                    '平均权重前三行业':'、'.join(f'{k} {n:.1%}' for k,n in sectors.items())})
-            st.dataframe(table,hide_index=True,width='stretch')
-            market=exposure['candidate_cap'][day]
-            st.caption(f"当日冻结候选 {market['candidates']:,} 只，已知市值 {market['known_caps']:,} 只，"
-                       f"中位数 {market['median_cap_cny']/1e8:.2f} 亿元。行业和市值用于事后归因；历史可得日待核。")
+    exposure_panel=st.expander('分季度差异与持仓暴露', key='quarters-open-'+key, on_change='rerun')
+    if exposure_panel.open:
+        with exposure_panel:
+            quarters={p['left']+' − '+p['right']:p['quarters'] for p in report['paired']}
+            st.dataframe((pd.DataFrame(quarters)*10000).round(2).rename_axis('季度 · 日均基点'),width='stretch')
+            if window=='historical':
+                exposure=reader.json(release['exposure'])
+                if exposure['historical']!=release['historical']:
+                    raise ValueError('持仓暴露与历史报告版本不符')
+                day=st.selectbox('暴露估值日',exposure['checkpoints'],index=len(exposure['checkpoints'])-1,key='exposure-'+key)
+                table=[]
+                for name,phases in exposure['exposures'][day].items():
+                    frame=pd.DataFrame(phases)
+                    v=frame.drop(columns='sector_stock_weights').median()
+                    sectors=pd.DataFrame(frame.sector_stock_weights.tolist()).fillna(0).mean().nlargest(3)
+                    table.append({'方法':name,'持仓市值中位数（亿元）':round(v.median_cap_cny/1e8,2),
+                        '前五只占股票仓位':f'{v.top5_stock_weight:.1%}','持股 HHI':round(v.stock_hhi,4),
+                        '市值未知':f'{v.cap_unknown:.1%}','行业未知':f'{v.industry_unknown:.1%}',
+                        '平均权重前三行业':'、'.join(f'{k} {n:.1%}' for k,n in sectors.items())})
+                st.dataframe(table,hide_index=True,width='stretch')
+                market=exposure['candidate_cap'][day]
+                st.caption(f"当日冻结候选 {market['candidates']:,} 只，已知市值 {market['known_caps']:,} 只，"
+                           f"中位数 {market['median_cap_cny']/1e8:.2f} 亿元。行业和市值用于事后归因；历史可得日待核。")
     if window=='historical':
         try:
             show_securities(reader, release['historical'], key)
@@ -131,16 +144,14 @@ def show_study_comparison(reader,study,key,end):
         show_finance_inputs(reader, release['deployment'])
     except (OSError,ValueError) as error:
         st.warning(f'五因子前瞻回执无法核验（{type(error).__name__}），请检查本地发布版本。')
-    with st.expander('三动量前瞻留档进度'):
+    with st.expander('三动量前瞻留档进度', key='deployment-'+key, on_change='rerun') as panel:
+        if not panel.open:
+            return
         plan=reader.json(release['deployment'])
-        folder=reader.file(release['deployment']).parent/'status'
-        latest=max(folder.glob('*.json'),default=None)
-        if latest is None:
+        status=deployment_status(reader,release)
+        if status is None:
             st.info('已登记 20 个决策日，等待首次状态发布。')
             return
-        status=reader.json(json.loads(latest.read_text(encoding='utf8')))
-        if status['deployment']!=release['deployment']:
-            raise ValueError('前瞻状态与模型登记不符')
         counts=status['counts']
         st.write(f"已登记 {status['expected']} 日 · 准时 {counts['on_time']} · 迟到 {counts['late']} · "
                  f"缺失 {counts['missing']} · 接收窗口内 {counts['due']} · 待开始 {counts['pending']}")

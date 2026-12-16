@@ -9,8 +9,9 @@ import streamlit as st
 from quant_core.cross_section import FEATURE_METHODS, TARGET_METHODS
 from quant_core.lab_tasks import read_log, request_cancel
 from quant_core.lab_store import LabStore
-from quant_core.published_experiments import PublicationReader
-from ui.report_sources import parquet
+from quant_core.infra.publication import PublicationReader
+from quant_core.workbench.reports import parquet
+from quant_core.workbench.accounts import phase_rows
 from ui.view_state import select
 
 
@@ -133,6 +134,6 @@ def benchmark_view(reader, account, key, store):
             'period':'期间', 'days':'交易日', 'strategy_return':'账户收益', 'benchmark_return':'指数收益',
             'return_difference':'收益差（百分点）', 'relative_return':'相对净值收益',
             'tracking_error':'年化跟踪误差', 'information_ratio':'信息比率'}), hide_index=True, width='stretch')
-        curve = parquet(reader.file(benchmark['nav']), where='WHERE phase=?', params=[int(phase)], order='ORDER BY date')
+        curve = phase_rows(reader.file(benchmark['nav']),phase,ordered=True)
         curve = curve.rename(columns={'date':'交易日','strategy_nav':'账户净值','benchmark_nav':'指数净值','relative_nav':'相对净值'})
         st.line_chart(curve, x='交易日', y=['账户净值','指数净值','相对净值'])

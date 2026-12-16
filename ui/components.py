@@ -153,3 +153,15 @@ def capacity_risk_banner(
     else:
         st.info(message)
     return realism
+
+
+def research_evidence(*, version, sample, capacity, benchmark, mode="历史研究"):
+    """Keep the qualification of a result in the same visual block as its value."""
+    from html import escape
+    fields = [("数据与版本",version),("样本边界",sample),("成交容量",capacity),("对照基准",benchmark)]
+    cells = "".join(
+        f"<div><dt>{label}</dt><dd>{escape(str(value or '证据待核'))}</dd></div>"
+        for label,value in fields
+    )
+    st.html(f'<section class="research-evidence" aria-label="研究证据">'
+            f'<strong>{escape(str(mode))}</strong><dl>{cells}</dl></section>')

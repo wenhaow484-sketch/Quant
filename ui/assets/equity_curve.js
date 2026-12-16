@@ -16,6 +16,7 @@ export default function render({data,parentElement,setStateValue}) {
   const first=indexOf(selection.start),last=indexOf(selection.end);
   const range=same?[Number(prior.dataset.left),Number(prior.dataset.right)]:
     first>=0&&last>=first?[first,last]:[0,records.length-1];
+  const expanded = same && root.querySelector('.book details')?.open;
   root.replaceChildren();
   const el=(tag,cls,text)=>{const t=document.createElement(tag);if(cls)t.className=cls;if(text!==undefined)t.textContent=text;return t;};
   const wrap=el('div','surface'), legend=el('div','legend'), canvas=el('canvas','curve'),tip=el('div','tip'),book=el('div','book');
@@ -27,7 +28,7 @@ export default function render({data,parentElement,setStateValue}) {
   canvas.tabIndex=0;canvas.setAttribute('role','application');canvas.setAttribute('aria-label','净值曲线，左右方向键移日期，回车固定，拖动缩放，双击还原');
   canvas.dataset.account=data.account;canvas.dataset.view=data.viewKey;canvas.dataset.content=content;
   canvas.publish=setStateValue;tip.setAttribute('role','tooltip');
-  wrap.append(legend,canvas,el('div','caption','悬停查看持仓，点击固定日期。拖动缩放，双击恢复完整区间。'),tip,book);root.append(wrap);
+  wrap.append(legend,canvas,el('div','caption','点选查持仓和成交 · 拖动缩放 · 双击还原'),tip,book);root.append(wrap);
   let pinned=saved?records.findIndex(r=>r.date===saved):0;if(pinned<0)pinned=0;
   let [lo,hi]=range, hover=null,down=null;
   const persist=()=>canvas.publish('selection',{account:data.account,date:records[pinned].date,start:records[lo].date,end:records[hi].date});
@@ -46,27 +47,34 @@ export default function render({data,parentElement,setStateValue}) {
     const y=v=>top+(max-v)/(max-min)*(h-bottom-top);
     c.font='12px "Segoe UI", sans-serif';c.textBaseline='middle';
     for(let j=0;j<5;j++){const val=min+j/4*(max-min);const level=y(val);
-      c.strokeStyle='#dfe5da';c.lineWidth=1;c.beginPath();c.moveTo(left,level);c.lineTo(w-right,level);c.stroke();
-      c.fillStyle='#58705d';c.fillText(val.toFixed(2),3,level);}
+      c.strokeStyle='#e0e8eb';c.lineWidth=1;c.beginPath();c.moveTo(left,level);c.lineTo(w-right,level);c.stroke();
+      c.fillStyle='#516370';c.fillText(val.toFixed(2),3,level);}
     const ticks=w<520?3:6;
     for(let j=0;j<ticks;j++){const i=Math.round(lo+(hi-lo)*j/(ticks-1));const txt=records[i].date;
       c.fillText(txt,Math.max(2,Math.min(w-c.measureText(txt).width-1,x(i,w)-c.measureText(txt).width/2)),h-10);}
     const line=(fn,color,dash)=>{c.beginPath();c.strokeStyle=color;c.lineWidth=2;c.setLineDash(dash);
       for(let i=lo;i<=hi;i++){const px=x(i,w),py=y(fn(i));if(i===lo)c.moveTo(px,py);else c.lineTo(px,py);}c.stroke();c.setLineDash([]);};
     if(data.index)line(i=>data.index[i],'#aa7343',[5,3]);
-    line(i=>records[i].nav,'#176452',[]);
+    line(i=>records[i].nav,'#086d67',[]);
     const i=hover??pinned;
-    if(i>=lo && i<=hi){const px=x(i,w);c.strokeStyle='#658170';c.lineWidth=1;c.setLineDash([3,3]);c.beginPath();c.moveTo(px,top);c.lineTo(px,h-bottom);c.stroke();c.setLineDash([]);
-      c.fillStyle='#175841';c.beginPath();c.arc(px,y(records[i].nav),4,0,2*Math.PI);c.fill();}
+    if(i>=lo && i<=hi){const px=x(i,w);c.strokeStyle='#526779';c.lineWidth=1;c.setLineDash([3,3]);c.beginPath();c.moveTo(px,top);c.lineTo(px,h-bottom);c.stroke();c.setLineDash([]);
+      c.fillStyle='#086d67';c.beginPath();c.arc(px,y(records[i].nav),4,0,2*Math.PI);c.fill();}
   }
   function makeTable(labels,rows) {
     const outer=el('div','book-scroll'),t=el('table'),thead=t.createTHead(),header=thead.insertRow();
     labels.forEach(v=>header.append(el('th','',v)));
     const tb=t.createTBody();rows.forEach(row=>{const tr=tb.insertRow();row.forEach(v=>tr.append(el('td','',v)));});outer.append(t);return outer;
   }
-  function detail(i) {
+  function detail(i, open=true) {
     const r=records[i];canvas.dataset.date=r.date;book.replaceChildren();
-    book.append(el('h3','',r.date+'　账户明细'),el('p','','收盘资产 '+money(r.equity)+' 元　现金 '+money(r.cash)+' 元　锁仓市值 '+money(r.locked)+' 元'));
+    const day=el('details');
+    const positions=r.holdings===null?'持仓待核':r.holdings.length?'持仓 '+r.holdings.length+' 只':'空仓';
+    const fills=r.orders===null?'成交待核':'成交 '+r.orders.length+' 笔';
+    const alerts=r.holdings?.some(h=>h.stale||h.overdue)||r.holdings===null||r.orders===null;
+    day.open=Boolean(open||alerts);
+    day.append(el('summary','',r.date+'　'+positions+' · '+fills),
+      el('p','','收盘资产 '+money(r.equity)+' 元　现金 '+money(r.cash)+' 元　锁仓市值 '+money(r.locked)+' 元'));
+    book.append(day);
     const cols=el('div','twocol'), holdings=el('div'),orders=el('div');
     holdings.append(el('h4','','收盘持仓'));orders.append(el('h4','','当日成交'));
     if(r.holdings===null) holdings.append(el('p','','持仓账本待核 · '+data.issues.holdings));
@@ -77,7 +85,7 @@ export default function render({data,parentElement,setStateValue}) {
     else if(!r.orders.length)orders.append(el('p','','当日无成交。'));
     else orders.append(makeTable(['证券','方向','股数','成交额（元）','费用','滑点'],r.orders.map(o=>
       [stock(o.code),o.side==='buy'?'买入':'卖出',o.units.toLocaleString('zh-CN'),money(o.gross),money(o.fee),money(o.slippage)])));
-    cols.append(holdings,orders);book.append(cols);
+    cols.append(holdings,orders);day.append(cols);
   }
   function show(i,cx,cy) {
     const r=records[i], txt=[r.date+'　成本后净值 '+number(r.nav),'现金 '+money(r.cash)+' 元'];
@@ -102,6 +110,6 @@ export default function render({data,parentElement,setStateValue}) {
       const rect=canvas.getBoundingClientRect();show(hover,rect.left+x(hover,rect.width),rect.top+20);draw();}
   };
   canvas.drawCurve=draw;
-  detail(pinned);draw();const observer=new ResizeObserver(draw);observer.observe(canvas);
+  detail(pinned,expanded || false);draw();const observer=new ResizeObserver(draw);observer.observe(canvas);
   return ()=>observer.disconnect();
 }

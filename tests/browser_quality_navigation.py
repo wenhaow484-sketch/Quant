@@ -9,8 +9,8 @@ from browser_record_names import main
 from browser_research_lab import choose
 from quant_core.market_factor_store import current_market
 from quant_core.published_experiments import PublicationReader
-from ui.market_factor_sources import REASON_LABELS, release_refs
-from ui.report_sources import QualityIndex, REASONS, current_finance_version
+from quant_core.workbench.market import REASON_LABELS, release_refs
+from quant_core.workbench.reports import QualityIndex, REASONS, current_finance_version
 
 
 def check(origin, store):
@@ -34,8 +34,13 @@ def check(origin, store):
         expect(matrix).to_be_visible()
         desktop_y = round(matrix.bounding_box()['y'])
         choose(desktop, '时间轴年份', month[:4])
+        # The native input changes before its server callback. Require the actual 2019 data first.
+        target = desktop.locator(f'button[data-factor="mom_5"][data-month="{month}"]')
+        expect(target).to_be_visible(timeout=35000)
+        assert store.view('quality/market/latest')['year'] == month[:4]
         desktop.reload()
         expect(year).to_have_value(month[:4], timeout=35000)
+        expect(target).to_be_visible(timeout=35000)
         choose(desktop, '时间轴年份', '全部历史')
         expect(desktop.locator('button[data-factor="mom_5"][data-month="2012-01"]')).to_be_visible()
         desktop.get_by_text('版本与口径', exact=True).click()

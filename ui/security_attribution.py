@@ -7,7 +7,7 @@ from ui.stock_notes import stock_frame,stock_text
 
 from quant_core.config import PROJECT_ROOT
 from ui.components import value_label
-from ui.report_sources import parquet
+from quant_core.workbench import accounts
 
 
 LABELS = {'stock_code':'交易代码','security_id':'证券身份','common':'共同持股差','xgb_only':'XGBoost 独有',
@@ -15,11 +15,14 @@ LABELS = {'stock_code':'交易代码','security_id':'证券身份','common':'共
 
 
 def show_securities(reader, historical, key):
+    panel=st.expander('逐股盈亏与原始订单', key='security-open-'+key, on_change='rerun')
+    if not panel.open:
+        return
     pin = json.loads((PROJECT_ROOT/'config/security_attribution_release_v1.json').read_bytes())
     report = reader.json(pin)
     if report['historical'] != historical or report['arms'] != ['XGBoost','IdentityHash']:
         raise ValueError('逐股归因与当前历史对照不同版')
-    with st.expander('逐股盈亏与原始订单'):
+    with panel:
         quarters = report['quarters']
         table = pd.DataFrame({q:v['basis_points'] for q,v in quarters.items()}).T
         st.dataframe(table[list(LABELS)[2:]].rename(columns=LABELS).round(3).rename_axis('季度'),
@@ -28,12 +31,7 @@ def show_securities(reader, historical, key):
         q = st.selectbox('逐股归因季度',list(quarters),index=list(quarters).index('2026Q2'),key='sq-'+key)
         v = quarters[q]
         phase = st.selectbox('逐股归因起点',['全部']+list(range(v['phase_days']//v['days'])),key='sp-'+key)
-        if phase=='全部':
-            stocks = parquet(reader.file(v['stocks']))
-        else:
-            cols = ','.join(f'sum({a})*10000/{int(v["days"])} AS {a}' for a in ('common','xgb_only','hash_only','cost','net'))
-            stocks = parquet(reader.file(v['details']),select='security_id,last(stock_code ORDER BY date) stock_code,'+cols,
-                             where='WHERE phase=? GROUP BY security_id',params=[phase])
+        stocks=accounts.contribution_by_stock(reader,v,phase)
         stocks = stocks.assign(magnitude=stocks.net.abs()).sort_values(
             ['magnitude','security_id'],ascending=[False,True]).reset_index(drop=True)
         if stocks.empty:
@@ -51,28 +49,19 @@ def show_securities(reader, historical, key):
         st.dataframe(stock_frame(shown[list(LABELS)].rename(columns=LABELS).round(4)),key=grid_key,selection_mode='single-row',
                      on_select=select_from_table,hide_index=True,width='stretch')
         symbol = st.selectbox('核对证券身份',stocks.security_id.tolist(),key=symbol_key,format_func=stock_text)
-        filters = 'WHERE security_id=?'
-        params = [symbol]
-        if phase!='全部':
-            filters += ' AND phase=?'
-            params.append(phase)
-        details = parquet(reader.file(v['details']),where=filters,params=params,order='ORDER BY date,phase')
+        details,orders=accounts.contribution_details(reader,v,phase,report,symbol)
         st.caption(f'{q} · {stock_text(symbol)} · {len(details)} 条逐日起点持股记录 · 下表市值与成交净流入为元')
         st.dataframe(details[['date','phase','prior_x','value_x','flow_x','gross_cny_x','prior_h','value_h','flow_h','gross_cny_h']].rename(
             columns=dict(date='估值日',phase='起点',prior_x='模型昨收市值',value_x='模型收盘市值',flow_x='模型卖减买',
                          gross_cny_x='模型持股盈亏',prior_h='哈希昨收市值',value_h='哈希收盘市值',flow_h='哈希卖减买',
                          gross_cny_h='哈希持股盈亏')),hide_index=True,width='stretch')
-        orders=[]
-        for name,ref in report['order_refs'].items():
-            orders.append(parquet(reader.file(ref),where=filters,params=params).assign(method=name))
         actions = pd.concat(orders,ignore_index=True).sort_values(['date','phase','method','side'])
         actions['原因'] = actions.status.map(lambda code:value_label('status',code))
         st.write(f'{stock_text(symbol)} 原始订单 · 全窗口共 {len(actions)} 笔')
         st.dataframe(actions[['method','date','phase','side','原因','units','ordinary_open','buy_cap','gross','fee','slippage']].rename(
             columns=dict(method='方法',date='订单日',phase='起点',side='方向',units='数量',ordinary_open='普通开盘报价',
                          buy_cap='最高买价',gross='模拟成交金额',fee='费用',slippage='滑点')),hide_index=True,width='stretch')
-        rejects = parquet(reader.file(v['blocked']),where=('' if phase=='全部' else 'WHERE phase=?'),
-                         params=[] if phase=='全部' else [phase])
+        rejects=accounts.phase_rows(reader.file(v['blocked']),phase)
         summary = rejects.groupby('method').agg(未成交单=('status','size'),买入报价可评价=('quoted_buy_pnl','count'),
                       买入报价盈亏元=('quoted_buy_pnl',lambda a:a.sum(min_count=1)),
                       延迟退出可评价=('delayed_exit_vs_quote','count'),

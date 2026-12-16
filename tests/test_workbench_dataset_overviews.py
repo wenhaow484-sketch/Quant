@@ -156,7 +156,8 @@ class DatasetOverviewTests(unittest.TestCase):
             target = config / "target_recovery_release_v1.json"
             target.write_text(json.dumps({"version": "target_recovery_v1", "published": True, "panel": _ref(upstream, root)}))
             canonical = {"kind": profiles.financial_canonical.KIND, "upstream_release": _ref(upstream, root),
-                         "months": {"2024-01": {"upstream_target_recovery": upstream_months["2024-01"]}}}
+                         "months": {"2024-01": {"month": "2024-01", "verified_exact": True,
+                                                 "upstream_target_recovery": upstream_months["2024-01"]}}}
             with patch.object(profiles, "PROJECT_ROOT", root), \
                     patch.object(profiles.financial_canonical, "latest_release", return_value=canonical):
                 full = profiles.dataset_overview(s, "finance")

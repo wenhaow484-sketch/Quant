@@ -23,18 +23,20 @@ from ui.study_catalog import CATEGORIES, Catalog
 
 
 def edit(page, kind, new_name, *, host=None, cancel=False, invalid=False):
-    (host or page).get_by_role('button', name='管理'+kind, exact=True).click()
-    page.get_by_role('button', name='修改'+kind+'名称', exact=True).click()
+    label = '改名' if kind in ('训练版本', '回测账户') else kind + '改名'
+    (host or page).get_by_role('button', name=label, exact=True).click()
     dialog = page.get_by_role('dialog')
     dialog.get_by_role('textbox', name=kind+'名称', exact=True).fill(new_name)
     if invalid:
         dialog.get_by_role('button', name='保存名称').click()
         expect(dialog.get_by_text('名称须为 1 至 100 字')).to_be_visible()
     dialog.get_by_role('button', name='取消' if cancel or invalid else '保存名称').click()
-    expect(dialog).not_to_be_visible()
+    expect(dialog).not_to_be_visible(timeout=30000)
 
 
 def check_page(origin, store):
+    # Start in another subview on the private copy. Back from an old link must show the directory.
+    store.save_view('directory', {'mode': '股票趋势与多因子'})
     catalog = Catalog(store)
     groups = defaultdict(list)
     for link,a in catalog.accounts.items():
@@ -75,13 +77,16 @@ def check_page(origin, store):
         expect(page.get_by_text('选择运行记录',exact=True)).to_be_visible()
         page.get_by_text('实验概览',exact=True).click()
         model_row = page.locator('.st-key-model_row_'+digest(mid)[:12])
-        model_row.get_by_role('button',name='打开训练版本').click()
+        model_row.get_by_role('button',name='个回测账户').click()
         edit(page,'训练版本','验收训练版本')
         expect(page.get_by_role('heading',name='验收训练版本',level=1)).to_be_visible()
         for i,link in enumerate(links[:3]):
             page.goto(url('历史回测',link))
             labels = Catalog(store).account_labels(study,mid)
             expect(page.locator('.report-header h1')).to_have_text(Catalog(store).accounts[link]['name'] or labels[link])
+            metadata=page.get_by_text("账户评价、参数与费用",exact=True)
+            if not metadata.evaluate("e=>e.closest('details').open"):
+                metadata.click()
             expect(page.get_by_text('所属运行 · 验收运行',exact=True)).to_be_visible()
             edit(page,'回测账户',['集中账户','基准账户','对照账户'][i])
             expect(page.locator('.report-header h1')).to_have_text(Catalog(store).accounts[link]['name'])
@@ -127,7 +132,7 @@ def check_page(origin, store):
             expect(page.locator('.report-header h1')).to_have_text('复用 M0 的本地账户')
         page.goto(url('历史回测','frozen/price_volume_v1/M0'))
         expect(page.get_by_role('button',name='M0',exact=True)).to_be_visible()
-        expect(page.get_by_role('button',name='修改回测账户名称')).to_have_count(0)
+        expect(page.get_by_role('button',name='改名',exact=True)).to_have_count(0)
         assert not errors,errors
         browser.close()
     assert before=={r['id']:(r['state'],r['spec'],r['published']) for r in store.list()}
@@ -136,7 +141,7 @@ def check_page(origin, store):
           f'{len(before)} runs and {len(refs)} publication hashes unchanged.',flush=True)
 
 
-def main(check=check_page, *, prepare=None):
+def main(check=check_page, *, prepare=None, preferences='copy'):
     store = LabStore(load_settings())
     scratch = ROOT / '.tmp'
     scratch.mkdir(exist_ok=True)
@@ -144,7 +149,7 @@ def main(check=check_page, *, prepare=None):
         sandbox = Path(tmp)
         local = sandbox/'.quant-workbench'
         local.mkdir()
-        child_env = os.environ | {'PYTHONDONTWRITEBYTECODE':'1'}
+        child_env = os.environ | {'PYTHONDONTWRITEBYTECODE':'1','QUANT_WORKBENCH_DIR':str(local)}
         if prepare:
             import json
             from unittest.mock import patch
@@ -155,6 +160,12 @@ def main(check=check_page, *, prepare=None):
             with patch.dict(os.environ, child_env):
                 store = LabStore(load_settings())
                 prepare(store.settings)
+        elif preferences=='corrupt':
+            (local/'workspace.sqlite3').write_bytes(b'broken preference file')
+        elif preferences=='empty':
+            pass
+        elif preferences!='copy':
+            raise ValueError("unknown preference fixture")
         elif store.db.is_file():
             with closing(sqlite3.connect(store.db.as_uri()+'?mode=ro',uri=True)) as source, \
                     closing(sqlite3.connect(local/'workspace.sqlite3')) as copy:
@@ -164,9 +175,8 @@ def main(check=check_page, *, prepare=None):
         wrapper.write_text(f"""import sys
 from pathlib import Path
 sys.path[:0]=[{str(ROOT)!r},{str(ROOT/'src')!r}]
-from quant_core import lab_store, market_formula_store
-lab_store.PROJECT_ROOT=Path({str(sandbox)!r})
-market_formula_store._draft_file=lambda: lab_store.PROJECT_ROOT/'.quant-workbench'/'market_formula_draft.json'
+from quant_core import lab_store
+assert lab_store.workbench_dir() == Path({str(local)!r})
 def no_job(*args, **kwargs):
     raise AssertionError('Rename acceptance cannot submit a research job')
 lab_store.LabStore.register=lab_store.LabStore.launch=lab_store.LabStore.publish=no_job

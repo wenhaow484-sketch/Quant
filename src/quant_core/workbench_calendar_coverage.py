@@ -1,21 +1,21 @@
 """Read-only date coverage. A published day does not imply stock-level completeness."""
 from __future__ import annotations
 
-import json
 from datetime import date, datetime, time, timezone, timedelta
 from functools import lru_cache
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import duckdb
 
 from . import closing_update, lhb_catalog, market_factor_store, minute_catalog, opening_auction
 from .config import Settings
-from .data_api import READ_DUCKDB_CONFIG, read_pinned_parquet
+from .infra.database import READ_DUCKDB_CONFIG
 from .lhb_collect import START as LHB_START
-from .market_cache import combined_calendar
-from .market_factor_sources import selected_views
+from .datasets.calendar import year_calendar as _year_calendar, calendar_key
+from .infra.config import within_root
 from .minute_job import START as MINUTE_START
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 DOMAINS = {"daily": "日线", "opening_auction": "开盘竞价", "minute_bars": "1 分钟线", "lhb": "龙虎榜"}
 # Earliest period in each research contract, independent of the first row that arrived.
@@ -24,62 +24,64 @@ SHANGHAI = timezone(timedelta(hours=8))
 SOURCE_ERRORS = (OSError, ValueError, KeyError, TypeError, duckdb.Error)
 
 
-def _year_calendar(settings, year, history):
-    """Require a complete exchange calendar receipt, including non-trading dates."""
-    refs = []
+def _verified_prices(settings, item):
+    """Verify each partition independently, with one reader per thread."""
+    key,metadata = item
     reader = PublicationReader(settings)
-    months = (history or {}).get("months", {})
-    periods = [f"{year}-{m:02}" for m in range(1, 13)]
-    for period in periods:
-        if period not in months:
-            continue
-        core = months[period]["source"]["base_core"]
-        quality = reader.json(core["quality"])
-        origin = quality["calendar_source"]["reference"]
-        if origin not in refs:
-            refs.append(origin)
-    local = settings.reports / closing_update.KIND / "calendars" / f"{year}.json"
-    if local.exists():
-        ref = json.loads(local.read_bytes())
-        if ref not in refs:
-            refs.append(ref)
-    if not refs or any(ref["method"] != "get_trade_cal" or ref["params"].get("exchange") != "SH" for ref in refs):
-        raise ValueError("没有可核验的上交所年度交易日历")
-    days = combined_calendar(settings, refs, periods)
-    return sorted(d.date().isoformat() for d in days if d.year == year)
+    if len(key)==10:
+        return [(reader.file(metadata["data"]).as_posix(), key)]
+    selected = metadata["source"]["base_core"]
+    root = within_root(settings.warehouse, selected["root"])
+    manifest = reader.json(selected["manifest"])
+    if not root.is_relative_to(settings.core) or manifest["research_ready"] is not False:
+        raise ValueError("历史日线位置或范围不符")
+    result = []
+    for part in manifest["files"]:
+        if part["table"]=="daily_prices":
+            rel = within_root(root,part["path"]).relative_to(settings.warehouse).as_posix()
+            result.append((reader.file(dict(path=rel,sha256=part["sha256"])).as_posix(), key))
+    if not result:
+        raise ValueError("缺少历史日线文件")
+    return result
 
 
 def _daily_dates(settings, year, history):
     """Read actual non-null close dates from the pinned Core and incremental files."""
-    reader = PublicationReader(settings)
-    prefix = f"{year}-"
     found = set()
     closing = closing_update.latest(settings)
     if not history and not closing:
         raise ValueError("没有日线发布版本")
-    # An absent archive cannot establish negative coverage before incremental tracking began.
     if not history and closing["tracking_from"] > f"{year}-01-01":
         raise ValueError("历史日线发布版本缺失")
+    history_files, day_files = {}, {}
+    parts = [item for group in ((history or {}).get("months", {}), (closing or {}).get("days", {}))
+             for item in group.items() if item[0].startswith(f"{year}-")]
+    # Overlap Windows path resolution, disk reads and hashing. SQL starts only after all files pass.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for verified in pool.map(lambda p: _verified_prices(settings,p),parts):
+            for path,key in verified:
+                if path in history_files or path in day_files:
+                    raise ValueError("不同日期复用相同日线文件")
+                selected = day_files if len(key)==10 else history_files
+                selected[path]=key
+    # Scan only two columns in one batch per physical schema. Validate the day of each file.
     with duckdb.connect(config=READ_DUCKDB_CONFIG) as db:
-        for period, metadata in (history or {}).get("months", {}).items():
-            if not period.startswith(prefix):
+        for files, width in ((history_files,7),(day_files,10)):
+            if not files:
                 continue
-            selected_views(reader, db, metadata["source"]["base_core"], ("daily_prices",))
-            days = [str(row[0])[:10] for row in db.execute(
-                "select distinct trade_date::date from daily_prices where close is not null"
-            ).fetchall()]
-            db.execute("drop view daily_prices")
-            if any(not day.startswith(period + "-") for day in days):
-                raise ValueError("历史日线数据越出所属月份")
-            found.update(days)
-    for day, meta in (closing or {}).get("days", {}).items():
-        if not day.startswith(prefix):
-            continue
-        frame = read_pinned_parquet(reader.file(meta["data"]), columns=("trade_date", "close"))
-        if not frame["trade_date"].astype(str).str.slice(0, 10).eq(day).all():
-            raise ValueError("增量日线数据与所属交易日不符")
-        if frame["close"].notna().any():
-            found.add(day)
+            rows = db.execute("""select filename,trade_date::date,count(close)
+                from read_parquet(?,filename=true,hive_partitioning=false,union_by_name=true)
+                group by filename,trade_date::date""",[list(files)]).fetchall()
+            seen = set()
+            for name, stamp, count in rows:
+                path = Path(name).as_posix()
+                if stamp is None or str(stamp)[:width]!=files.get(path):
+                    raise ValueError("日线超出原始发布月份或日期")
+                seen.add(path)
+                if count:
+                    found.add(str(stamp))
+            if seen != files.keys():
+                raise ValueError("存在无记录的已登记日线文件")
     return found
 
 
@@ -92,33 +94,42 @@ def _catalog_dates(settings, domain, year):
     if domain == "opening_auction":
         if not (settings.state / (opening_auction.KIND + ".duckdb")).is_file():
             raise ValueError("缺少竞价发布目录")
-        return {d for d in opening_auction.releases(settings) if first <= d <= last}
+        return set(opening_auction.releases(settings,first,last))
     if not lhb_catalog.db_path(settings).is_file():
         raise ValueError("缺少龙虎榜发布目录")
-    with lhb_catalog.catalog(settings) as db:
-        rows = db.execute("select distinct trade_date::date from lhb_coverage "
-                          "where trade_date between ? and ?", [first, last]).fetchall()
-    return {str(r[0]) for r in rows}
+    from .datasets.lhb import manifest_refs, monthly
+    months = monthly(settings,manifest_refs(settings,first,last))
+    return {d for part in months.values() for d in part["days"]}
 
 
 def _source_version(settings, year):
-    pointers = (settings.reports / market_factor_store.KIND / "current.json",
-                settings.reports / closing_update.KIND / "current.json",
-                settings.reports / closing_update.KIND / "calendars" / f"{year}.json")
-    versions = [p.read_bytes() if p.is_file() else None for p in pointers]
+    versions = list(calendar_key(settings, year))
     for db in (settings.state / (opening_auction.KIND + ".duckdb"), minute_catalog.location(settings),
                lhb_catalog.db_path(settings)):
         for p in (db, Path(str(db) + ".wal")):
             try:
                 stat = p.stat()
-                versions.append((stat.st_mtime_ns, stat.st_size, stat.st_ino))
+                versions.append((stat.st_mtime_ns, stat.st_size, stat.st_ino, stat.st_ctime_ns))
             except FileNotFoundError:
                 versions.append(None)
     return tuple(versions)
 
 
-@lru_cache(maxsize=96)
+def _input_key(source, version):
+    if source=="calendar":
+        return version[:3]
+    if source=="daily":
+        return version[:2]
+    index = {"opening_auction":3,"minute_bars":5,"lhb":7}[source]
+    return version[index:index+2]
+
+
 def _read_published_dates(settings, year, source, version):
+    return _read_one(settings,year,source,_input_key(source,version))
+
+
+@lru_cache(maxsize=96)
+def _read_one(settings,year,source,key):
     # Values come only from selected, versioned releases. Exceptions are never cached.
     if source == "calendar":
         try:
@@ -131,7 +142,7 @@ def _read_published_dates(settings, year, source, version):
         dates = _daily_dates(settings, year, history)
     else:
         dates = _catalog_dates(settings, source, year)
-    if _source_version(settings, year) != version:
+    if _input_key(source,_source_version(settings,year)) != key:
         raise ValueError("读取期间发布版本已更新")
     return dates
 
@@ -166,6 +177,28 @@ def _month(domain, period, calendar, observed, now):
                 calendar_dates=days)
 
 
+@lru_cache(maxsize=32)
+def _parallel_read(settings, year, version):
+    # Do not cache unavailable evidence. A transient catalog lock should clear on the next rerun.
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        jobs = {source:pool.submit(_read_published_dates, settings, year, source, version)
+                for source in ("calendar",*DOMAINS)}
+    return {k:job.result() for k,job in jobs.items()}
+
+
+def _annual_sources(settings,year,version):
+    try:
+        return _parallel_read(settings,year,version)
+    except SOURCE_ERRORS:
+        values = {}
+        for key in ("calendar",*DOMAINS):
+            try:
+                values[key] = _read_published_dates(settings,year,key,version)
+            except SOURCE_ERRORS:
+                pass
+        return values
+
+
 def calendar_coverage(settings: Settings, year: int, *, now: datetime | None = None) -> dict:
     """Monthly registered trade dates, separate from row and field completeness."""
     date(year, 1, 1)
@@ -175,19 +208,19 @@ def calendar_coverage(settings: Settings, year: int, *, now: datetime | None = N
     sources = {}
     version = _source_version(settings, year)
     try:
-        calendar = _read_published_dates(settings, year, "calendar", version)
+        values = _annual_sources(settings,year,version)
     except SOURCE_ERRORS:
-        calendar = None
+        values = {}
+    calendar = values.get("calendar")
+    if calendar is None:
         issues.append("缺少可核验的完整年度交易日历，无法判断应有天数")
     for domain, label in DOMAINS.items():
-        try:
-            dates = _read_published_dates(settings, year, domain, version)
-            if calendar is not None and dates.difference(calendar):
-                raise ValueError("登记日期与交易所日历冲突")
-            sources[domain] = dates
-        except SOURCE_ERRORS:
+        dates = values.get(domain)
+        if dates is None or (calendar is not None and dates.difference(calendar)):
             sources[domain] = None
             issues.append(f"{label}的已登记日期无法核验")
+        else:
+            sources[domain] = dates
     if _source_version(settings, year) != version:
         calendar = None
         issues.append("读取期间发布版本已更新，请重新读取")

@@ -7,26 +7,14 @@ from playwright.sync_api import expect, sync_playwright
 
 def check_overview(page):
     panel = page.locator(".st-key-cov_ths_indices")
-    index_section = panel.get_by_role("heading", name="同花顺板块与指数", level=2, exact=True)
-    finance_section = page.get_by_role("heading", name="财务与估值", level=2, exact=True)
-    ranking_button = panel.locator(".st-key-ths_indices_open").get_by_role("button", name="查看指数榜单")
-    for item in (index_section, ranking_button, finance_section):
-        expect(item).to_be_visible(timeout=90000)
+    ranking_button = panel.get_by_role("button", name="查看指数榜单", exact=True)
+    finance_button = page.get_by_role("button", name="财务与估值", exact=True)
+    for item in (ranking_button, finance_button):
+        expect(item).to_be_visible(timeout=30000)
     expect(page.get_by_text("其他数据资产与目录库巡检", exact=True)).to_have_count(0)
-    expect(panel.get_by_role("heading", name="财务与估值", exact=True)).to_have_count(0)
+    expect(panel.get_by_role("button", name="财务与估值")).to_have_count(0)
     assert parse_qs(urlsplit(page.url).query).get("view") == ["overview"]
-    # Both sections must be at the same level. Place the action with its own
-    # title, above finance, even when the two datasets have no records.
-    assert index_section.evaluate(
-        """(title, [button, finance]) => {
-            const follows = (first, second) =>
-                Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
-            return follows(title, button) && follows(button, finance)
-                && Math.max(title.getBoundingClientRect().bottom, button.getBoundingClientRect().bottom)
-                    <= finance.getBoundingClientRect().top;
-        }""",
-        [ranking_button.element_handle(), finance_section.element_handle()],
-    ), "同花顺指数栏目及其榜单入口应位于财务与估值上方"
+    assert ranking_button.bounding_box()["x"] > finance_button.bounding_box()["x"]
     return ranking_button
 
 

@@ -145,14 +145,14 @@ class PublicationBoundary(unittest.TestCase):
             _month_reference('2022-01','v9',object())
 
     def test_only_a_verified_release_is_shown_and_concurrent_edit_is_retained(self):
-        from ui.report_sources import current_finance_version
+        from quant_core.workbench.reports import current_finance_version
         with TemporaryDirectory() as folder:
             root=Path(folder)
             target=root/'config'/'ml_complete_release_v9.json'
             target.parent.mkdir()
             target.write_text('{"panel":{"path":"partial"}}',encoding='utf-8')
             pins=json.loads(target.read_text(encoding='utf-8'))
-            with patch('ui.report_sources.PROJECT_ROOT',root):
+            with patch('quant_core.workbench.reports.PROJECT_ROOT',root):
                 self.assertEqual(current_finance_version(),'v8')
                 save_reference(target,pins,'quality',{'path':'verified_quality'})
                 self.assertEqual(current_finance_version(),'v8')

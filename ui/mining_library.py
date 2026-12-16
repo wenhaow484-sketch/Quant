@@ -1,17 +1,14 @@
 """Read immutable admission evidence; only an explicit button may start a mining worker."""
-import os
-from pathlib import Path
-import subprocess
 
 import pandas as pd
 import streamlit as st
+from ui.navigation import initial_selection, within_page
 
-from quant_core.config import PROJECT_ROOT, workbench_dir
-from quant_core.factor_mining import read_status, release, state_dir
+from quant_core.mining_service import launch, published_comparison, comparison_progress
+from quant_core.factor_mining import read_status, release
 from quant_core.lab_store import active_process
-from quant_core.locking import exclusive_file_lock
-from quant_core.market_formula_store import _read, _replace
-from quant_core.published_experiments import PublicationReader
+from quant_core.market_formula_store import _read
+from quant_core.infra.publication import PublicationReader
 
 STATUS={'admitted':'有效 · 已入库','duplicate':'重复','screen_failed':'无效 · 筛选未过线',
         'confirm_failed':'无效 · 确认未过线','insufficient':'证据不足'}
@@ -19,33 +16,13 @@ STAGE={'screen':'筛选','confirm':'确认','validation':'2024 验证','historic
        'deduplicate':'因子去重','publish':'保存分区','published':'单因子已发布'}
 
 
-def launch(settings,horizons,operation):
-    directory=state_dir(settings)
-    path=directory/'ui_worker.json'
-    with exclusive_file_lock(directory/'launch.lock',timeout=3):
-        if path.is_file() and active_process(_read(path).get('pid')):
+def mining_controls(settings, rec, ref=None):
+    with st.expander("挖掘与版本", expanded=not bool(rec), key="show_mining", on_change="rerun") as jobs:
+        if not jobs.open:
             return
-        state=read_status(settings)
-        if operation=='run' and state.get('state')=='running' and active_process(state.get('pid')):
-            return
-        env=PROJECT_ROOT/'.tmp'/'research-lab-venv'
-        python=Path(os.environ.get('QUANT_LAB_PYTHON',env/('Scripts/python.exe' if os.name=='nt' else 'bin/python')))
-        if not python.is_file():
-            raise ValueError('请配置 QUANT_LAB_PYTHON 研究解释器')
-        log=workbench_dir(PROJECT_ROOT)/'mining'/ 'worker.log'
-        log.parent.mkdir(parents=True,exist_ok=True)
-        with log.open('ab') as out:
-            proc=subprocess.Popen([str(python),'-u','-B',str(PROJECT_ROOT/'scripts/factor_mining.py'),operation,
-                    '--horizons',*[str(h) for h in horizons]],cwd=PROJECT_ROOT,stdin=subprocess.DEVNULL,
-                stdout=out,stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),
-                start_new_session=os.name!='nt',env=os.environ|{'QUANT_DATA_ROOT':str(settings.data_root),
-                'QUANT_CONFIG':str(settings.config_path),'PYTHONIOENCODING':'utf-8'})
-        _replace(path,dict(pid=proc.pid,operation=operation,horizons=horizons))
-
-
-def mining_controls(settings, rec):
-    progress=read_status(settings)
-    with st.expander('挖掘任务',expanded=not bool(rec)):
+        if ref:
+            st.caption("准入版本 SHA-256 · " + ref["sha256"])
+        progress = read_status(settings)
         if progress:
             running=progress.get('state')=='running' and active_process(progress.get('pid'))
             state={'complete':'已完成','more_candidates_needed':'待补充不同假设','failed':'失败，可续跑',
@@ -63,9 +40,44 @@ def mining_controls(settings, rec):
             st.rerun()
 
 
+def _comparison_context(entries, compared):
+    from collections import Counter
+    from quant_core.workbench.studies import capacity_label
+
+    jobs = {job["run"]: job["release"] for group in compared["jobs"].values() for job in group.values()}
+    runs = {row["run"] for row in compared["accounts"]}
+    matches = [(entry["id"], case) for entry in entries
+               if entry["id"] in runs and entry["publication"] == jobs[entry["id"]]
+               for case in entry["cases"]]
+    expected = Counter((row["run"], row["algorithm"], row["horizon"], row["positions"], row["phases"])
+                       for row in compared["accounts"])
+    actual = Counter((run, c["algorithm"], c["horizon"], c["contract"]["max_positions"], len(c["phases"]))
+                     for run, c in matches)
+    cases = [case for _, case in matches]
+    if not cases or expected != actual:
+        raise ValueError("同期限账户与正式发布记录不符")
+    return dict(
+        sample=" / ".join(sorted({" 至 ".join(c["window"]) for c in cases})),
+        benchmark=" / ".join(sorted({(c["benchmark"] or {}).get("code") or "未设置" for c in cases})),
+        capacity=" / ".join(sorted({capacity_label(c["contract"]) for c in cases})),
+    )
+
+
 def comparison(settings, rec, ref, compared):
     if compared:
-        with st.expander('同期限模型与扣费账户'):
+        with st.expander("同期限账户", key="show_accounts", on_change="rerun") as accounts:
+            if not accounts.open:
+                return
+            from quant_core.workbench.reports import SOURCE_ERRORS, source_issue
+            from quant_core.workbench.studies import publication_list
+            from ui.components import research_evidence
+
+            try:
+                context = _comparison_context(publication_list(settings), compared)
+            except SOURCE_ERRORS as exc:
+                st.warning("账户口径待核 · " + source_issue(exc))
+                return
+            research_evidence(version="准入 " + ref["sha256"][:12], mode="同期限模型与扣费账户", **context)
             table=pd.DataFrame(compared['accounts'])
             st.dataframe(table[['horizon','algorithm','positions','phases','median_return','median_costs']].rename(
                 columns={'horizon':'标签天数','algorithm':'评分方法','positions':'持仓数','phases':'调仓起点数',
@@ -74,12 +86,10 @@ def comparison(settings, rec, ref, compared):
             if st.button('打开本次研究实验'):
                 from quant_core.lab_store import LabStore
                 from ui.research_lab import open_study
-                st.session_state['lab_route'] = ('研究实验', None)
+                st.session_state['lab_route'] = ('实验与回测', None)
                 open_study(LabStore(settings), compared['study'], 'overview', opened_link=True)
     elif len(rec['admitted'])>=10:
-        folder=settings.reports/'factor_mining_v1'/rec['study']
-        receipt=folder/'comparison_progress.json'
-        current=_read(receipt) if receipt.is_file() else {}
+        current = comparison_progress(settings,rec)
         st.caption(f"同池实验已发布 {len(current.get('rows',[]))} 个扣费账户。")
         from quant_core.lab_store import LabStore
         store=LabStore(settings)
@@ -94,45 +104,18 @@ def comparison(settings, rec, ref, compared):
             st.rerun()
 
 
-def published_comparison(settings, reader, rec, ref):
-    path = settings.reports/'factor_mining_v1'/rec['study']/'comparison.json'
-    relative = path.relative_to(settings.warehouse).as_posix()
-    pin = None
-    # A dated research release keeps the pairing after the worker advances its current pointer.
-    for registration in sorted((PROJECT_ROOT/'research'/'factors').glob('factor_mining_release_*.json')):
-        registered = _read(registration)
-        if registered.get('admission') != ref or not registered.get('comparison'):
-            continue
-        candidate = registered['comparison']
-        if candidate['path'] != relative or (pin and pin != candidate):
-            raise ValueError('同版扣费对照的登记凭据不一致')
-        pin = candidate
-    if pin is None:
-        pointer = state_dir(settings)/'comparison.json'
-        current = _read(pointer) if pointer.is_file() else None
-        if current and current['path'] == relative:
-            pin = current
-    if pin is None:
-        if path.is_file():
-            raise ValueError('此版本有对照文件，缺少与之绑定的发布哈希')
-        return {}
-    compared = reader.json(pin)
-    if compared['kind'] != 'factor_mining_comparison_v1' or compared['source'] != ref:
-        raise ValueError('扣费对照来源与所选准入版本不匹配')
-    return compared
-
-
 def library(settings):
     from quant_core.lab_store import LabStore
     from quant_core.mining_catalog import versions
     from ui.factor_compare import comparison_list
     from ui.mining_evidence import decision, daily_evidence
-    from ui.report_sources import SOURCE_ERRORS, source_issue
+    from quant_core.workbench.reports import SOURCE_ERRORS, source_issue
 
     available = versions(settings)
     if len(available) > 1:
         records = {p['sha256']: release(settings, p) for p in available}
-        version = st.selectbox('准入研究版本', records, format_func=lambda k:
+        initial_selection('admission_version','release',records)
+        version = st.selectbox('准入研究版本', records, key='admission_version', format_func=lambda k:
             '／'.join(str(h) for h in records[k][1]['protocol']['horizons'])+' 日 · '+
             str(len(records[k][1]['admitted']))+' 项入库 · '+k[:10])
         ref, rec = records[version]
@@ -162,12 +145,28 @@ def library(settings):
         st.warning('扣费账户来源待核 · ' + comparison_issue)
 
     scope = 'factor_compare_view_' + ref['sha256']
+    linked=st.query_params.get("factor")
+    requested=st.query_params.get("release")
+    if requested and requested!=ref["sha256"]:
+        if requested not in {r["sha256"] for r in available}:
+            st.warning("链接中的发布版本不可用，已返回当前版本的目录。")
+        within_page(release=ref["sha256"],factor=None,compare=None)
+        linked=None
     state = st.session_state.setdefault(scope, {})
+    if linked in rec["factors"]:
+        state["detail"] = linked
+    else:
+        state.pop("detail", None)
+    if linked and linked not in rec["factors"]:
+        st.warning("该因子不属于所选版本。")
+    if st.query_params.get("release")!=ref["sha256"]:
+        within_page(release=ref["sha256"])
     key = state.get('detail')
     if key in rec['factors']:
         def back_to_list():
             state.pop('detail', None)
             state['restore'] = True
+            within_page(factor=None)
         st.button('返回因子比较', key='return_'+scope, on_click=back_to_list)
         item = rec['factors'][key]
         spans, records = decision(rec, follow, key, STATUS[item['status']], compared, comparison_issue)
@@ -192,14 +191,16 @@ def library(settings):
         with st.expander('IC 和 RankIC 怎么读'):
             st.write('IC 看同一天的股票中，因子分数和未来实际收益率的数值相关性。RankIC 看两份排名的一致程度。页面显示每日相关系数的等权平均。')
             st.write('单因子使用原始开盘收益率。模型训练可另用当天收益排名，账户收益还会计入费用与滑点。')
-        daily_evidence(reader, rec, follow, key, spans, records)
+        with st.expander("稳定性与逐日样本", key="stability_"+key, on_change="rerun") as stability:
+            if stability.open:
+                daily_evidence(reader, rec, follow, key, spans, records)
     else:
         def open_factor(selection):
             state.update(detail=selection['key'], snapshot=selection)
+            within_page(factor=selection['key'])
         comparison_list(LabStore(settings), ref, rec, follow, state.get('snapshot'), open_factor,
                         restore=state.pop('restore', False))
 
     if not comparison_issue:
         comparison(settings, rec, ref, compared)
-    mining_controls(settings, rec)
-    st.caption('本次准入发布 · ' + ref['sha256'][:12])
+    mining_controls(settings, rec, ref)
