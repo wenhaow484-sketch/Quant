@@ -3,16 +3,17 @@ from pathlib import Path
 
 import duckdb
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
 from .csmar_diagnostic_inputs import DiagnosticInputs
 from .csmar_financial import read
 from .csmar_indicator_history import checkpoint
 from .csmar_sector_release import controls_calendar, open_release, register_base, register_panel
 from .csmar_sector_statements import PROTOCOL as SECTOR_POLICY
-from .lake import json_new, sha256, utc_now
+from .infra.artifacts import json_new, utc_now
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .published_experiments import research_sources
 from .style_finance import FOUR, FROZEN, NAMESPACE, PROTOCOL, REF, SECTOR
 

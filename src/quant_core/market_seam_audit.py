@@ -8,15 +8,18 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
-from .lake import json_new, parquet_new, sha256
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
 from .market_factor_sources import proven_symbols, read_market_month
-from .market_factor_store import KIND as MARKET_KIND, update_pointer, write_object
+from .market_factor_store import KIND as MARKET_KIND
+from .infra.publication import update_pointer, write_object
 from .market_factor_values import FACTORS
-from .market_month import file_reference
-from .published_experiments import PublicationReader
+from .infra.artifacts import file_reference
+from .infra.publication import PublicationReader
 
 
 KIND = 'market_factor_seam_audit_v1'

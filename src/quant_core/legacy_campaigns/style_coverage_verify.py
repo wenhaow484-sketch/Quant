@@ -1,11 +1,11 @@
 """独立从冻结文件和月表检验同键、顺序、符号、公开日和逐项增减。"""
 import duckdb
 
-from .csmar_financial import read
-from .style_cap_panel import PINS
-from .style_coverage_panel import FACTORS
-from .style_coverage_sources import bind
-from .style_review import StyleReview
+from ..csmar_financial import read
+from ..style_cap_panel import PINS
+from ..style_coverage_panel import FACTORS
+from ..style_coverage_sources import bind
+from ..style_review import StyleReview
 
 
 def verify(settings,pins):

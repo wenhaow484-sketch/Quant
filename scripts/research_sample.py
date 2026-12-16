@@ -1,11 +1,11 @@
 """默认只说明计划；离线构建与真实采集分开，查询使用显式候选清单。"""
-import argparse
 import json
 from pathlib import Path
 import _bootstrap
 
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
-from quant_core.lake import json_new, utc_now
+from quant_core.infra.artifacts import json_new, utc_now
 from quant_core.research_cache import build_cached_research
 from quant_core.research_sample import collect_research_sample, research_requests
 from quant_core.research_storage import query_research_snapshot, write_research_snapshot
@@ -13,7 +13,7 @@ from quant_core.request_control import add_transport_arguments
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument('--config')
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('plan')

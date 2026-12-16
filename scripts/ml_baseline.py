@@ -7,30 +7,13 @@ import time
 from unittest.mock import patch
 
 import _bootstrap  # noqa: F401
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.history_runner import history_catalog
-from quant_core.lake import sha256
-from quant_core.market_month import file_reference, read_json_reference
+from quant_core.infra.hashing import sha256
+from quant_core.infra.artifacts import file_reference, read_json_reference
 from quant_core.ml_mart import build_history_marts
-
-
-def peak_working_set():
-    import os
-    if os.name != 'nt':
-        import platform
-        import resource
-        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if platform.system() == 'Darwin' else 1024)
-    import ctypes
-    from ctypes import wintypes
-    class Counters(ctypes.Structure):
-        _fields_ = [('size', wintypes.DWORD), ('faults', wintypes.DWORD)] + [
-            (field, ctypes.c_size_t) for field in ('peak', 'current', 'peak_paged', 'paged', 'peak_nonpaged',
-                                                  'nonpaged', 'pagefile', 'peak_pagefile')]
-    stats = Counters()
-    stats.size = ctypes.sizeof(stats)
-    if ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.c_void_p(-1), ctypes.byref(stats), stats.size):
-        return stats.peak
-    return None
+from quant_core.infra.resources import peak_working_set
 
 
 def main():
@@ -40,7 +23,7 @@ def main():
     parser.add_argument('--acceptance-sha', required=True)
     parser.add_argument('--config')
     parser.add_argument('--month', action='append')
-    args = parser.parse_args()
+    args = parse_command(parser)
     settings = load_settings(args.config)
     ref = file_reference(settings, args.acceptance)
     if ref['sha256'] != args.acceptance_sha:

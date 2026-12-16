@@ -21,11 +21,12 @@ from .lab_implementation import capture_source, confirm_source
 from .lab_spec import contract, resolved
 from .lab_store import source_pins
 from .lab_training import control_scores
-from .lake import json_new, sha256
+from .infra.artifacts import json_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .prediction_archive import actual_now, aware, MissedDecision
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 from .top4_ranking import rank_candidates
 
 

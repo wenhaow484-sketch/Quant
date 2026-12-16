@@ -31,8 +31,8 @@ from .capacity_inputs import (
     listing_evidence, pinned_inputs_ref, study_code, validate_frozen_inputs,
 )
 from .data_api import read_financial, read_pinned_auction_capacity, read_pinned_parquet
-from .market_factor_store import update_pointer, write_object
-from .published_experiments import PublicationReader
+from .infra.publication import update_pointer, write_object
+from .infra.publication import PublicationReader
 from .research_stats import (
     TrialLedger,
     benjamini_hochberg_fdr,
@@ -183,6 +183,7 @@ def evaluate_factors(
     horizon: int = 20,
     ledger: TrialLedger | None = None,
     window_label: str = "2021-02..2026-10",
+    input_sha256: str | None = None,
 ) -> list[dict[str, Any]]:
     """逐日计算各因子的原始及市值中性化残差 RankIC、Newey-West t 统计量与 BH-FDR。"""
     cfg = UniverseFilterConfig(
@@ -236,24 +237,17 @@ def evaluate_factors(
 
     trial_ids: dict[str, str] = {}
     if ledger is not None:
-        for name, _, _ in FACTOR_SPECS:
-            rn, nn = raw_nw[name], neu_nw[name]
-            if math.isfinite(nn.p_value_two_sided):
-                tid = f"neutralized:{name}:h{horizon}:{window_label}"
-                trial_ids[name] = tid
-                ledger.record(
-                    trial_id=tid,
-                    hypothesis_id=f"neutralized:{name}",
-                    window=window_label,
-                    horizon=horizon,
-                    nw_tstat=nn.t_stat,
-                    p_value=nn.p_value_two_sided,
-                    admitted=bool(
-                        math.isfinite(nn.t_stat) and nn.t_stat >= 3.0 and neu_q.get(name, 1.0) < 0.05 and nn.mean > 0
-                    ),
-                    notes=f"raw_ic={rn.mean:.4f}, neu_ic={nn.mean:.4f}",
-                )
-        cum_q_map, cum_m = ledger.cumulative_fdr_by_trial(window=window_label)
+        from .infra.hashing import fingerprint
+        if input_sha256 is None:
+            rows_hash = pd.util.hash_pandas_object(panel, index=False).to_numpy().tobytes()
+            input_sha256 = fingerprint([panel.columns.tolist(), panel.dtypes.astype(str).tolist(),
+                                        hashlib.sha256(rows_hash).hexdigest()])
+        protocol = dict(inputs=input_sha256, code=fingerprint(LOADED_CODE), label=label_col, size=size_col,
+                        universe=asdict(cfg), method="daily_ols_size_residual_spearman_nw_v1")
+        trial_ids, cum_q_map, cum_m = ledger.neutralized_batch(
+            window=window_label, horizon=horizon, protocol=protocol,
+            results={name: (sign,neu_nw[name]) for name,_,sign in FACTOR_SPECS},
+        )
     else:
         cum_q_map, cum_m = {}, batch_m
 
@@ -267,6 +261,7 @@ def evaluate_factors(
         rows.append(
             {
                 "factor": name,
+                "trial_id": trial_ids.get(name),
                 "label": title,
                 "raw_days": rn.n_obs,
                 "raw_rank_ic": None if not math.isfinite(rn.mean) else round(rn.mean, 5),
@@ -961,7 +956,8 @@ def run_capacity_study(
 
     ledger_path = resolved.reports / STUDY_KIND / "trial_ledger.jsonl"
     ledger = TrialLedger(ledger_path) if publish else None
-    factor_rows = evaluate_factors(panel, ledger=ledger, window_label=window_label)
+    factor_rows = evaluate_factors(panel, ledger=ledger, window_label=window_label,
+                                   input_sha256=inputs_ref["sha256"] if inputs_ref else None)
 
     configs = [
         PortfolioConfig(
@@ -1066,6 +1062,8 @@ def run_capacity_study(
                                 "excess_return": round(strategy["net_return"] - benchmark["net_return"], 6)})
     report: dict[str, Any] = {
         "kind": STUDY_KIND,
+        "registry_version": 1,
+        "research_ready": False,
         "inputs": inputs_ref,
         "implementation": LOADED_CODE,
         "runtime": {"python": platform.python_version(), "duckdb": duckdb.__version__,
@@ -1090,7 +1088,11 @@ def run_capacity_study(
         report["source_archive"] = write_object(resolved, resolved.reports / STUDY_KIND / "code", LOADED_SOURCES)
         ref = write_object(resolved, resolved.reports / STUDY_KIND / "releases", report)
         PublicationReader(resolved).json(ref)
-        update_pointer(resolved.reports / STUDY_KIND / "current.json", ref)
+        from .experiments.catalog import accept
+        from .infra.locking import exclusive_file_lock
+        with exclusive_file_lock(resolved.reports / STUDY_KIND / "publish.lock",timeout=30):
+            accept(resolved,"capacity",ref["sha256"],ref)
+            update_pointer(resolved.reports / STUDY_KIND / "current.json", ref)
         report["publication"] = ref
     return report
 
@@ -1105,5 +1107,10 @@ def latest_capacity_study(settings: Settings | None = None) -> dict[str, Any] | 
     doc = PublicationReader(resolved).json(ref)
     if doc.get("kind") != STUDY_KIND:
         raise ValueError("capacity_study_manifest_mismatch")
+    if doc.get("registry_version"):
+        from .experiments.catalog import accepted, verify_capacity_source
+        if accepted(resolved, "capacity", ref["sha256"]) != ref:
+            raise ValueError("容量研究尚未正式发布")
+        verify_capacity_source(PublicationReader(resolved), doc)
     doc["publication"] = ref
     return doc

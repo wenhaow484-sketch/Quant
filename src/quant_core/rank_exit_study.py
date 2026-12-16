@@ -5,13 +5,15 @@ from tempfile import TemporaryDirectory
 
 import duckdb
 import pandas as pd
+from .infra.parquet import read_pinned_parquet, parquet_new
 
 from .config import PROJECT_ROOT
 from .lab_spec import DEFAULT_ACCOUNT_FEES, fee_calendar, rates
 from .lab_store import digest
-from .lake import json_new, sha256
-from .market_month import file_reference
-from .published_experiments import PublicationReader
+from .infra.artifacts import json_new
+from .infra.hashing import sha256
+from .infra.artifacts import file_reference
+from .infra.publication import PublicationReader
 from .rank_exit import RankAccount, account_stats, reconcile, reentries
 from .stock_pools import FULL, MAIN, allowed
 
@@ -187,9 +189,9 @@ def publish(settings, keep=4, *, pool=FULL, through=None, commission_bps=None, m
     nav,orders,positions = [pd.DataFrame(x) for x in (book.nav,book.orders,book.positions)]
     reconcile(nav,orders,positions,book.initial,book.size)
     if skip_january_april:
-        base_picks = pd.read_parquet(reader.file(baseline_book['outputs']['selections']))
+        base_picks = read_pinned_parquet(reader.file(baseline_book['outputs']['selections']))
         pd.testing.assert_frame_equal(base_picks,extra[0][1],check_exact=True)
-        base_dates = pd.read_parquet(reader.file(baseline_book['outputs']['nav']),columns=['date'])
+        base_dates = read_pinned_parquet(reader.file(baseline_book['outputs']['nav']),columns=['date'])
         pd.testing.assert_series_equal(base_dates.date,nav.date)
         if (orders.side.eq('buy') & orders.date.dt.month.isin(book.no_entry_months)).any():
             raise ValueError('限制月份出现买单')
@@ -215,7 +217,7 @@ def publish(settings, keep=4, *, pool=FULL, through=None, commission_bps=None, m
             if not table.stock_code.map(lambda c: allowed(c,pool)).all():
                 raise ValueError('权限账户出现范围外证券')
         baseline = reader.json(original)
-        original_nav = pd.read_parquet(reader.file(baseline['outputs']['nav']))
+        original_nav = read_pinned_parquet(reader.file(baseline['outputs']['nav']))
         end = pd.Timestamp(baseline['end'])
         overlap = nav.loc[nav.date.le(end)]
         if not overlap.date.reset_index(drop=True).equals(original_nav.date.reset_index(drop=True)):
@@ -235,7 +237,7 @@ def publish(settings, keep=4, *, pool=FULL, through=None, commission_bps=None, m
             price_rows=len(checks), anchored_codes=int(checks.loc[checks.anchor_matches,'stock_code'].nunique()),
             witness_codes=int(checks.stock_code.nunique()), price_batches=int(checks.post_batch.nunique()))
         if baseline['spec']['costs'] == costs:
-            original_orders = pd.read_parquet(reader.file(baseline['outputs']['orders']))
+            original_orders = read_pinned_parquet(reader.file(baseline['outputs']['orders']))
             periods['full_overlap'] = metrics(original_nav,original_orders,book.initial)
     parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=parent) as temp:
@@ -245,7 +247,7 @@ def publish(settings, keep=4, *, pool=FULL, through=None, commission_bps=None, m
         for name,table in [('nav',nav),('orders',orders),('positions',positions),('reentries',events),
                            ('annual',pd.DataFrame(annual)),*extra]:
             path = staging/(name+'.parquet')
-            table.to_parquet(path,index=False)
+            parquet_new(table, path)
             outputs[name] = dict(path=(final/path.name).relative_to(settings.warehouse).as_posix(),sha256=sha256(path))
         report = dict(kind='rank_exit_history_v1', spec=spec,start=str(nav.date.iloc[0].date()),
                       end=str(nav.date.iloc[-1].date()),summary=summary,outputs=outputs)

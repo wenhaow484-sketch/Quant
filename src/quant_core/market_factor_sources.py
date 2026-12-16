@@ -9,7 +9,7 @@ from .early_history_live import load_live
 from .early_warmup import PERIOD as WARMUP_PERIOD, TARGETS as WARMUP_TARGETS, current_warmup, warmup_seam
 from .identity_alias import ALIAS, EFFECTIVE, SECURITY_ID, TRANSITION_POLICY
 from .identity_events import POLICY as INTERVAL_POLICY
-from .lake import quote
+from .infra.parquet import quote
 from .market_cache import combined_calendar
 from .post_open_core import BRIDGE_POLICY
 from .return_identity import identity_tables, load_identity_evidence

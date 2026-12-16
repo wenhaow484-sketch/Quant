@@ -9,17 +9,17 @@ import sys
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-import duckdb
-import pandas as pd
-
-from . import market_formula
-from .config import PROJECT_ROOT
-from .lake import json_new, parquet_new, sha256
+from . import market_formula, market_formula_calculation
+from .config import PROJECT_ROOT, workbench_dir
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .lab_store import active_process
 from .locking import exclusive_file_lock
-from .market_formula import FLAGS, KEYS, compile_formula, evaluate_formula
-from .market_month import file_reference
-from .published_experiments import PublicationReader
+from .market_formula import compile_formula
+from .market_formula_calculation import _context, _calculate, _statistics
+from .infra.artifacts import file_reference
+from .infra.publication import PublicationReader
 
 
 def _digest(value):
@@ -27,13 +27,21 @@ def _digest(value):
                                      separators=(',', ':')).encode()).hexdigest()
 
 
-_LOADED_SOURCES = [market_formula.INTERPRETER_SHA256, sha256(__file__)]
+# V1 included the job launcher and the draft path in the definition hash. Only
+# this verified extraction of the identical evaluator/window/statistics keeps
+# that identity. A change to either computing module creates a new engine.
+_EQUIVALENT_V1 = {
+    "18ef9305caaad9ea86594730f14df2456332515f3dcd0959cbd479fa154e8ad0":
+        "5c66a40822ce7a7a3690e4cb6f2f5fb33c066c4f1b1ec2ba19dc104f4128df1f",
+}
+_LOADED_SOURCES = [market_formula.INTERPRETER_SHA256, sha256(market_formula_calculation.__file__)]
 
 
 def _engine():
-    if _LOADED_SOURCES != [sha256(market_formula.__file__), sha256(__file__)]:
+    if _LOADED_SOURCES != [sha256(market_formula.__file__), sha256(market_formula_calculation.__file__)]:
         raise ValueError('公式引擎文件已变更，请重新启动工作台或计算进程')
-    return _digest(_LOADED_SOURCES)
+    digest = _digest(_LOADED_SOURCES)
+    return _EQUIVALENT_V1.get(digest, digest)
 
 
 def _read(path):
@@ -51,7 +59,7 @@ def _replace(path, record):
 
 
 def _draft_file():
-    return PROJECT_ROOT / '.quant-workbench' / 'market_formula_draft.json'
+    return workbench_dir(PROJECT_ROOT) / 'market_formula_draft.json'
 
 
 def load_draft():
@@ -85,62 +93,11 @@ def _market(reader, reference):
     return manifest
 
 
-def _context(manifest, period, lookback):
-    if period not in manifest['months'] or not re.fullmatch(r'[0-9]{4}-[0-9]{2}', period):
-        raise ValueError('所选月份尚未发布行情')
-    cursor = pd.Period(period, freq='M')
-    inputs, days = [], []
-    remaining = lookback
-    while str(cursor) in manifest['months']:
-        month = manifest['months'][str(cursor)]
-        calendar = month['calendar']
-        if (not calendar or calendar != sorted(set(calendar)) or
-                any(not day.startswith(str(cursor) + '-') for day in calendar)):
-            raise ValueError('月交易日历与分区不符')
-        selected = calendar if str(cursor) == period else calendar[-remaining:]
-        inputs.insert(0, {'period': str(cursor), 'data': month['data'], 'calendar': selected})
-        days = selected + days
-        if str(cursor) != period:
-            remaining -= len(selected)
-        if remaining == 0:
-            break
-        cursor -= 1
-    return inputs, days
-
-
-def _calculate(reader, formula, inputs, days, period):
-    columns = ', '.join(KEYS + FLAGS + list(formula.fields))
-    frames = []
-    with duckdb.connect(config={'threads': 2}) as con:
-        for part in inputs:
-            path = reader.file(part['data'])
-            frames.append(con.execute(
-                f'SELECT {columns} FROM read_parquet(?) WHERE trade_date >= ?',
-                [str(path), pd.Timestamp(part['calendar'][0])]).df())
-    data = evaluate_formula(formula, pd.concat(frames, ignore_index=True), days)
-    return data.loc[pd.to_datetime(data.trade_date).dt.strftime('%Y-%m').eq(period)].reset_index(drop=True)
-
-
 def preview_formula(settings, market_ref, expression, month):
     reader = PublicationReader(settings)
     formula = compile_formula(expression)
     inputs, days = _context(_market(reader, market_ref), month, formula.lookback)
     return _calculate(reader, formula, inputs, days, month)
-
-
-def _statistics(frame, calendar):
-    eligible = frame[frame.entry_candidate.eq(True)]
-    table = eligible.groupby(['trade_date', 'status'], observed=True).size().unstack(fill_value=0)
-    table.index = pd.to_datetime(table.index)
-    table = table.reindex(pd.to_datetime(calendar), fill_value=0)
-    daily = []
-    for date, row in table.iterrows():
-        counts = {str(k): int(v) for k, v in row.items() if v}
-        daily.append(dict(trade_date=date.strftime('%Y-%m-%d'), eligible=sum(counts.values()),
-                          valid=counts.pop('valid', 0), reasons=counts))
-    totals = {str(k): int(v) for k, v in table.sum().items() if v}
-    return dict(days=len(calendar), rows=len(frame), candidates=len(eligible),
-                valid=totals.pop('valid', 0), missing_reasons=totals, daily=daily)
 
 
 def _definition(name, expression):
@@ -193,7 +150,10 @@ def _publish_month(settings, reader, manifest, definition, period, lookback, for
             metrics = parquet_new(output, data_path)
             ref = dict(path=(partition / data_path.name).relative_to(settings.warehouse).as_posix(),
                        sha256=metrics['sha256'])
-            record = provenance | dict(data=ref, statistics=_statistics(output, manifest['months'][period]['calendar']))
+            execution = dict(engine=_engine(), evaluator_sha256=_LOADED_SOURCES[0],
+                             calculation_sha256=_LOADED_SOURCES[1])
+            record = provenance | dict(data=ref, execution=execution,
+                                       statistics=_statistics(output, manifest['months'][period]['calendar']))
             json_new(stage / 'month.json', record)
             json_new(stage / 'receipt.json', {'sha256': sha256(stage / 'month.json')})
             os.rename(stage, partition)
@@ -277,7 +237,7 @@ def publish_formula(settings, market_ref, name, expression):
     if job['state'] != 'complete':
         command = [sys.executable, '-B', str(PROJECT_ROOT / 'scripts/market_formula.py'),
                    '--market-path', market_ref['path'], '--market-sha256', market_ref['sha256'],
-                   '--key', body['key']]
+                   '--key', body['key'], '--write']
         launch = job_path.with_suffix('.launch')
         with exclusive_file_lock(job_path.with_suffix('.launch.lock'), timeout=5):
             if launch.is_file() and active_process(_read(launch)['pid']):

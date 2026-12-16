@@ -6,15 +6,16 @@ import json
 import duckdb
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
 from .csmar_financial import read
 from .csmar_indicator_history import cached_terms, checkpoint
 from .csmar_indicator_pit import compute, decimal_value, dependencies
 from .csmar_sector_statements import SectorHistory
-from .lake import json_new, parquet_new, sha256
+from .infra.artifacts import json_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .style_finance import NAMESPACE, REF, RECIPE, register_terms
 from .style_panel import FEATURES, PINS, PRIMARY
 from .style_review import StyleReview, query_term

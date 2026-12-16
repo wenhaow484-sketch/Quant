@@ -8,16 +8,19 @@ import time
 from unittest.mock import patch
 
 import _bootstrap  # noqa: F401
+from quant_core.infra.cli import parse_command
 import duckdb
 import pandas as pd
 
-from ml_baseline import peak_working_set
+from quant_core.infra.resources import peak_working_set
 from quant_core.config import load_settings, within_root
 from quant_core.frozen_source import TOP4_COMMIT, verify_frozen_source, verify_git_source
 from quant_core.history_runner import history_catalog
 from quant_core.identity_events import official_evidence
-from quant_core.lake import json_new, parquet_new, sha256
-from quant_core.market_month import file_reference, read_json_reference
+from quant_core.infra.artifacts import json_new
+from quant_core.infra.parquet import parquet_new
+from quant_core.infra.hashing import sha256
+from quant_core.infra.artifacts import file_reference, read_json_reference
 from quant_core.ml_mart import read_partition, verified_inputs
 from quant_core.top4_attribution import reconcile, path_summaries
 from quant_core.top4_diagnostics import diagnostics, factor_sources, prepare_factors
@@ -114,7 +117,7 @@ def main():
     parser.add_argument('--facts', type=Path, required=True)
     parser.add_argument('--facts-sha', required=True)
     parser.add_argument('--config')
-    args = parser.parse_args()
+    args = parse_command(parser)
     settings = load_settings(args.config)
     review = file_reference(settings,args.review)
     facts = file_reference(settings,args.facts)

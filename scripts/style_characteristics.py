@@ -3,6 +3,7 @@ import argparse
 import json
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.style_finance import build_finance
 from quant_core.style_market import audit
@@ -33,7 +34,7 @@ def main():
         if name=='term':
             q.add_argument('term')
             q.add_argument('period')
-    args=parser.parse_args()
+    args=parse_command(parser, read_only=('term', 'card', 'components', 'coverage', 'verify', 'status'), action='command')
     s=load_settings()
     if args.command=='catalogue':
         print(catalogue().to_string(index=False))

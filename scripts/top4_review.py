@@ -7,11 +7,12 @@ import time
 from unittest.mock import patch
 
 import _bootstrap  # noqa: F401
-from ml_baseline import peak_working_set
+from quant_core.infra.cli import parse_command
+from quant_core.infra.resources import peak_working_set
 from quant_core.config import load_settings
 from quant_core.history_runner import history_catalog
-from quant_core.lake import sha256
-from quant_core.market_month import file_reference, read_json_reference
+from quant_core.infra.hashing import sha256
+from quant_core.infra.artifacts import file_reference, read_json_reference
 from quant_core.top4_research import run_review
 
 
@@ -20,7 +21,7 @@ def main():
     parser.add_argument('--experiment', type=Path, required=True)
     parser.add_argument('--experiment-sha', required=True)
     parser.add_argument('--config')
-    args = parser.parse_args()
+    args = parse_command(parser)
     settings = load_settings(args.config)
     ref = file_reference(settings, args.experiment)
     if ref['sha256'] != args.experiment_sha:

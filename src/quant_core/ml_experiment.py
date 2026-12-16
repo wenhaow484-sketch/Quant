@@ -10,8 +10,10 @@ import numpy as np
 import pandas as pd
 
 from .config import within_root
-from .lake import json_new, parquet_new, sha256
-from .market_month import file_reference, read_json_reference
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
+from .infra.artifacts import file_reference, read_json_reference
 from .ml_mart import POLICY, audit_month, read_partition, verified_inputs
 from .open_returns import FEATURES, experiment_masks, experiment_spec
 from .open_returns_storage import query_open_mart

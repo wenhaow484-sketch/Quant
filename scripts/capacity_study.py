@@ -2,20 +2,20 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.capacity_portfolio import latest_capacity_study, run_capacity_study
 from quant_core.capacity_inputs import capture_inputs
 from quant_core.config import load_settings
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["status", "freeze", "run"])
     parser.add_argument("--start-month", default="2021-01")
     parser.add_argument("--end-month", default="2026-10")

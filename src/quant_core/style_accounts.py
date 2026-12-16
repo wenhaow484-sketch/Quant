@@ -6,7 +6,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .csmar_diagnostic_inputs import DiagnosticInputs
 from .csmar_financial import read
 from .csmar_indicator_history import checkpoint
@@ -14,9 +14,10 @@ from .csmar_indicator_study import frozen_month
 from .experiment_plan import ModelSpec
 from .experiment_runner import key_bytes
 from .experiment_samples import KEYS, named_matrix
-from .lake import json_new, parquet_new, sha256
+from .infra.artifacts import json_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .published_experiments import research_sources
 from .style_finance import FOUR, FROZEN, NAMESPACE, PROTOCOL
 from .style_panel import FEATURES, MOM, PINS, save

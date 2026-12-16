@@ -7,7 +7,7 @@ from pathlib import Path
 import duckdb
 
 from .csmar_financial import read
-from .lake import sha256
+from .infra.hashing import sha256
 from .ml_finance_panel import FEATURE_NAMES
 from .ml_finance_plan import FACTORS,POLICY,TTM_FACTORS,V3
 from .replay_inputs import FrozenReader

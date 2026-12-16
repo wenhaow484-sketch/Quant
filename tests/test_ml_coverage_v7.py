@@ -11,7 +11,7 @@ from quant_core.ml_coverage_panel import calculate,use_proofs
 from quant_core.ml_coverage_queue import ROLES,SLOTS,collect_needs
 from quant_core.ml_coverage_evidence import statement_proofs
 from quant_core.ml_finance_history import label_matches
-from quant_core.ml_coverage_release import export
+from quant_core.legacy_campaigns.ml_coverage_release import export
 
 
 class ProjectionTests(unittest.TestCase):
@@ -151,8 +151,8 @@ class StatementEvidenceTests(unittest.TestCase):
 
 class ExportTests(unittest.TestCase):
     def test_repeat_preserves_bytes_with_different_aggregate_key_order(self):
-        with TemporaryDirectory() as tmp, patch('quant_core.ml_coverage_release.aggregate',return_value=(
-                [],[dict(month='2025-10',factor='ep')])), patch('quant_core.ml_coverage_release.verify') as check:
+        with TemporaryDirectory() as tmp, patch('quant_core.legacy_campaigns.ml_coverage_release.aggregate',return_value=(
+                [],[dict(month='2025-10',factor='ep')])), patch('quant_core.legacy_campaigns.ml_coverage_release.verify') as check:
             check.side_effect=[dict(months=1,uses={'z':2,'a':1}),dict(uses={'a':1,'z':2},months=1),
                                dict(months=1,uses={'a':1,'z':3})]
             pins=dict(version='synthetic',panel={'sha256':'test'})

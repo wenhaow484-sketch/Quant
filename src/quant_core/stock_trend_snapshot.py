@@ -35,13 +35,22 @@ def _read(file: Path) -> dict | None:
     return data
 
 
-def read_stock_trend_snapshot() -> dict | None:
-    return _read(trend_snapshot_path())
+def _snapshot(settings, path):
+    if settings is not None:
+        from .experiments.trends import current
+        published = current(settings, path.stem)
+        if published is not None:
+            return published
+    return _read(path)
 
 
-def read_iteration_snapshot() -> dict | None:
-    return _read(iteration_snapshot_path())
+def read_stock_trend_snapshot(settings=None) -> dict | None:
+    return _snapshot(settings, trend_snapshot_path())
 
 
-def read_moving_average_snapshot() -> dict | None:
-    return _read(moving_average_snapshot_path())
+def read_iteration_snapshot(settings=None) -> dict | None:
+    return _snapshot(settings, iteration_snapshot_path())
+
+
+def read_moving_average_snapshot(settings=None) -> dict | None:
+    return _snapshot(settings, moving_average_snapshot_path())

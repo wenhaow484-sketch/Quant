@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 import _bootstrap
+from quant_core.infra.cli import parse_command
 
 from quant_core.config import load_settings
 from quant_core.factor_diagnostics import make_request, read_diagnostic, run_diagnostic
@@ -29,7 +30,7 @@ def main():
     command.add_argument('--stage', choices=['validation','diagnostic'], default='diagnostic')
     command = sub.add_parser('report')
     command.add_argument('--job-id', required=True)
-    args = parser.parse_args()
+    args = parse_command(parser, read_only=('sources', 'inspect', 'export', 'report'))
     settings = load_settings()
     store = WorkflowStore(_bootstrap.PROJECT_ROOT, settings.data_root)
     with patch('socket.socket.connect', side_effect=RuntimeError('研究工作流禁止网络连接')), \

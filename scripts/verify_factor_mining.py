@@ -5,11 +5,12 @@ import numpy as np
 import pandas as pd
 
 import _bootstrap
+from quant_core.infra.parquet import read_pinned_parquet
 from quant_core.config import load_settings
 from quant_core.market_formula import KEYS
 from quant_core.market_formula_store import _calculate, _context
 from quant_core.mining_panel import MiningPanel
-from quant_core.published_experiments import PublicationReader
+from quant_core.infra.publication import PublicationReader
 
 
 def check_admission(settings):
@@ -18,7 +19,7 @@ def check_admission(settings):
     if not rec:
         raise ValueError('尚无可核验的单因子发布')
     reader=PublicationReader(settings)
-    daily=pd.read_parquet(reader.file(rec['daily']))
+    daily=read_pinned_parquet(reader.file(rec['daily']))
     if daily.duplicated(['date','horizon','factor','stage']).any():
         raise ValueError('重复的因子日')
     protocol=rec['protocol']
@@ -41,7 +42,7 @@ def check_admission(settings):
             if c.gt(protocol['threshold']).all():
                 passed[name]=scores[primary]
     assert ranks==rec['locked']
-    sims=pd.read_parquet(reader.file(rec['similarities'])).set_index(['factor','peer']).mean_abs_rank
+    sims=read_pinned_parquet(reader.file(rec['similarities'])).set_index(['factor','peer']).mean_abs_rank
     kept=[]
     for name in sorted(passed,key=lambda k:(-passed[k],k)):
         peers=list(protocol['prior'])+kept
@@ -51,8 +52,8 @@ def check_admission(settings):
     assert kept==rec['admitted']
     # Independently match pairs and recompute daily Pearson and Spearman on the original rows.
     month='2022-06'
-    data=pd.read_parquet(reader.file(rec['panels'][month]))
-    lab=pd.read_parquet(reader.file(rec['labels'][month]))
+    data=read_pinned_parquet(reader.file(rec['panels'][month]))
+    lab=read_pinned_parquet(reader.file(rec['labels'][month]))
     keys=['security_id','stock_code','trade_date']
     data=data.merge(lab,on=keys,validate='one_to_one')
     actual=daily[(daily.stage=='confirm') & daily.date.dt.strftime('%Y-%m').eq(month)].set_index(['date','factor','horizon'])
@@ -83,7 +84,7 @@ def main():
     for month in args.months:
         import json
         ref=json.loads((panel.folder/month/'receipt.json').read_bytes())['data']
-        batch=pd.read_parquet(panel.reader.file(ref)).set_index(KEYS).sort_index()
+        batch=read_pinned_parquet(panel.reader.file(ref)).set_index(KEYS).sort_index()
         for k,formula in panel.formulas.items():
             parts,days=_context(panel.market,month,formula.lookback)
             single=_calculate(panel.reader,formula,parts,days,month).set_index(KEYS).sort_index()

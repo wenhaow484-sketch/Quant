@@ -111,10 +111,16 @@ class FormulaTest(unittest.TestCase):
                 launch.return_value.pid = 1
                 job = publish_formula(settings,first,'示例',expression)
                 launch.assert_called_once()
+                self.assertIn('--write', launch.call_args.args[0])
             key = job['key']
             initial = sync_formulas(settings,first,key=key)[key]
             self.assertEqual(initial['state'],'complete')
             part = contents(initial['months']['2021-01'])
+            self.assertEqual(part['execution']['engine'], contents(initial["definition"])["engine"])
+            self.assertEqual(part['execution']['calculation_sha256'], market_formula_store._LOADED_SOURCES[1])
+            with patch.object(market_formula_store, "sha256", return_value="f"*64):
+                with self.assertRaisesRegex(ValueError, "重新启动"):
+                    market_formula_store._engine()
             self.assertEqual(part['statistics']['candidates'],6)
             self.assertEqual(part['statistics']['daily'][0]['valid'],3)
             add('2021-02',['2021-02-01'],'feb')

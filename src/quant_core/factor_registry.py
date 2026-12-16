@@ -3,7 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from .experiment_plan import BASE_FEATURES, EXTRA_FEATURES, FEATURE_DEFINITIONS, FEATURE_VERSION
-from .lake import sha256
+from .infra.hashing import sha256
 from .financial_factors import FACTORS as FINANCIAL_FACTORS, VERSION as FINANCIAL_VERSION
 
 FACTOR_IDS = BASE_FEATURES + EXTRA_FEATURES

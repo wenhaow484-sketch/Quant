@@ -7,14 +7,15 @@ import time
 
 from .config import PROJECT_ROOT
 from .early_warmup import warmup_path, warmup_seam_path
-from .lake import utc_now
+from .infra.artifacts import utc_now
 from .locking import exclusive_file_lock
-from .market_factor_store import KIND,current_market,update_pointer
+from .market_factor_store import KIND, current_market
+from .infra.publication import update_pointer
 from .market_factor_sources import seam_index_path
 
 
 def command(action):
-    return [sys.executable,'-X','utf8','-B',str(PROJECT_ROOT/'scripts/market_factor_history.py'),action]
+    return [sys.executable,'-X','utf8','-B',str(PROJECT_ROOT/'scripts/market_factor_history.py'),action,'--write']
 
 
 def environment(settings):
@@ -63,7 +64,7 @@ def follow(settings, *, standby=False):
                 # An upgraded checkout executes fresh calculation code for every new
                 # checkpoint. Holding this separate lock never delays the history writer.
                 from .early_history_live import live_path
-                from .published_experiments import PublicationReader
+                from .infra.publication import PublicationReader
                 reader = PublicationReader(settings)
                 pins = json.loads((PROJECT_ROOT/'config/early_history_release_v1.json').read_bytes())
                 pointer = live_path(settings,reader.json(pins['plan']))
@@ -71,7 +72,7 @@ def follow(settings, *, standby=False):
                 pointers = (pointer,seam_index_path(settings),warmup_path(settings),warmup_seam_path(settings))
                 signature = tuple(p.read_bytes() if p.is_file() else b'' for p in pointers)
                 if signature!=previous:
-                    result = subprocess.run(command('sync'),cwd=PROJECT_ROOT,env=environment(settings),check=False)
+                    result = subprocess.run(command('sync') + ['--source-updates-only'],cwd=PROJECT_ROOT,env=environment(settings),check=False)
                     if result.returncode:
                         raise RuntimeError('market_sync_exit_'+str(result.returncode))
                     ref,market = current_market(settings)

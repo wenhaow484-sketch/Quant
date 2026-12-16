@@ -2,8 +2,8 @@
 import pandas as pd
 
 from .config import within_root
-from .lake import sha256
-from .market_month import read_json_reference
+from .infra.hashing import sha256
+from .infra.artifacts import read_json_reference
 
 
 def factor_sources(settings, history, *, periods=None):

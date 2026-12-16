@@ -8,13 +8,16 @@ import pandas as pd
 
 from .forward_inputs import FACTORS, build_candidates, receive_population
 from .frozen_source import implementation_record
-from .lake import json_new, parquet_new, sha256
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .lab_implementation import capture_source,confirm_source
 from .locking import exclusive_file_lock
 from .market_cache import calendar_days
-from .market_month import file_reference, immutable_report
+from .infra.artifacts import file_reference, immutable_report
 from .prediction_archive import MissedDecision, actual_now, aware, capture_prediction, score_snapshot, verify_archive
-from .published_experiments import PublicationReader, research_sources
+from .infra.publication import PublicationReader
+from .published_experiments import research_sources
 
 
 def campaign_root(settings):

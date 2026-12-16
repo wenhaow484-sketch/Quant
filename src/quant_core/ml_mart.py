@@ -6,12 +6,13 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from .bulk_month import fingerprint
 from .config import within_root
 from .cross_month import build_cross_month
-from .lake import json_new, parquet_new, sha256
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .frozen_inputs import frozen_history_inputs
-from .market_month import file_reference, read_json_reference
+from .infra.artifacts import file_reference, read_json_reference
 from .open_returns import FEATURES, build_open_labels, window_requirements
 from .post_open_core import BRIDGE_POLICY, read_open_core
 from .research_dataset import KEY

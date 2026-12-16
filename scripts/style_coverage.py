@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.style_coverage_filings import extract
 from quant_core.style_coverage_market import build_events
@@ -14,7 +15,7 @@ from quant_core.style_coverage_priority import priorities
 from quant_core.style_coverage_results import build_results
 from quant_core.style_coverage_sources import RELEASE,create_sources,read
 from quant_core.style_coverage_states import build_states
-from quant_core.style_coverage_verify import verify
+from quant_core.legacy_campaigns.style_coverage_verify import verify
 from quant_core.style_cap_panel import PINS
 from quant_core.style_review import StyleReview
 
@@ -53,7 +54,7 @@ def main():
     parser.add_argument('--pool',choices=['all','price_volume'],default='price_volume')
     parser.add_argument('--month')
     parser.add_argument('--output-dir',type=Path)
-    args=parser.parse_args()
+    args=parse_command(parser, read_only=('summary', 'monthly', 'missing', 'flags', 'examples', 'totals', 'earnings_packages', 'market_windows', 'review_controls'))
     s=load_settings()
     v=StyleReview(s)
     if args.action=='filings':

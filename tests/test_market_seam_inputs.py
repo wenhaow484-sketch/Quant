@@ -76,7 +76,7 @@ class MarketSeamInputsTests(unittest.TestCase):
                 else:
                     raise StopIteration
             market = dict(months={},periods=['2019-07'],sources={'labels':None})
-            with (patch('quant_core.published_experiments.PublicationReader') as reader,
+            with (patch('quant_core.infra.publication.PublicationReader') as reader,
                   patch('quant_core.market_factor_follow.current_market',return_value=({'sha256':'m'},market)),
                   patch('quant_core.market_factor_follow.subprocess.run',return_value=SimpleNamespace(returncode=0)) as sync,
                   patch('quant_core.market_factor_follow.time.sleep',side_effect=wait)):
@@ -84,3 +84,5 @@ class MarketSeamInputsTests(unittest.TestCase):
                 with self.assertRaises(StopIteration):
                     follow(settings)
                 self.assertEqual(sync.call_count,2)
+                for call in sync.call_args_list:
+                    self.assertTrue({'--write', '--source-updates-only'} <= set(call.args[0]))

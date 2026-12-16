@@ -3,6 +3,7 @@ import argparse
 import json
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.ml_disclosure_queue import plan, RELEASE
 from quant_core.csmar_financial import read
@@ -17,7 +18,7 @@ from quant_core.ml_disclosure_quality import quality
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command',choices=['plan','directory','supplier-review','evidence','filings','extract','build','verify','export','audit-ipo','quality'])
-    args=parser.parse_args()
+    args=parse_command(parser, read_only=('verify',), action='command')
     if args.command in ('verify','export'):
         summary,rows=verify(load_settings(),read(RELEASE))
         if args.command=='export':
@@ -29,7 +30,7 @@ if __name__ == '__main__':
         # The first-pass audit dictated which unresolved originals we consulted.
         # Replay its input version, even after adding the successful directory retry and PDFs.
         if 'supplier_review' in pins:
-            from quant_core.published_experiments import PublicationReader
+            from quant_core.infra.publication import PublicationReader
             inputs=PublicationReader(load_settings()).json(pins['supplier_review'])['dependencies']
         result=evidence(load_settings(),inputs)
     else:

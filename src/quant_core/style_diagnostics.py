@@ -6,16 +6,18 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .csmar_diagnostic_inputs import DiagnosticInputs
 from .csmar_financial import read
 from .csmar_indicator_history import POLICY as CANDIDATES, checkpoint
 from .csmar_indicator_study import frozen_month, summaries
 from .factor_diagnostics import evaluate_factor_day
 from .factor_registry import FACTOR_IDS
-from .lake import json_new, parquet_new, sha256, utc_now
+from .infra.artifacts import json_new, utc_now
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .published_experiments import research_sources
 from .style_finance import NAMESPACE, PROTOCOL
 from .style_panel import FEATURES, PINS

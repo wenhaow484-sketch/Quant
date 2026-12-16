@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 import pandas as pd
+from .infra.parquet import read_pinned_parquet
 
 from .factor_mining import TARGET, frozen_json, release, state_dir
 from .config import PROJECT_ROOT
@@ -14,9 +15,9 @@ from .lab_spec import BASE_FEE, defaults
 from .lab_store import LabStore, active_process, digest
 from .locking import exclusive_file_lock
 from .market_formula_store import _replace
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .mining_stats import clean_table
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 from .selection_experiment import paired_net_returns
 
 
@@ -67,7 +68,7 @@ def verify_pool(reader,left,right):
     total=0
     for m in sorted(left['parts']):
         def keys(pred):
-            data=pd.concat([pd.read_parquet(reader.file(r),columns=cols) for r in pred['parts'][m]],ignore_index=True)
+            data=pd.concat([read_pinned_parquet(reader.file(r),columns=cols) for r in pred['parts'][m]],ignore_index=True)
             if data.duplicated(cols[:3]).any():
                 raise ValueError('重复预测')
             return data.sort_values(cols,ignore_index=True)
@@ -79,7 +80,7 @@ def verify_pool(reader,left,right):
 
 def compare(settings):
     """Start training with fresh research imports after the long screening process."""
-    subprocess.run([sys.executable,'-u','-B',str(PROJECT_ROOT/'scripts/factor_mining.py'),'compare'],
+    subprocess.run([sys.executable,'-u','-B',str(PROJECT_ROOT/'scripts/factor_mining.py'),'compare','--write'],
                    cwd=PROJECT_ROOT,check=True,env=os.environ|{'QUANT_CONFIG':str(settings.config_path),
                    'QUANT_DATA_ROOT':str(settings.data_root)},creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
 
@@ -120,15 +121,15 @@ def run_comparison(settings):
                 k=item['spec']['positions']
                 account=item['account']
                 files=account['outputs']
-                metrics=pd.read_parquet(reader.file(files['phase_metrics']))
-                nav=pd.read_parquet(reader.file(files['nav']),columns=['date','phase','equity'])
+                metrics=read_pinned_parquet(reader.file(files['phase_metrics']))
+                nav=read_pinned_parquet(reader.file(files['nav']),columns=['date','phase','equity'])
                 nav.attrs['initial_cash']=spec['initial_cash']
                 navs.setdefault((h,k),{})[method]=nav
-                orders=pd.read_parquet(reader.file(files['orders']),columns=['status'])
+                orders=read_pinned_parquet(reader.file(files['orders']),columns=['status'])
                 comp=dict(horizon=h,algorithm=method,positions=k,phases=len(metrics),days=nav.date.nunique(),
                     median_return=float(metrics.total_return.median()),median_costs=float(metrics.costs.median()),
                     orders=orders.status.value_counts().to_dict(),run=key)
-                evaluation=pd.read_parquet(reader.file(first['evaluation']))
+                evaluation=read_pinned_parquet(reader.file(first['evaluation']))
                 comp['evaluation']=clean_table(evaluation.groupby('stage',as_index=False).agg(
                     ic=('ic','mean'),rank_ic=('rank_ic','mean'),days=('rank_ic','count'),pairs=('pairs','sum')))
                 rows.append(comp)

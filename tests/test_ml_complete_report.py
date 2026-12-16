@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import unittest
 
-from quant_core.ml_complete_report import FACTORS, POOLS, render_report, validate_report_inputs
+from quant_core.legacy_campaigns.ml_complete_report import FACTORS, POOLS, render_report, validate_report_inputs
 
 
 def fixture(zero=False):

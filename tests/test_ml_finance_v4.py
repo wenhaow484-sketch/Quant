@@ -122,19 +122,22 @@ class PanelTests(unittest.TestCase):
             refs={'model_features':{'path':'main.parquet','sha256':'main'},
                   'ttm_fallbacks':{'path':'optional.parquet','sha256':'optional'}}
             data={'panel':{'months':{'2024-04':'month'}},'month':{'outputs':refs,'statistics':{'rows':2,'price_volume':1}}}
-            reader=SimpleNamespace(json=lambda ref:data[ref],file=lambda ref:folder/ref['path'])
+            reader=SimpleNamespace(json=lambda ref:data[ref['path'] if isinstance(ref,dict) else ref],file=lambda ref:folder/ref['path'])
             with patch('quant_core.ml_finance_data.FrozenReader',return_value=reader),patch('quant_core.ml_finance_data.read',
-                    return_value={'version':'synthetic','panel':'panel'}):
-                all_rows=load_month('2024-04',settings=object())
+                    return_value={'version':'synthetic','panel':{'path':'panel','sha256':'a'*64}}):
+                with self.assertRaises(TypeError):
+                    load_month('2024-04',settings=object())
+                all_rows=load_month('2024-04',version='v4',settings=object())
+                self.assertEqual(all_rows.attrs['release_sha256'],'a'*64)
                 self.assertEqual(list(all_rows.stock_code),['A','B'])
                 self.assertNotIn('ep_with_fallback',all_rows)
-                opt=load_month('2024-04',settings=object(),price_volume_only=True,include_fallback=True)
+                opt=load_month('2024-04',version='v4',settings=object(),price_volume_only=True,include_fallback=True)
                 self.assertEqual(list(opt.stock_code),['B'])
                 self.assertTrue(pd.isna(opt.parent_earnings_yield_ttm.iloc[0]))
                 self.assertAlmostEqual(opt.ep_with_fallback.iloc[0],0.1)
                 self.assertEqual(opt.attrs['fallback_sha256'],'optional')
                 with self.assertRaisesRegex(ValueError,'outside'):
-                    load_month('2030-01',settings=object())
+                    load_month('2030-01',version='v4',settings=object())
 
     def test_cap_only_gate_signed_zero_and_missing(self):
         rows=[base(file_row_number=i,direct_cap=cap,verified_book=book,parent_ttm_known=profit)

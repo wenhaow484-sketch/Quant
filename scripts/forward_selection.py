@@ -3,6 +3,7 @@ import argparse
 import json
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.forward_finance_inputs import receive_due
 from quant_core.forward_finance_quality import review_inputs
@@ -15,7 +16,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['receive','review','recheck','run-due','status','verify-scorers',
                                            'account-due','account-status','certify-execution'])
-    args = parser.parse_args()
+    args = parse_command(parser, read_only=('status', 'verify-scorers', 'account-status'))
     settings = load_settings()
     actions={'status':status,'verify-scorers':verify_scorers,'run-due':run_due,
              'account-due':process_shadow,'account-status':account_status,'certify-execution':certify}

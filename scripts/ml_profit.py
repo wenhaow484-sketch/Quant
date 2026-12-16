@@ -7,6 +7,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 
 import duckdb
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.csmar_financial import read
 from quant_core.ml_profit_evidence import RELEASE,build_evidence
@@ -26,7 +27,7 @@ def main():
     parser.add_argument('--code')
     parser.add_argument('--date')
     parser.add_argument('--output-dir',type=Path)
-    args=parser.parse_args()
+    args=parse_command(parser, read_only=('summary', 'monthly', 'card'))
     s=load_settings()
     r=FrozenReader(s)
     if args.action=='rank':

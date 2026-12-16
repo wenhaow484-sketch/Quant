@@ -60,8 +60,8 @@ def verify_release(settings):
     """Verify the published sources, identical prediction keys and primary paired returns offline."""
     import duckdb
     from .config import within_root
-    from .lake import sha256
-    from .published_experiments import PublicationReader
+    from .infra.hashing import sha256
+    from .infra.publication import PublicationReader
     reader=PublicationReader(settings)
     pins=json.loads((PROJECT_ROOT/'config/selection_release_v1.json').read_text(encoding='utf8'))
     counts={}

@@ -3,6 +3,7 @@ import argparse
 import json
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.mining_labels import MiningLabels
 
@@ -13,7 +14,7 @@ def main():
     parser.add_argument('--horizons', type=int, nargs='+', default=[2,5,10,20])
     parser.add_argument('--start-month', default='0000-01', help='预计算的首月（含）')
     parser.add_argument('--end-month', default='9999-12', help='预计算的末月（含）')
-    args = parser.parse_args()
+    args = parse_command(parser, read_only=('status',))
     settings = load_settings()
     if args.action == 'labels':
         labels = MiningLabels(settings, args.horizons)
@@ -48,7 +49,7 @@ def main():
         from quant_core.factor_mining import dispatch
         dispatch(settings, args.action, args.horizons)
         if args.action=='run':
-            from mining_followthrough import observe
+            from quant_core.mining_followthrough import observe
             observe(settings)
             dispatch(settings,'compare',args.horizons)
 

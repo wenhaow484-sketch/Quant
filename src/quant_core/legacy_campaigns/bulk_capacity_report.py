@@ -6,12 +6,12 @@ from statistics import mean
 import duckdb
 import pandas as pd
 
-from .bulk_capacity import (CAPACITY_CAMPAIGN, PRICE_METHODS, capacity_settings,
+from ..bulk_capacity import (CAPACITY_CAMPAIGN, PRICE_METHODS, capacity_settings,
                             expected_for, load_batch_policy, load_capacity_pool)
-from .bulk_quality import validate_response
-from .bulk_tasks import TaskStore, bulk_settings, monthly_quote_tasks
-from .lake import Lake, request_key
-from .research_dataset import is_shsz_ashare
+from ..bulk_quality import validate_response
+from ..bulk_tasks import TaskStore, bulk_settings, monthly_quote_tasks
+from ..lake import Lake, request_key
+from ..research_dataset import is_shsz_ashare
 
 
 def _average(rows, key):
@@ -31,8 +31,7 @@ def collect_capacity_evidence(settings):
         checks = {name:json.loads(value) for name,value in con.execute('SELECT check_id,detail_json FROM capacity_checks').fetchall()}
         attempts = con.execute('SELECT task_id,status,elapsed_seconds,category FROM api_attempts WHERE campaign=?',[CAPACITY_CAMPAIGN]).fetchall()
         times = {identifier:seconds for identifier,status,seconds,category in attempts if status=='SAVED'}
-        reader = object.__new__(Lake)
-        reader.settings,reader.con = settings,con
+        reader = Lake(settings, reader=con)
         observations = []
         for task in tasks:
             if not task['raw_batch_id']:

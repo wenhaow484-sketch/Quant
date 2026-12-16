@@ -9,7 +9,7 @@ import _bootstrap
 from quant_core.config import load_settings
 from quant_core.lab_store import LabStore
 from quant_core.lab_market_formulas import published_jobs
-from quant_core.published_experiments import PublicationReader
+from quant_core.infra.publication import PublicationReader
 from quant_core.selection_experiment import paired_net_returns
 
 

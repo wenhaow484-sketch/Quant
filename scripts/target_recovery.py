@@ -3,6 +3,7 @@ import argparse
 import json
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.target_recovery_queue import publish_queue
 
@@ -10,7 +11,7 @@ from quant_core.target_recovery_queue import publish_queue
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', choices=('queue','filings','offers','annexes','profit','book','revenue','endpoints','build','verify','export'))
-    args = parser.parse_args()
+    args = parse_command(parser, read_only=('verify',), action='stage')
     settings = load_settings()
     if args.stage == 'filings':
         from quant_core.target_recovery_acquisition import publish_acquisition

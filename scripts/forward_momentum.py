@@ -4,16 +4,17 @@ import json
 from pathlib import Path
 from traceback import extract_tb
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.forward_campaign import (campaign_status,close_available,collect_day,enroll,publish_status,registered)
 from quant_core.prediction_archive import actual_now,aware
-from quant_core.published_experiments import PublicationReader
+from quant_core.infra.publication import PublicationReader
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action',choices=['enroll','status','preflight','run-due','evaluate-due'])
-    args=parser.parse_args()
+    args=parse_command(parser, read_only=('status',))
     settings=load_settings()
     if args.action=='enroll':
         result=enroll(settings)

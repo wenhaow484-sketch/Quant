@@ -13,12 +13,14 @@ from .data_api import read_pinned_parquet
 
 from .lab_market_formulas import catalog
 from .lab_store import digest
-from .lake import json_new, parquet_new, sha256
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
 from .market_formula import FIELDS, FLAGS, INTERPRETER_SHA256, KEYS, OPS, compile_formula
 from .market_formula_store import _context, formula_catalog
 from .mining_hypotheses import hypotheses
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 
 class BatchValues:

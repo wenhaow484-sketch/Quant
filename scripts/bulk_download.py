@@ -1,21 +1,23 @@
 """七股/容量旧入口及独立六月月执行器；默认规划或只复用缓存。"""
-import argparse
 import hashlib
 import json
 from pathlib import Path
 import _bootstrap
 
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.research_cache import read_cached_inputs,calendar_from_cache
 from quant_core.bulk_tasks import pilot_plan
 from quant_core.bulk_runner import run_pilot_tasks
 from quant_core.bulk_dataset import build_bulk_pilot, june_market_plan
 from quant_core.bulk_storage import publish_bulk_pilot, query_bulk_pilot
-from quant_core.lake import json_new, sha256
+from quant_core.infra.artifacts import json_new
+from quant_core.infra.hashing import sha256
 from quant_core.bulk_capacity import CAPACITY_SIZES, capacity_plan, load_capacity_pool
 from quant_core.bulk_capacity_runner import run_capacity
-from quant_core.bulk_capacity_report import collect_capacity_evidence
-from quant_core.bulk_month import (prepare_month_plan, save_month_plan, load_month_plan, fingerprint, supersede_month_plan)
+from quant_core.legacy_campaigns.bulk_capacity_report import collect_capacity_evidence
+from quant_core.bulk_month import prepare_month_plan, save_month_plan, load_month_plan, supersede_month_plan
+from quant_core.infra.hashing import fingerprint
 from quant_core.bulk_month_runner import run_month
 from quant_core.bulk_month_dataset import build_month_candidate
 from quant_core.bulk_month_storage import publish_month_candidate, query_month_candidate
@@ -29,7 +31,7 @@ def cached_calendar(settings,legacy_run):
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=ExplicitArgumentParser(description=__doc__)
     parser.add_argument('--config');parser.add_argument('--legacy-run')
     sub=parser.add_subparsers(dest='command',required=True)
     sub.add_parser('plan')

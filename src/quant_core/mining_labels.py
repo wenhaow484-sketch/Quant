@@ -13,13 +13,14 @@ from .lab_data import LabInputs
 from .lab_market_formulas import catalog
 from .lab_store import digest, source_pins
 from .lab_windows import frozen_identity
-from .lake import json_new, parquet_new, sha256
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
 from .market_factor_diagnostics import label_sources
 from .market_factor_sources import proven_symbols
-from .market_month import file_reference
 from .open_returns import build_open_labels, checked_horizons
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 
 class MiningLabels:

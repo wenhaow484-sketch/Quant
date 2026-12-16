@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from quant_core.market_month import file_reference
 from quant_core.published_experiments import PublicationReader
-from ui.mining_library import published_comparison
+from quant_core.mining_service import published_comparison
 
 
 class ComparisonPublicationTests(unittest.TestCase):
@@ -28,7 +28,7 @@ class ComparisonPublicationTests(unittest.TestCase):
             pointer.write_text(json.dumps({'path': 'other/comparison.json', 'sha256':'2'*64}), encoding='utf-8')
             receipt.write_text(json.dumps({'admission': admission, 'comparison': pin}), encoding='utf-8')
             reader = PublicationReader(settings)
-            with patch('ui.mining_library.PROJECT_ROOT', root):
+            with patch('quant_core.mining_service.PROJECT_ROOT', root):
                 self.assertEqual(published_comparison(settings, reader, rec, admission), original)
                 with self.assertRaisesRegex(ValueError, '缺少'):
                     published_comparison(settings, reader, rec, {**admission, 'sha256': '3'*64})

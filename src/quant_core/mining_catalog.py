@@ -1,6 +1,6 @@
 """Find immutable admission versions inside the configured mining publication namespace."""
 from .factor_mining import release
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 
 
 def versions(settings):

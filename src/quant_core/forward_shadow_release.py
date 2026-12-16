@@ -13,9 +13,9 @@ from .forward_finance_inputs import finance_root
 from .lab_data import save_json
 from .lab_implementation import capture_source, confirm_source
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .prediction_archive import actual_now, aware
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 
 def release(settings, reader, registration, plan):
@@ -79,10 +79,12 @@ class _Snapshot(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         if fullname!=self.name and not fullname.startswith(self.name+'.'):
             return None
         suffix=fullname[len(self.name):].replace('.','/').lstrip('/')
-        rel='src/quant_core/'+(suffix+'.py' if suffix else '__init__.py')
+        base = 'src/quant_core' + ('/' + suffix if suffix else '')
+        package = base + '/__init__.py'
+        rel = package if package in self.files else base + '.py'
         if rel not in self.files:
             raise ModuleNotFoundError(fullname)
-        spec=importlib.util.spec_from_loader(fullname,self,is_package=not suffix)
+        spec=importlib.util.spec_from_loader(fullname,self,is_package=rel == package)
         spec.loader_state=rel
         return spec
 

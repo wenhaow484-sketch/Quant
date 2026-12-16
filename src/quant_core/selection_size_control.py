@@ -12,8 +12,8 @@ from .lab_account import account_run
 from .lab_data import LabInputs, save_frame, save_json
 from .lab_spec import resolved
 from .lab_store import source_pins
-from .lake import sha256
-from .published_experiments import PublicationReader
+from .infra.hashing import sha256
+from .infra.publication import PublicationReader
 from .reference_quality import check_keys
 from .selection_experiment import paired_net_returns
 from .selection_industry import selection_accounts

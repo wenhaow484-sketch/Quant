@@ -2,6 +2,7 @@
 import argparse
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.market_formula_store import sync_formulas
 
@@ -11,7 +12,7 @@ def main():
     parser.add_argument('--market-path', help='warehouse 内已发布的行情清单相对路径')
     parser.add_argument('--market-sha256', help='行情清单 SHA-256')
     parser.add_argument('--key', help='仅计算指定公式')
-    args = parser.parse_args()
+    args = parse_command(parser)
     if bool(args.market_path) != bool(args.market_sha256):
         parser.error('须同时提供行情清单路径和 SHA-256')
     settings = load_settings()

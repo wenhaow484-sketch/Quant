@@ -9,12 +9,13 @@ import duckdb
 import pandas as pd
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.csmar_financial import read
 from quant_core.style_cap_panel import PINS, PROTOCOL, build, raw_records
 from quant_core.style_cap_sources import fetch, market_tasks
 from quant_core.style_review import StyleReview
-from quant_core.lake import sha256
+from quant_core.infra.hashing import sha256
 
 
 def releases(view):
@@ -47,7 +48,7 @@ def main():
     collect.add_argument('phase',choices=('probe','monthly'))
     public=cmd.add_parser('import-public')
     public.add_argument('directory',type=Path)
-    args=parser.parse_args()
+    args=parse_command(parser, read_only=('results', 'card', 'monthly', 'examples', 'plan', 'verify'), action='command')
     settings=load_settings()
     if args.command=='import-public':
         from quant_core.style_cap_sources import import_public

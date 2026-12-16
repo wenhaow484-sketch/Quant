@@ -1,12 +1,23 @@
-"""历史一次性战役与补采修复模块封存索引（只读冻结区）。
+"""已物理归档的旧报告工具与仍位于原路径的历史实现索引。
 
-为保证既有冻结清单（含 sha256(__file__)）与历史复现 100% 兼容，历史战役模块保留原物理路径，
-但在此显式登记为冻结遗产；CI `tests/test_repo_guardrails.py` 禁止新活动模块直接依赖这些前缀。
+历史前缀仅供检索。有些数据构建工具仍被调度，部分历史校验还读取实现本身的哈希。
+归档包仅接受独立历史 CLI 调用，日常服务和工作台不得反向依赖。
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+
+ARCHIVE_COMMANDS = {
+    "annual_recovery_report": "annual_recovery",
+    "bulk_capacity_report": "bulk_download",
+    "ml_complete_report": "ml_complete",
+    "ml_coverage_release": "ml_coverage",
+    "ml_parent_results": "ml_parent",
+    "profit_pilot_verify": "profit_pilot",
+    "style_coverage_verify": "style_coverage",
+}
+
 
 LEGACY_CAMPAIGN_PREFIXES: tuple[str, ...] = (
     "annual_recovery_",
@@ -50,6 +61,7 @@ def list_legacy_modules() -> list[str]:
     pkg_dir = Path(__file__).resolve().parent.parent
     return sorted(
         path.stem
-        for path in pkg_dir.glob("*.py")
+        for folder in (pkg_dir, pkg_dir / "legacy_campaigns")
+        for path in folder.glob("*.py")
         if path.stem != "__init__" and is_legacy_campaign_module(path.stem)
     )

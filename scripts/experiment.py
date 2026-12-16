@@ -6,11 +6,12 @@ import socket
 from unittest.mock import patch
 
 import _bootstrap  # noqa: F401
-from ml_baseline import peak_working_set
+from quant_core.infra.cli import parse_command
+from quant_core.infra.resources import peak_working_set
 from quant_core.config import load_settings
 from quant_core.experiment_plan import load_plan
 from quant_core.experiment_inputs import ExperimentInputs, register_plan, require_registered, read_experiment
-from quant_core.market_month import file_reference
+from quant_core.infra.artifacts import file_reference
 
 
 def main():
@@ -26,7 +27,7 @@ def main():
     parser.add_argument('--feature-audit', nargs=2, metavar=('MANIFEST', 'SHA256'))
     parser.add_argument('--baseline-run', nargs=2, metavar=('MANIFEST', 'SHA256'))
     parser.add_argument('--publication-revision', choices=['output_size_path_fix_v1'])
-    args = parser.parse_args()
+    args = parse_command(parser, read_only=('inspect', 'validate'))
     allowed = {'model':{'run'},'month':{'features'},'manifest':{'inspect'},'manifest_sha':{'inspect'},
         'experiment':{'compare'},'feature_audit':{'run'},'baseline_run':{'run'},'publication_revision':{'compare'}}
     for name,actions in allowed.items():

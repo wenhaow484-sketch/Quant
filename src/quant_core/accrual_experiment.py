@@ -7,7 +7,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
 from .experiment_samples import KEYS
 from .financial_filing_subjects import read
@@ -17,9 +17,10 @@ from .lab_implementation import capture_source
 from .lab_spec import verify
 from .lab_store import source_pins
 from .lab_training import train
-from .lake import json_new, sha256
+from .infra.artifacts import json_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .quarterly_filing_review import PROTOCOL
 from .selection_experiment import paired_net_returns, registered_specs
 

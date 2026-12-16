@@ -10,8 +10,8 @@ from . import closing_update
 from .forward_inputs import ReceiptSource
 from .forward_shadow_market import MarketReceipts, OHLC
 from .lab_store import digest
-from .lake import sha256
-from .market_factor_store import save_partition
+from .infra.hashing import sha256
+from .infra.parquet import save_partition
 from .market_formula import compile_formula, evaluate_formula, INTERPRETER_SHA256
 from .post_open_core import consistent_same_bar_adjustment
 from .stock_pools import MAIN, allowed

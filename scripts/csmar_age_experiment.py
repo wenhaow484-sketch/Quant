@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.csmar_age_panel import registration,build
 
@@ -17,7 +18,7 @@ def main():
     from quant_core.csmar_age_read import TABLES
     report.add_argument('--table',choices=sorted(TABLES),required=True)
     report.add_argument('--pool',choices=['all_frozen','price_volume_valid'],default='all_frozen')
-    args=p.parse_args()
+    args=parse_command(p, read_only=('report', 'verify'), action='command')
     settings=load_settings()
     if args.command=='register':
         result=registration(settings,create=True)[0]
@@ -28,7 +29,7 @@ def main():
         result=accept(settings)
     elif args.command=='run':
         from quant_core.csmar_age_models import run
-        from ml_baseline import peak_working_set
+        from quant_core.infra.resources import peak_working_set
         result=run(settings,peak_memory=peak_working_set)
     elif args.command=='report':
         from quant_core.csmar_age_read import summary

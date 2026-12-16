@@ -1,23 +1,23 @@
 """研究基础数据受控入口；不训练、不修改原实验。"""
-import argparse
 import json
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
 
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.reference_data import audit_tasks, collect
 from quant_core.reference_build import build_reference, load_reference_plan, read_reference
 from quant_core.reference_diagnostics import diagnose
-from quant_core.bulk_month import fingerprint
-from quant_core.market_month import file_reference
+from quant_core.infra.hashing import fingerprint
+from quant_core.infra.artifacts import file_reference
 from quant_core.replay_inputs import FrozenReader
-from ml_baseline import peak_working_set
+from quant_core.infra.resources import peak_working_set
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['audit', 'build', 'catalog', 'inspect', 'diagnose', 'results'])
     parser.add_argument('--config')
     parser.add_argument('--plan', default='config/research_reference_v1.json')

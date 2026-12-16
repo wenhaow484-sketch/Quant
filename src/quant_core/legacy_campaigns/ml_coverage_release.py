@@ -7,17 +7,16 @@ from pathlib import Path
 
 import duckdb
 
-from .config import PROJECT_ROOT
-from .csmar_financial import read
-from .ml_coverage_queue import V4,V5,V6,bind_ref
-from .ml_coverage_panel import GROUPS
-from .ml_finance_panel import FEATURE_NAMES
-from .ml_finance_plan import TTM_FACTORS
-from .ml_profit_release import aggregate
-from .replay_inputs import FrozenReader
-from .style_cap_panel import PINS as CAP
-from .style_coverage_sources import TERMS,bind
-from .style_panel import KEY
+from ..csmar_financial import read
+from ..ml_coverage_queue import V4,V5,V6,bind_ref
+from ..ml_coverage_panel import GROUPS
+from ..ml_finance_panel import FEATURE_NAMES
+from ..ml_finance_plan import TTM_FACTORS
+from ..ml_profit_release import aggregate
+from ..infra.publication import FrozenReader
+from ..style_cap_panel import PINS as CAP
+from ..style_coverage_sources import TERMS,bind
+from ..style_panel import KEY
 
 
 def require_zero(c,query,what):
@@ -35,7 +34,7 @@ def check_sources(c,r,pins):
     h=r.json(read(V4)['history'])
     catalog=r.json(h['dependencies']['catalog'])
     wide=r.json(catalog['dependencies']['wide'])
-    from .ml_profit_evidence import checked_fields
+    from ..ml_profit_evidence import checked_fields
     fields=r.json(catalog['outputs']['fields'])
     checked_fields(fields)
     dictionary={x['id']:x for x in fields}
@@ -62,7 +61,7 @@ def check_sources(c,r,pins):
         AND b.disclosed=p.pub AND b.period=p.part AND b.symbol=left(p.security_id,6)
         WHERE p.term='ordinary_book' AND (b.symbol IS NULL OR NOT b.a_clean OR p.amt IS DISTINCT FROM b.displayed_ordinary
         OR abs(p.amt-(b.parent-coalesce(b.instruments,0)))>=0.005)""",'ordinary shareholder equity')
-    from .style_cap_financial import COMMON
+    from ..style_cap_financial import COMMON
     ordinary='+'.join(('-' if name=='treasury' else '')+f'coalesce(a.{code}::DECIMAL(30,2),0)' for code,name in COMMON.items())
     require_zero(c,f"""SELECT count(*) FROM proofs p LEFT JOIN FS_Combas a ON a.Stkcd=left(p.security_id,6)
         AND a.Accper::DATE=p.part AND a.src_start::VARCHAR=p.locator AND a.src_member=p.member AND a.Typrep='A'
@@ -70,7 +69,7 @@ def check_sources(c,r,pins):
         OR abs(p.amt+coalesce(a.A003112000::DECIMAL(30,2),0)-a.A003100000::DECIMAL(30,2))>=0.005)""",'native ordinary-equity components')
     finance=r.json(r.json(read(V5)['evidence'])['dependencies']['financial'])
     bind(c,'supplier_original',[r.file(v['file']) for v in finance['partitions']])
-    from .ml_parent_versions import correction_scope
+    from ..ml_parent_versions import correction_scope
     bind_ref(c,r,'source_events',catalog['events'])
     notices=c.sql("""SELECT DISTINCT e.AccountingSubjectCode,e.AccountingSubject,e.ReportObject,e.state_role
         FROM proofs p JOIN source_events e ON p.security_id=e.security_id AND list_contains(string_split(p.witness,'|'),e.AnnouncementID)
@@ -85,7 +84,7 @@ def check_sources(c,r,pins):
              AND x.report_end::DATE=p.part AND x.announced_on::DATE=p.pub
              AND x.if_adjusted=CASE WHEN p.route='dated_comparative_republication' THEN 1 ELSE 0 END
              AND abs(x.{field}-p.amt)<0.005 AND list_contains(string_split(p.witness,'|'),x.version_id))""",'dated supplier comparison '+term)
-    from .style_cap_panel import read_direct
+    from ..style_cap_panel import read_direct
     coll=r.json(pins['collection'])
     market=r.json(coll['market']) if coll['market'] else {'results':[]}
     read_direct(c,r,[x for x in market['results'] if x['status'] in ('EMPTY','OK')])

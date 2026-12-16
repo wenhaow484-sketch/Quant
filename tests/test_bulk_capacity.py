@@ -16,7 +16,7 @@ import pandas as pd
 from quant_core.bulk_capacity import (AdaptiveBatchPolicy, CAPACITY_CAMPAIGN, PLAIN_FIELDS, capacity_plan,
     capacity_settings, representative_symbols, validate_capacity_scope)
 from quant_core.bulk_capacity_runner import CapacitySession, compare_frames
-from quant_core.bulk_capacity_report import forecast_capacity
+from quant_core.legacy_campaigns.bulk_capacity_report import forecast_capacity
 from quant_core.bulk_tasks import PILOT_SYMBOLS, TaskStore, bulk_settings, monthly_quote_tasks, task_spec
 from quant_core.bulk_runner import run_pilot_tasks
 from quant_core.config import PROJECT_ROOT, load_settings

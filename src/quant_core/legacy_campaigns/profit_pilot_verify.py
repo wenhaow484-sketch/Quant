@@ -5,11 +5,11 @@ import json
 
 import duckdb
 
-from .config import PROJECT_ROOT
-from .ml_complete_queue import CONNECT, bind_ref, read
-from .ml_finance_panel import FEATURE_NAMES
-from .profit_pilot import FACTORS, POLICY, baseline, merged_month
-from .published_experiments import PublicationReader
+from ..config import PROJECT_ROOT
+from ..ml_complete_queue import CONNECT, bind_ref, read
+from ..ml_finance_panel import FEATURE_NAMES
+from ..profit_pilot import FACTORS, POLICY, baseline, merged_month
+from ..infra.publication import PublicationReader
 
 
 def population_counts(con):

@@ -3,18 +3,18 @@ from pathlib import Path
 
 import duckdb
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
 from .csmar_indicator_history import checkpoint
-from .lake import sha256
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .ml_complete_queue import CONNECT, RELEASE as V9, bind_ref, read
 from .ml_disclosure_queue import V4, V6
 from .ml_finance_panel import FEATURE_NAMES
 from .profit_pilot_filings import audit_pilot_filings
 from .profit_pilot_queue import build_queue, historical_components, select_baseline
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 from .style_panel import save
 
 
@@ -137,7 +137,7 @@ def publish_panel(settings, structured_ref, filing_ref):
                        lambda out: project(con, reader, month, ref, out))
             refs[month] = file_reference(settings, dest / 'manifest.json')
         def index(out):
-            from .lake import json_new
+            from .infra.artifacts import json_new
             path = out / 'months.json'
             json_new(path, refs)
             return {'months': path}, {'months': len(refs)}

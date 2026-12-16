@@ -5,12 +5,13 @@ from uuid import uuid4
 
 import duckdb
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.lab_runner import run_job
 from quant_core.lab_spec import resolved
 from quant_core.lab_store import LabStore
-from quant_core.market_month import immutable_report
-from quant_core.published_experiments import PublicationReader
+from quant_core.infra.artifacts import immutable_report
+from quant_core.infra.publication import PublicationReader
 from quant_core.selection_experiment import paired_net_returns, registered_specs, verify_prefix, verify_release
 
 
@@ -31,7 +32,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('window',choices=['pilot','historical','verify'])
     parser.add_argument('--study',help='复用已登记的同池对照实验组')
-    args=parser.parse_args()
+    args=parse_command(parser, read_only=('verify',), action='window')
     settings=load_settings()
     if args.window=='verify':
         print(json.dumps(verify_release(settings),ensure_ascii=False,indent=2))

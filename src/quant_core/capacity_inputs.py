@@ -9,18 +9,19 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import duckdb
 import pandas as pd
 
 from .config import PROJECT_ROOT, Settings
 from .data_api import read_financial
-from .financial_canonical import latest_release
+from .financial_canonical import latest_release, validate_upstream
 from .lab_data import LabInputs
 from .lab_store import source_pins
-from .lake import parquet_new, sha256
-from .market_factor_store import current_market, write_object
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
+from .market_factor_store import current_market
+from .infra.publication import write_object
 from .opening_auction import releases
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 KIND = "capacity_portfolio_study_v1"
 FINANCE_COLUMNS = ["security_id", "trade_date", "vendor_log_market_cap",
@@ -73,12 +74,20 @@ def capture_inputs(settings: Settings, start: str, end: str, *, persist: bool):
     labels = {m: reader.json(lab.marts[m])["partition"] for m in months}
     finance_pin = PROJECT_ROOT / "config" / "target_recovery_release_v1.json"
     raw_pin = finance_pin.read_bytes()
-    release = json.loads(raw_pin)["panel"]
-    reader.json(release)
+    pin = json.loads(raw_pin)
+    if pin.get("published") is not True:
+        raise ValueError("容量研究的财务补缺版本未发布")
+    release = pin["panel"]
+    panel = reader.json(release)
+    if "quality" in pin and reader.json(pin["quality"])["dependencies"]["panel"] != release:
+        raise ValueError("容量研究的财务版本与核验依据不符")
     canonical = latest_release(settings)
+    if canonical:
+        validate_upstream(canonical, release, reader.json(panel["outputs"]["months"]))
     finance = {}
     for m in months:
         if canonical and m in canonical["months"]:
+            reader.file(canonical["months"][m]["data"])
             finance[m] = {"source": canonical["release"], "data": canonical["months"][m]["data"]}
         elif persist:
             values = read_financial(settings, month=m, version="target_recovery_v1")
@@ -88,6 +97,8 @@ def capture_inputs(settings: Settings, start: str, end: str, *, persist: bool):
             finance[m] = {"source": release, "data": _freeze_finance(settings, selected)}
         else:
             finance[m] = {"source": release}
+    if finance_pin.read_bytes() != raw_pin:
+        raise ValueError("冻结过程中财务发布已切换")
     bundle = {"kind": "capacity_research_inputs_v1", "months": months, "market": market_ref,
               "labels": labels, "finance": finance, "auction": available,
               "age_basis": "market_sessions_since_first_observed_verified_quote"}
@@ -97,30 +108,12 @@ def capture_inputs(settings: Settings, start: str, end: str, *, persist: bool):
 
 def study_code() -> tuple[dict[str, str], dict[str, str]]:
     names = ("capacity_portfolio.py", "capacity_inputs.py", "research_stats.py", "universe_rules.py",
-             "research_dataset.py", "data_api.py")
-    files = {name: Path(__file__).with_name(name).read_bytes() for name in names}
+             "research_dataset.py", "data_api.py", "datasets/identity.py", "datasets/daily.py",
+             "datasets/auction.py", "datasets/financial.py", "datasets/query.py", "infra/publication.py",
+             "infra/hashing.py", "infra/parquet.py", "infra/database.py")
+    files = {name: (Path(__file__).parent/name).read_bytes() for name in names}
     return ({k: hashlib.sha256(v).hexdigest() for k, v in files.items()},
             {k: v.decode("utf-8") for k, v in files.items()})
 
 
-def listing_evidence(reader, market, end):
-    """A dated valid quote proves an identity was listed by that session, even across halts."""
-    history = [item for m, item in sorted(market["months"].items()) if m <= end]
-    dates = pd.Index(sorted({d for item in history for d in item["calendar"]}))
-    paths = [str(reader.file(item["data"])) for item in history]
-    with duckdb.connect() as db:
-        first = db.execute("""
-            SELECT security_id, min(trade_date)::VARCHAR AS first_day
-            FROM read_parquet(?, hive_partitioning=false)
-            WHERE NOT identity_warning AND units_verified AND (open > 0 OR close > 0)
-            GROUP BY security_id
-        """, [paths]).df().set_index("security_id")["first_day"].str[:10]
-    return dates, first
-
-
-def listed_sessions(frame, calendar, first_day):
-    observed = frame["security_id"].map(first_day)
-    start = calendar.get_indexer(observed)
-    today = calendar.get_indexer(frame["trade_date"])
-    age = pd.Series(today - start + 1, index=frame.index, dtype="Int32")
-    return age.where((start >= 0) & (today >= start))
+from .datasets.identity import listed_sessions as listed_sessions, listing_evidence as listing_evidence

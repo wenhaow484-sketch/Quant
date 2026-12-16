@@ -4,16 +4,18 @@ from pathlib import Path
 
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
 from .csmar_financial import read
 from .csmar_indicator_history import cached_terms, checkpoint, pack
 from .csmar_indicator_pit import Unavailable, decimal_value, dependencies, prior
 from .csmar_sector_statements import SectorHistory
 from .financial_factors import available_time
-from .lake import json_new, parquet_new, sha256, utc_now
+from .infra.artifacts import json_new, utc_now
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 
 PROTOCOL = PROJECT_ROOT / 'config/style_characteristics_v1.json'
 FROZEN = PROJECT_ROOT / 'config/csmar_four_age_release_v1.json'

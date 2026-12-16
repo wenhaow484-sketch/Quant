@@ -34,8 +34,8 @@ def _check_population(frame,manifest,price_volume_only):
         raise ValueError('monthly candidate keys differ')
 
 
-def load_month(month,*,settings=None,price_volume_only=False,include_fallback=False,version='v4'):
-    """读取冻结财务发布（注意：因历史兼容默认仍为旧版 v4；新研究请统一改用 quant_core.data_api.read_financial(..., version='latest')）。"""
+def load_month(month,*,version,settings=None,price_volume_only=False,include_fallback=False):
+    """历史 V4 至 V9 显式指定版本。最新研究口径使用 data_api.read_financial。"""
     reader,release,manifest=_month_reference(month,version,settings)
     refs=manifest['outputs']
     with duckdb.connect(config={'threads':2,'memory_limit':'1000MB'}) as con:
@@ -49,7 +49,7 @@ def load_month(month,*,settings=None,price_volume_only=False,include_fallback=Fa
         where=' WHERE f.price_volume_valid' if price_volume_only else ''
         frame=con.sql(f'SELECT {columns} FROM {source}{where} ORDER BY {ORDER}').df()
     _check_population(frame,manifest,price_volume_only)
-    frame.attrs.update(release=release['version'],month=month,features=list(FEATURE_NAMES.values()),
+    frame.attrs.update(release=release['version'],release_sha256=release['panel']['sha256'],month=month,features=list(FEATURE_NAMES.values()),
                        source_sha256=refs['model_features']['sha256'],
                        fallback_sha256=refs['ttm_fallbacks']['sha256'] if include_fallback else None)
     return frame

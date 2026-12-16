@@ -5,16 +5,18 @@ from datetime import timedelta
 import duckdb
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
 from .financial_exploration import FIELDS, PLAN, draw, inputs, rank
 from .financial_exploration_assessment import adjudicate, weighted_rates
 from .financial_exploration_audit import audit_packages
 from .financial_exploration_pages import verify_pages
 from .financial_filing_subjects import read
-from .lake import json_new, parquet_new, sha256
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .replay_inputs import FrozenReader
 
 PROTOCOL = PROJECT_ROOT / 'config/financial_review_v1.json'

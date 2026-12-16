@@ -2,6 +2,7 @@
 import argparse
 import json
 import _bootstrap
+from quant_core.infra.cli import parse_command
 
 from quant_core.config import PROJECT_ROOT, load_settings
 from quant_core.ml_complete_queue import plan,read,RELEASE
@@ -21,11 +22,11 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command',choices=['plan','market','directory','review-directory','offers','close-directory','local','evidence','warm-filings','filings','cached-columns','supplement-filings','local-panel','build','quality','local-verify','local-export','verify','export','report','finish'])
     parser.add_argument('--wait-for-originals',action='store_true',help='等待正在运行的首次原件核查结束后继续发布')
-    args=parser.parse_args()
+    args=parse_command(parser, read_only=('report', 'local-verify', 'verify'), action='command')
     if args.wait_for_originals and args.command!='finish':
         parser.error('--wait-for-originals 只适用于 finish')
     if args.command=='report':
-        from quant_core.ml_complete_report import render_from_files
+        from quant_core.legacy_campaigns.ml_complete_report import render_from_files
         pins=read(RELEASE)
         if pins.get('published') is not True:
             parser.error('V9 正在核验，正式覆盖汇总尚未发布')

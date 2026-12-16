@@ -6,7 +6,8 @@ import duckdb
 from .csmar_diagnostic_inputs import DiagnosticInputs
 from .market_factor_store import current_market
 from .market_factor_values import FACTORS
-from .published_experiments import PublicationReader,research_sources
+from .infra.publication import PublicationReader
+from .published_experiments import research_sources
 
 
 def check_month(reader, con, month, part):

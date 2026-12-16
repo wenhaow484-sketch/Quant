@@ -4,6 +4,7 @@ import json
 import re
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.market_factor_store import KIND, current_market
 from quant_core.market_seam_audit import publish_audit
@@ -13,7 +14,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--month',help='Limit the report to one originally published early month.')
     parser.add_argument('--after',help='Pinned market release SHA-256. Defaults to current at start.')
-    args = parser.parse_args()
+    args = parse_command(parser)
     settings = load_settings()
     if args.after:
         if not re.fullmatch('[0-9a-f]{64}',args.after):

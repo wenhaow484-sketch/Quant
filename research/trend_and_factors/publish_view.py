@@ -65,10 +65,13 @@ def publish(folder, rotation):
         "rows": rows,
         "trials": d["family_n"],
     }
-    write_snapshot(trend_snapshot_path(), data)
+    write_snapshot(trend_snapshot_path(), data, folders=(folder,rotation))
 
 
-def write_snapshot(dest, data):
+def write_snapshot(dest, data, *, folders):
+    from quant_core.experiments.trends import publish_trend
+    from quant_core.config import load_settings
+    publish_trend(load_settings(),dest.stem,data,folders)
     dest.parent.mkdir(parents=True, exist_ok=True)
     obj = {"data": data, "sha256": trend_snapshot_digest(data)}
     with NamedTemporaryFile("w", encoding="utf-8", dir=dest.parent, delete=False) as f:

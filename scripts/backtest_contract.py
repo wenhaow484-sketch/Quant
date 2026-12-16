@@ -6,11 +6,12 @@ import socket
 from unittest.mock import patch
 
 import _bootstrap  # noqa: F401
-from ml_baseline import peak_working_set
+from quant_core.infra.cli import parse_command
+from quant_core.infra.resources import peak_working_set
 from quant_core.config import load_settings
 from quant_core.contract_replay import run_comparison
 from quant_core.frozen_inputs import read_published_comparison
-from quant_core.market_month import file_reference
+from quant_core.infra.artifacts import file_reference
 
 
 def main():
@@ -24,7 +25,7 @@ def main():
     parser.add_argument('--contract',type=Path,default=_bootstrap.PROJECT_ROOT/'config/backtest_contract_abc.json')
     parser.add_argument('--manifest',type=Path)
     parser.add_argument('--manifest-sha')
-    args = parser.parse_args()
+    args = parse_command(parser, read_only=('inspect', 'verify-legacy'))
     settings = load_settings(args.config)
 
     def reference(path, digest):

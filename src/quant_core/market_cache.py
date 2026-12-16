@@ -8,7 +8,8 @@ import pandas as pd
 
 from .bulk_month import read_reference
 from .config import within_root
-from .lake import Lake,sha256
+from .lake import Lake
+from .infra.hashing import sha256
 from .market_period import month_bounds
 from .research_cache import calendar_from_cache
 
@@ -58,7 +59,7 @@ def legacy_references(settings,run):
 
 
 def catalog_references(settings,catalogs):
-    result={};reader=object.__new__(Lake)
+    result={};reader=Lake(settings)
     for relative in catalogs:
         path=within_root(settings.warehouse,relative)
         if not path.is_file():raise ValueError('显式catalog不存在')

@@ -128,15 +128,19 @@ class CapacitySession:
         if call_limit_reached(self.max_new_calls,self.store.used()-self.started):
             raise StopCapacity('run_call_limit')
         self._before_request(task)
-        from .collection_budget import preflight
+        from .collection_budget import preflight, release_for_transport
         preflight(self.lake.con,self.campaign)
         if self.provider is None:
+            self.lake.close()
+            release_for_transport()
             self.provider = self.stack.enter_context(self._make_provider())
         if hasattr(self.provider,'approve'):
             self.provider.approve(self.tasks[identifier])
         number = self.store.reserve(identifier)
         tick = time.monotonic()
         try:
+            self.lake.close()
+            release_for_transport()
             frame = self.provider.fetch(task['method'],task['params'])
             metrics = dict(getattr(self.provider,'last_metrics',{}))
             record = self.lake.save_raw(task['method'],task['params'],frame,
@@ -214,8 +218,7 @@ class CapacitySession:
             if self.lake.cached(task['method'],task['params']):
                 continue
             with duckdb.connect(str(prior_path),read_only=True) as prior:
-                reader = object.__new__(Lake)
-                reader.settings,reader.con = self.settings,prior
+                reader = Lake(self.settings, reader=prior)
                 record = reader.cached(task['method'],task['params'])
                 if record:
                     reader.read_raw(record)

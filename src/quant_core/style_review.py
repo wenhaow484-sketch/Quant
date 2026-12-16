@@ -10,8 +10,8 @@ from .csmar_financial import read
 from .csmar_indicator_library import local_stamp
 from .csmar_indicator_pit import Unavailable, dependencies
 from .csmar_sector_statements import SectorHistory
-from .published_experiments import PublicationReader
-from .lake import sha256
+from .infra.publication import PublicationReader
+from .infra.hashing import sha256
 from .style_finance import FOUR, PROTOCOL, RECIPE, register_terms
 from .style_market import common_value
 from .style_panel import FEATURES, PINS

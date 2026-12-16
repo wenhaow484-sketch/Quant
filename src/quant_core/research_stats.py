@@ -23,7 +23,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .locking import exclusive_file_lock
+from .infra.locking import exclusive_file_lock
+from .infra.hashing import fingerprint
 from .market_formula import Formula, WINDOWS, compile_formula
 
 UNADJUSTED_PRICES = frozenset({"open", "high", "low", "close"})
@@ -275,11 +276,73 @@ class TrialLedger:
             "admitted": bool(admitted),
             "notes": notes,
         }
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if not 0 <= entry["p_value"] <= 1:
+            raise ValueError("试验的 p 值必须位于 0 到 1 之间")
         with exclusive_file_lock(self.path.with_suffix(".lock"), timeout=10.0):
-            with self.path.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
+            existing = self.load_all(window=window)
+            for previous in existing:
+                if previous.get("trial_id") == entry["trial_id"]:
+                    self._consistent(previous, entry)
+                    return previous
+            self._append([entry])
         return entry
+
+    @staticmethod
+    def _consistent(old, new):
+        fields = ("hypothesis_id", "horizon", "window", "p_value", "nw_tstat", "protocol")
+        if any(old.get(key) != new.get(key) for key in fields):
+            raise ValueError("同一试验编号出现不同的检验结果或参数，请核对来源")
+
+    def _append(self, entries):
+        data = "".join(json.dumps(row, ensure_ascii=False, sort_keys=True, allow_nan=False) + "\n"
+                       for row in entries)
+        if data:
+            with self.path.open("a", encoding="utf-8") as handle:
+                handle.write(data)
+
+    @staticmethod
+    def _unique(entries):
+        result: dict[str, dict] = {}
+        for idx, entry in enumerate(entries):
+            key = entry.get("trial_id") or f"{idx}:{entry['hypothesis_id']}:h{entry['horizon']}"
+            if key in result:
+                TrialLedger._consistent(result[key], entry)
+            result[key] = entry
+        return result
+
+    @staticmethod
+    def _adjust(entries):
+        pvals = {key: float(row["p_value"]) for key, row in entries.items()
+                 if row.get("p_value") is not None and math.isfinite(float(row["p_value"]))}
+        return benjamini_hochberg_fdr(pvals), len(pvals)
+
+    def neutralized_batch(self, *, window, horizon, protocol, results):
+        """Lock the family from historical read to decision. Retain inconclusive attempts without inventing p."""
+        with exclusive_file_lock(self.path.with_suffix(".lock"), timeout=10.0):
+            all_rows = self._unique(self.load_all(window=window))
+            pending = []
+            ids = {}
+            for name, (sign, stats) in results.items():
+                inputs = dict(protocol, factor=name, direction=sign, window=window, horizon=horizon)
+                key = ids[name] = "neutralized:v2:" + fingerprint(inputs)
+                valid = math.isfinite(stats.p_value_two_sided) and math.isfinite(stats.t_stat)
+                row = dict(trial_id=key, hypothesis_id="neutralized:" + name, window=window, horizon=horizon,
+                           recorded_at=datetime.now(timezone.utc).isoformat(), protocol=inputs,
+                           nw_tstat=stats.t_stat if valid else None, p_value=stats.p_value_two_sided if valid else None,
+                           status="evaluated" if valid else "insufficient", days=stats.n_obs)
+                if key in all_rows:
+                    self._consistent(all_rows[key], row)
+                else:
+                    all_rows[key] = row
+                    pending.append(row)
+            q_values, m = self._adjust(all_rows)
+            for row in pending:
+                q = q_values.get(row["trial_id"])
+                stats = results[row["protocol"]["factor"]][1]
+                row.update(admitted=bool(q is not None and q < .05 and stats.t_stat >= 3 and stats.mean > 0),
+                           cumulative_q_at_registration=q, cumulative_m_at_registration=m)
+            self._append(pending)
+            return ids, q_values, m
 
     def load_all(self, *, window: str | None = None) -> list[dict[str, Any]]:
         if not self.path.is_file():
@@ -290,23 +353,12 @@ class TrialLedger:
         return entries
 
     def cumulative_fdr(self, *, window: str) -> dict[str, float]:
-        entries = self.load_all(window=window)
-        pvals = {
-            f"{idx}:{item['hypothesis_id']}:h{item['horizon']}": float(item["p_value"])
-            for idx, item in enumerate(entries)
-            if math.isfinite(float(item["p_value"]))
-        }
-        return benjamini_hochberg_fdr(pvals)
+        # Keep the original display keys for callers while counting each immutable trial once.
+        unique = self._unique(self.load_all(window=window))
+        qvals, _ = self._adjust(unique)
+        return {f"{idx}:{row['hypothesis_id']}:h{row['horizon']}": qvals[key]
+                for idx,(key,row) in enumerate(unique.items()) if key in qvals}
 
     def cumulative_fdr_by_trial(self, *, window: str) -> tuple[dict[str, float], int]:
         """按 trial_id 去重（固定输入复算复用同一 trial_id，新假设记新编号）后返回累计 BH-FDR 与分母 M。"""
-        entries = self.load_all(window=window)
-        latest_by_trial: dict[str, float] = {}
-        for idx, item in enumerate(entries):
-            pv = float(item["p_value"])
-            if not math.isfinite(pv):
-                continue
-            tid = str(item.get("trial_id") or f"{idx}:{item['hypothesis_id']}:h{item['horizon']}")
-            latest_by_trial[tid] = pv
-        qvals = benjamini_hochberg_fdr(latest_by_trial)
-        return qvals, len(latest_by_trial)
+        return self._adjust(self._unique(self.load_all(window=window)))

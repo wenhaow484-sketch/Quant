@@ -9,6 +9,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 
 import duckdb
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.csmar_financial import read
 from quant_core.ml_finance_gaps import diagnose
@@ -60,7 +61,7 @@ def main():
     parser.add_argument('--date',type=date.fromisoformat)
     parser.add_argument('--period',type=date.fromisoformat)
     parser.add_argument('--output-dir',type=Path)
-    args=parser.parse_args()
+    args=parse_command(parser, read_only=('card', 'components', 'verify', *QUERIES))
     settings=load_settings();r=FrozenReader(settings)
     if args.action=='build-plan':
         print(build_plan(settings))

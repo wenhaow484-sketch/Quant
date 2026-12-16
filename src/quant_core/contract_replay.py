@@ -4,6 +4,7 @@ from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
+import os
 import subprocess
 import sys
 import tempfile
@@ -15,13 +16,14 @@ import numpy as np
 import pandas as pd
 
 from .backtest_contract import BacktestContract, comparison_contracts
-from .bulk_month import fingerprint
 from .config import within_root
 from .frozen_inputs import frozen_history_inputs
 from .frozen_source import TOP4_COMMIT, implementation_record, verify_frozen_source, verify_git_source
 from .identity_events import official_evidence
-from .lake import json_new, parquet_new, sha256
-from .market_month import file_reference
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
+from .infra.artifacts import file_reference
 from .replay_inputs import FrozenReader, load_execution_bars
 from .top4_attribution import reconcile
 from .top4_portfolio import portfolio_metrics, simulate
@@ -51,7 +53,7 @@ def legacy_engine(recorded):
     """只在内存装载已验源的原Git模块，不切换工作区或永久保留第二套引擎。"""
     verify_git_source(recorded, TOP4_COMMIT, {'top4_research.py','top4_portfolio.py'})
     repo = Path(__file__).resolve().parents[2]
-    code = subprocess.run(['git','cat-file','blob',f'{TOP4_COMMIT}:src/quant_core/top4_portfolio.py'],
+    code = subprocess.run(['git','cat-file','blob',f'{TOP4_COMMIT}:src/quant_core/top4_portfolio.py'], env=dict(os.environ),
                           cwd=repo, check=True, capture_output=True).stdout
     if hashlib.sha256(code).hexdigest() != recorded['top4_portfolio.py']:
         raise ValueError('原引擎Git blob校验失败')

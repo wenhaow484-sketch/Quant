@@ -79,7 +79,7 @@ class CapacityInputsTests(TestCase):
         source = self.manifest("finance_source", {"version": 1})
         conf = self.root / "config"
         conf.mkdir()
-        (conf / "target_recovery_release_v1.json").write_text(json.dumps({"panel": source}), encoding="utf8")
+        (conf / "target_recovery_release_v1.json").write_text(json.dumps({"panel": source, "published": True}), encoding="utf8")
         finance = pd.DataFrame([["stock-a", day, 20., 1., .1, .2]], columns=inputs.FINANCE_COLUMNS)
         finance.attrs["dataset"] = "target_recovery_v1"
         with (patch.object(inputs, "PROJECT_ROOT", self.root), patch.object(inputs, "current_market", return_value=(market_ref, market)),

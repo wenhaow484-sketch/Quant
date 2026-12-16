@@ -3,19 +3,20 @@ import argparse
 import json
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.profit_pilot import NAME, RELEASE, V9, publish_filing_review, publish_panel, read
 from quant_core.profit_pilot_structured import publish_structured
 from quant_core.profit_pilot_cases import publish_cases
 from quant_core.profit_pilot_diagnosis import publish_diagnosis
-from quant_core.profit_pilot_verify import export_public, verify
-from quant_core.published_experiments import PublicationReader
+from quant_core.legacy_campaigns.profit_pilot_verify import export_public, verify
+from quant_core.infra.publication import PublicationReader
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('build','verify','export'))
-    args = parser.parse_args()
+    args = parse_command(parser, read_only=('verify',))
     settings = load_settings()
     if args.action=='build':
         structured = publish_structured(settings, read(V9), settings.reports / NAME)

@@ -10,15 +10,17 @@ import pandas as pd
 from .bulk_capacity import AdaptiveBatchPolicy,PRICE_METHODS,capacity_task,load_batch_policy
 from .bulk_capacity_runner import CapacitySession,StopCapacity
 from .bulk_dataset import DELISTINGS,IDENTITY_ALERTS
-from .bulk_month import (fingerprint,month_settings,month_campaign,read_reference,task_quality,
-                         read_pool_review,validate_month_scope)
+from .infra.hashing import fingerprint
+from .bulk_month import month_settings, month_campaign, read_reference, task_quality, read_pool_review, validate_month_scope
 from .bulk_month_runner import MonthSession,month_lock
 from .bulk_quality import validate_response
 from .bulk_tasks import TaskStore,monthly_quote_tasks,task_spec,POST_OPEN_FIELDS,POST_OPEN_VERIFIED_BATCH
 from .bulk_universe_review import review_status_matrices
 from .config import within_root
 from .interface_probe import PandaDataProbeProvider
-from .lake import Lake,json_new,parquet_new,sha256,request_key
+from .lake import Lake, request_key
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .market_cache import read_evidence,evidence_id,calendar_days
 from .market_period import month_period,month_bounds,market_days
 from .provider import ProviderError
@@ -29,24 +31,8 @@ from .research_dataset import build_universe
 POLICY='shsz-market-month-candidate-v1'
 
 
-def immutable_report(settings,prefix,value):
-    path=settings.reports/(prefix+'_'+fingerprint(value)+'.json')
-    if path.exists():
-        if json.loads(path.read_text(encoding='utf-8'))!=value:raise ValueError('内容指纹冲突')
-    else:json_new(path,value)
-    return path
-
-
-def file_reference(settings,path):
-    path=Path(path).resolve()
-    if not path.is_relative_to(settings.warehouse):raise ValueError('来源越出warehouse')
-    return {'path':path.relative_to(settings.warehouse).as_posix(),'sha256':sha256(path)}
-
-
-def read_json_reference(settings,reference):
-    path=within_root(settings.warehouse,reference['path'])
-    if sha256(path)!=reference['sha256']:raise ValueError('来源JSON哈希不符')
-    return json.loads(path.read_text(encoding='utf-8'))
+from .infra.artifacts import immutable_report as immutable_report, read_json_reference as read_json_reference
+from .infra.artifacts import file_reference as file_reference
 
 
 def read_lifecycle_facts(settings,reference):

@@ -103,6 +103,11 @@ class MarketFactorHistoryTests(unittest.TestCase):
               patch('quant_core.market_factor_store.calendar_for',side_effect=calendar)):
             first = sync_market(settings)
             self.assertEqual(first,sync_market(settings))
+            # An automatic follow-up must leave the previous version pinned on an import-only upgrade.
+            changed = {'module.py': 'new'}
+            with patch('quant_core.market_factor_store.producer', return_value=changed), \
+                    patch('quant_core.market_factor_store.LOADED_PRODUCER', changed):
+                self.assertEqual(first, sync_market(settings, source_updates_only=True))
             self.assertEqual(load.call_count,1)
             sources['2021-01'] = {'base_core':{'period':'2021-01'},'open_selection':'jan'}
             sources['2021-04'] = {'base_core':{'period':'2021-04'}}

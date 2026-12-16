@@ -6,13 +6,14 @@ from pathlib import Path
 import pandas as pd
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.data_api import read_pinned_parquet
 from quant_core.experiment_samples import KEYS
-from quant_core.lake import sha256
-from quant_core.market_factor_store import write_object
+from quant_core.infra.hashing import sha256
+from quant_core.infra.publication import write_object
 from quant_core.mining_stats import aggregate, clean_table, daily_stats
-from quant_core.published_experiments import PublicationReader
+from quant_core.infra.publication import PublicationReader
 from quant_core.rank_exit_study import PIN, publish
 from quant_core.rank_factor_extension import closing_scores
 from quant_core.stock_pools import MAIN, allowed
@@ -67,7 +68,7 @@ def score_versions(settings, through):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--through',required=True)
-    args = parser.parse_args()
+    args = parse_command(parser)
     settings = load_settings()
     models = score_versions(settings,args.through)
     for factor, model_ref in models.items():

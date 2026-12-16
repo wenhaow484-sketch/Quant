@@ -1,22 +1,14 @@
 """Run the two pre-registered early-history samples using the existing month producer."""
-import argparse
 import json
-from dataclasses import replace
 import duckdb
-import numpy as np
-import pandas as pd
 
 import _bootstrap
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.history_plan import make_history_plan, save_history_plan
 from quant_core.history_runner import open_history, resume_history, run_history
-from quant_core.market_month import (DiscoverySession,file_reference,immutable_report,make_market_price_plan,
-                                    read_json_reference)
-from quant_core.bulk_month import MonthProvider
-from quant_core.identity_alias import OLD, ALIAS, make_resolution
-from quant_core.lake import Lake
-from quant_core.locking import exclusive_file_lock
-from quant_core.market_period import month_bounds
+from quant_core.infra.artifacts import file_reference, immutable_report, read_json_reference
+from quant_core.identity_alias import verify_alias
 from quant_core.replay_inputs import FrozenReader
 
 
@@ -62,32 +54,8 @@ def review(settings,period):
     print(json.dumps(dict(report=file_reference(settings,target),**result),ensure_ascii=False))
 
 
-def verify_alias(settings, bootstrap_ref, allow_http):
-    bootstrap=read_json_reference(settings,bootstrap_ref)
-    discovery=DiscoverySession(settings,bootstrap,max_new_calls=0,authorize_new_requests=False).run()
-    plan,_=make_market_price_plan(settings,bootstrap,discovery,settings.warehouse/bootstrap_ref['path'])
-    parent=file_reference(settings,immutable_report(settings,'market_month_prices',plan))
-    start,end=month_bounds(plan['period'])
-    refs=[]
-    scoped=replace(settings,catalog=settings.state/'selection_identity_probes.duckdb')
-    with exclusive_file_lock(scoped.catalog.with_suffix('.lock')), Lake(scoped) as lake, MonthProvider(settings,plan,allow_http=allow_http) as provider:
-        for code in (OLD,ALIAS):
-            for method,fields in [('get_stock_daily',[]),('get_stock_daily_post',plan['post_fields'])]:
-                params=dict(symbol=[code],start_date=start,end_date=end,st=True,indicator='',fields=fields)
-                provider.approve(dict(method=method,params=params))
-                record=lake.cached(method,params)
-                if not record:
-                    raw=provider.fetch(method,params)
-                    record=lake.save_raw(method,params,raw,provider.meta,provider.sensitive_values)
-                refs.append(dict(kind='lake',record=record,method=method,params=params))
-    official=dict(path='reports/official_identity_evidence_460375370f6fb5f6148a8ae2c2eab607478dd81ba9d1bc433244073fd590371f.json',
-                  sha256='ba11dd267f259280e72e1d18acf337f096d72450e683073c0e65f7ef1d30b575')
-    resolution=make_resolution(settings,parent,official,refs)
-    return file_reference(settings,immutable_report(settings,'selection_pilot_alias',resolution))
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument('period', choices=['2018-10', '2020-08'])
     parser.add_argument('--write', action='store_true')
     parser.add_argument('--https-only', action='store_true')
@@ -95,6 +63,8 @@ def main():
     args = parser.parse_args()
     settings = load_settings()
     if args.review:
+        if not args.write:
+            parser.error('--review 生成核验报告，需要 --write')
         review(settings,args.period)
         return
     # 重用已核验的单位与生命周期证据，两个月分别登记，不加入旧 70 个月发布。

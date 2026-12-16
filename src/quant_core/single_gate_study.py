@@ -5,6 +5,7 @@ from pathlib import Path
 import duckdb
 import numpy as np
 import pandas as pd
+from .infra.parquet import parquet_new
 
 from .config import PROJECT_ROOT
 from .experiment_samples import KEYS
@@ -12,7 +13,7 @@ from .lab_market_formulas import catalog, published_jobs
 from .market_factor_diagnostics import label_sources
 from .market_formula import compile_formula
 from .market_formula_store import _calculate, _context
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 PROTOCOL = PROJECT_ROOT / 'research/factors/single_gate_20261121.json'
 
@@ -170,7 +171,7 @@ def run(settings, output):
                 if month.endswith(('-06', '-12')):
                     print(stage, month, flush=True)
             daily = pd.DataFrame(rows)
-            daily.to_parquet(output / (stage + '.parquet'), index=False)
+            parquet_new(daily, output / (stage + '.parquet'))
             summary = _aggregate(daily)
             report['stages'][stage] = json.loads(summary.to_json(orient='records', double_precision=14))
             if stage == 'screen':
@@ -178,7 +179,7 @@ def run(settings, output):
                 report['admitted'] = selected
                 print('Admitted:', selected, flush=True)
     if picks:
-        pd.concat(picks, ignore_index=True).to_parquet(output / 'picks.parquet', index=False)
+        parquet_new(pd.concat(picks, ignore_index=True), output / 'picks.parquet')
     reader.confirm_unchanged()
     (output / 'summary.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
     return report

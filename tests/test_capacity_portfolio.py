@@ -91,6 +91,33 @@ class CapacityPortfolioTests(unittest.TestCase):
             # 账本记录了全部 7 项尝试
             self.assertEqual(len(ledger.load_all()), 7)
 
+    def test_trial_identity_covers_inputs_universe_and_label_and_counts_repeats_once(self):
+        panel = _synthetic_panel(n_days=25, n_stocks=40)
+        with TemporaryDirectory() as tmp:
+            ledger = TrialLedger(Path(tmp) / "trials.jsonl")
+            def evaluate(data=panel, age=60, label="label_open_post_20"):
+                return evaluate_factors(data, ledger=ledger, min_avg_amount_20d_cny=None,
+                                        min_listed_sessions=age, label_col=label)
+            first = evaluate()
+            self.assertEqual(evaluate(panel.copy()), first)
+            self.assertEqual(len(ledger.load_all()), 7)
+            self.assertNotEqual(evaluate(age=59)[0]["trial_id"],first[0]["trial_id"])
+            self.assertNotEqual(evaluate(panel.assign(other=panel.label_open_post_20),label="other")[0]["trial_id"],
+                                first[0]["trial_id"])
+            revised = panel.copy()
+            revised.loc[0,"ep"] += 1
+            self.assertNotEqual(evaluate(revised)[0]["trial_id"], first[0]["trial_id"])
+            self.assertEqual(len(ledger.load_all()), 28)
+            incomplete = evaluate(panel.drop(columns="ep"))
+            ep = next(r for r in incomplete if r["factor"]=="ep")
+            self.assertFalse(ep["passes_strict_neutral_gate"])
+            missing = next(r for r in ledger.load_all() if r["trial_id"]==ep["trial_id"])
+            self.assertEqual(missing["status"], "insufficient")
+            self.assertIsNone(missing["p_value"])
+            with self.assertRaisesRegex(ValueError, "试验编号"):
+                ledger.record(hypothesis_id="ep",window=missing["window"],trial_id=ep["trial_id"],
+                              horizon=20,nw_tstat=10,p_value=.001,admitted=True)
+
     def test_auction_capacity_caps_illiquid_top4_and_keeps_liquid_top30_tradable(self):
         panel = _synthetic_panel(n_days=15, n_stocks=40)
         unconstrained = simulate_capacity_portfolio(

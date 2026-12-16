@@ -83,7 +83,7 @@ def publish(folder, *, moving_averages=False):
         ):
             raise ValueError("新增日记录未与研究版本对齐")
         payload["extra_day"] = {"date": next_date, "sha": sha256(extra), "accounts": test["accounts"]}
-    write_snapshot(moving_average_snapshot_path() if moving_averages else iteration_snapshot_path(), payload)
+    write_snapshot(moving_average_snapshot_path() if moving_averages else iteration_snapshot_path(), payload, folders=(folder,))
 
 
 if __name__ == "__main__":

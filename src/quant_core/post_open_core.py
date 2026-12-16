@@ -6,11 +6,12 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from .bulk_month import read_reference,fingerprint
+from .bulk_month import read_reference
+from .infra.hashing import fingerprint
 from .config import within_root
 from .cross_storage import read_core_reference
-from .lake import sha256
-from .market_month import read_json_reference,immutable_report,file_reference
+from .infra.hashing import sha256
+from .infra.artifacts import read_json_reference, immutable_report, file_reference
 from .market_period import month_bounds
 from .research_dataset import KEY
 from .research_storage import write_monthly_snapshot,attach_monthly_views,_digest

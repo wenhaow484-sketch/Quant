@@ -6,12 +6,13 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.csmar_financial import read
 from quant_core.ml_finance_data import load_parent_profit_month
 from quant_core.ml_parent_filings import extract
 from quant_core.ml_parent_panel import build_panel
-from quant_core.ml_parent_results import export,verify
+from quant_core.legacy_campaigns.ml_parent_results import export,verify
 from quant_core.ml_parent_review import RELEASE,collect
 from quant_core.ml_parent_versions import build_versions
 from quant_core.ml_profit_release import aggregate
@@ -26,7 +27,7 @@ def main():
     parser.add_argument('--code')
     parser.add_argument('--date')
     parser.add_argument('--output-dir',type=Path)
-    args=parser.parse_args()
+    args=parse_command(parser, read_only=('summary', 'monthly', 'card'))
     settings=load_settings()
     r=FrozenReader(settings)
     if args.action=='collect':

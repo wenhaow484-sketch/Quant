@@ -3,20 +3,21 @@ import argparse
 import json
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.annual_recovery_queue import RELEASE, publish_queue
 from quant_core.annual_recovery_verify import publish_verify
 from quant_core.config import load_settings
 from quant_core.ml_complete_queue import read
-from quant_core.published_experiments import PublicationReader
+from quant_core.infra.publication import PublicationReader
 
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action',choices=('queue','build','verify','export'))
-    args=parser.parse_args()
+    args=parse_command(parser)
     settings=load_settings()
     if args.action=='export':
-        from quant_core.annual_recovery_report import export
+        from quant_core.legacy_campaigns.annual_recovery_report import export
         print(export(settings))
         raise SystemExit(0)
     if args.action=='queue':

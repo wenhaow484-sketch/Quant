@@ -8,6 +8,8 @@ from uuid import uuid4
 import pandas as pd
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
+from quant_core.infra.parquet import read_pinned_parquet
 from quant_core.config import load_settings
 from quant_core.csmar_indicator_study import block_mean
 from quant_core.experiment_inputs import json_values
@@ -16,10 +18,11 @@ from quant_core.lab_data import LabInputs
 from quant_core.lab_market_formulas import catalog
 from quant_core.lab_spec import BASE_FEE, defaults
 from quant_core.lab_store import source_pins
-from quant_core.lake import json_new, sha256
-from quant_core.market_month import file_reference
+from quant_core.infra.artifacts import json_new
+from quant_core.infra.hashing import sha256
+from quant_core.infra.artifacts import file_reference
 from quant_core.formula_service import validated_publish_formula as publish_formula
-from quant_core.published_experiments import PublicationReader
+from quant_core.infra.publication import PublicationReader
 from quant_core.selection_experiment import paired_net_returns
 from quant_core.single_gate_study import PROTOCOL, _aggregate, admission
 
@@ -29,7 +32,7 @@ def register_formulas(folder):
     market = catalog()['market']
     if market['sha256'] != plan['market_sha256']:
         raise ValueError('研究行情版本与因子库不符')
-    daily = pd.read_parquet(folder / 'screen.parquet')
+    daily = read_pinned_parquet(folder / 'screen.parquet')
     if not daily.date.between(*plan['screen']).all() or set(daily.factor) != set(plan['factors']):
         raise ValueError('筛选日期或候选因子不符')
     summary = _aggregate(daily.loc[daily.horizon.eq(plan['primary_horizon'])])
@@ -53,7 +56,7 @@ def publish(folder):
     daily = {}
     result['uncertainty'] = {}
     for stage in ('screen', 'evaluation'):
-        daily[stage] = pd.read_parquet(folder / (stage + '.parquet'))
+        daily[stage] = read_pinned_parquet(folder / (stage + '.parquet'))
         table = daily[stage]
         start, end = plan[stage]
         if table.duplicated(['date', 'factor', 'horizon']).any() or not table.date.between(start, end).all():
@@ -87,7 +90,7 @@ def publish(folder):
         baseline = defaults(fees=BASE_FEE)
         spec = baseline | {k: v for k, v in replay.items() if k in baseline}
         data = LabInputs(settings, source_pins())
-        picks = pd.read_parquet(reader.file(result['outputs']['picks.parquet']))
+        picks = read_pinned_parquet(reader.file(result['outputs']['picks.parquet']))
         days = data.dates(spec['start'], spec['stop'])
         i = data.calendar.get_loc(days[0])
         signals = data.calendar[i-1:i-1+len(days)]
@@ -101,9 +104,9 @@ def publish(folder):
             chosen = picks.loc[picks.model.eq(name) & picks.trade_date.isin(signals)]
             model = dict(name=name, horizon=plan['primary_horizon'])
             account = account_run(data, spec, model, directory, print, ranked=(chosen, ranking, coverage))
-            values[name] = pd.read_parquet(reader.file(account['outputs']['nav']))
+            values[name] = read_pinned_parquet(reader.file(account['outputs']['nav']))
             values[name].attrs['initial_cash'] = spec['initial_cash']
-            metrics = pd.read_parquet(reader.file(account['outputs']['phase_metrics']))
+            metrics = read_pinned_parquet(reader.file(account['outputs']['phase_metrics']))
             result['accounts'][name] = dict(archive=account, median_return=metrics.total_return.median(),
                 median_drawdown=metrics.max_drawdown.median(), positive=int(metrics.total_return.gt(0).sum()),
                 median_cost=metrics.costs.median())
@@ -122,6 +125,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--register-formulas', action='store_true', help='register only admitted new formulas')
-    args = parser.parse_args()
+    args = parse_command(parser)
     action = register_formulas if args.register_formulas else publish
     print(json.dumps(action(args.directory), ensure_ascii=False), flush=True)

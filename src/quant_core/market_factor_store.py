@@ -1,21 +1,18 @@
 """Append-only, versioned market-factor partitions independent of finance and labels."""
-import hashlib
 import json
-import os
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 import duckdb
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .early_warmup import PERIOD as WARMUP_PERIOD
-from .lake import json_new, parquet_new, sha256
+from .infra.artifacts import json_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
 from .market_factor_sources import calendar_for, history_sources, proven_symbols, read_market_month
 from .market_factor_values import FACTORS, assign_chains, coverage, rolling_factors
-from .market_month import file_reference
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 KIND = 'market_factor_history_v1'
 
@@ -39,34 +36,7 @@ def current_market(settings):
     return ref,body
 
 
-def write_object(settings, folder, value):
-    folder.mkdir(parents=True,exist_ok=True)
-    contents = json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode('utf8')
-    digest = hashlib.sha256(contents).hexdigest()
-    path = folder/(digest+'.json')
-    if not path.exists():
-        with NamedTemporaryFile(dir=folder,delete=False) as f:
-            f.write(contents)
-            f.flush()
-            os.fsync(f.fileno())
-        try:
-            os.replace(f.name,path)
-        finally:
-            Path(f.name).unlink(missing_ok=True)
-    if sha256(path)!=digest:
-        raise ValueError('market_immutable_object_hash_mismatch')
-    return file_reference(settings,path)
-
-
-def update_pointer(path, value):
-    with NamedTemporaryFile(dir=path.parent,mode='w',encoding='utf8',delete=False) as f:
-        json.dump(value,f)
-        f.flush()
-        os.fsync(f.fileno())
-    try:
-        os.replace(f.name,path)
-    finally:
-        Path(f.name).unlink(missing_ok=True)
+from .infra.publication import write_object as write_object, update_pointer as update_pointer
 
 
 def load_receipt(reader, path, source_key):
@@ -146,23 +116,12 @@ def publish_month(reader, folder, period, sources, proofs, transition, implement
     return receipt
 
 
-def save_partition(settings, frame, path):
-    if path.exists():
-        with NamedTemporaryFile(suffix='.parquet',dir=path.parent,delete=False) as tmp:
-            comparison = Path(tmp.name)
-        comparison.unlink()
-        try:
-            parquet_new(frame,comparison)
-            if sha256(comparison)!=sha256(path):
-                raise ValueError('market_partition_orphan_mismatch')
-        finally:
-            comparison.unlink(missing_ok=True)
-    else:
-        parquet_new(frame,path)
-    return file_reference(settings,path)
+from .infra.parquet import save_partition as save_partition
 
 
-def sync_market(settings):
+def sync_market(settings, *, source_updates_only=False):
+    # A scheduled follower consumes new inputs. Rebuilding identical inputs after a
+    # producer upgrade is a separate, explicit command and retains the old release.
     folder = settings.reports/KIND
     with exclusive_file_lock(folder/'writer.lock',timeout=180):
         reader = PublicationReader(settings)
@@ -171,7 +130,7 @@ def sync_market(settings):
         if implementation!=LOADED_PRODUCER:
             raise RuntimeError('restart_market_factor_producer_after_code_change')
         current_ref, current = current_market(settings)
-        if current and current['sources']==refs and current['implementation']==implementation:
+        if current and current['sources']==refs and (source_updates_only or current['implementation']==implementation):
             return current_ref
         if current and set(current['core_months'])-set(sources):
             raise ValueError('market_source_checkpoint_regression')
