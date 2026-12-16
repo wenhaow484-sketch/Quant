@@ -24,9 +24,11 @@ jobs:
       - name: Install isolated research and test dependencies
         run: python -m pip install -r requirements-research-lab.txt -e ".[workbench,filings,checks]"
       - name: Check active Python code
-        run: python -m ruff check src scripts ui tests
+        run: python -m ruff check src scripts ui tests research legacy_ui
+      - name: Check generated docs, field definitions and public configuration
+        run: python scripts/project_index.py --check
       - name: Check formatting of typed boundaries and guardrails
-        run: python -m ruff format --check src/quant_core/security_day.py ui/security_day.py tests/test_security_day.py tests/browser_security_day.py
+        run: python -m ruff format --check src/quant_core/infra src/quant_core/datasets src/quant_core/experiments src/quant_core/recovery src/quant_core/workbench src/quant_core/security_day.py ui/security_day.py tests/test_security_day.py tests/browser_security_day.py
       - name: Check reader and governance types
         run: python -m mypy
       - name: Run isolated synthetic tests

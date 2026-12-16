@@ -59,7 +59,7 @@ amounts = load_parent_profit_month("2024-04", price_volume_only=True)
 parent_profit = amounts[["security_id", "trade_date", "report_period", "parent_profit_ttm_cny"]]
 ```
 
-`parent_profit_ttm_cny` 可以独立于市值和权益分母使用。按原键取数，缺失继续保留。原有 `load_month(month)` 默认读取 V4，已固定 V4、V5 的调用与实验可继续复现。新金额接口读取 V6。较早 TTM 仍是可选的单独列；当期补齐后清空原回退标记。
+`parent_profit_ttm_cny` 可以独立于市值和权益分母使用。按原键取数，缺失继续保留。历史读取器须显式传入版本，如 `load_month(month, version='v4')`，已固定 V4、V5 的调用与实验可继续复现。新金额接口读取 V6。较早 TTM 仍是可选的单独列；当期补齐后清空原回退标记。
 
 ```powershell
 python scripts/ml_parent.py summary

@@ -54,7 +54,7 @@
 
 [来源索引](../config/research_sources_v1.json)只存两个具名比较清单引用。`PublishedStudy` 调用 `read_experiment()`，校验完整发布、配置、注册、实际特征、契约、输入和输出摘要。schema 1读取M0—M3各自运行（反向动量为独立参照）；schema 2读取一个四单元发布及逐期模型版本。**M0—M3是XGBoost特征组合**。不向旧 `Research` 强塞新字段、不重跑历史模型。源文件缺失、摘要变化或类型不兼容时停止显示对应结果。完整配置、成本、日程与原始发布清单位于技术详情。
 
-CLI `scripts/research.py` 只提供 `sources / import / export / inspect / diagnose / report`。`diagnose` 可重复传 `--factor`；分段仅限 `diagnostic` 或 `validation`。报告将数据版本、实际研究代码摘要、研究任务版本、参数、来源和统计文件SHA绑定；查看旧报告不要求当前代码等于旧代码。输出位于 Git 忽略的 `.quant-workbench/diagnostics/<任务ID>/`，只写日级/月级等小型统计与本地报告，不复制行情或预测。
+导入与运行诊断须显式传入 `--write`。CLI `scripts/research.py` 只提供 `sources / import / export / inspect / diagnose / report`。`diagnose` 可重复传 `--factor`；分段仅限 `diagnostic` 或 `validation`。报告将数据版本、实际研究代码摘要、研究任务版本、参数、来源和统计文件SHA绑定；查看旧报告不要求当前代码等于旧代码。输出位于 Git 忽略的 `.quant-workbench/diagnostics/<任务ID>/`，只写日级/月级等小型统计与本地报告，不复制行情或预测。
 
 状态依次记录排队、运行及所在月分区，最终为完成、失败或阻断。相同任务版本、输入、实现、参数只对应一个请求；事故记录和旧报告保留。进程异常退出后，下一次显式执行取得原生文件锁才会把遗留任务标记失败；不会自动重试。修复输入后可追加研究版本再执行。缺失或未审核因子、空样本和全无有效评价日期的请求不会发布成功报告。查看成功报告须重新核验报告、统计文件及冻结输入；状态列表里的“已生成”仅表示存在发布记录。
 

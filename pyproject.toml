@@ -30,6 +30,15 @@ ignore_missing_imports = true
 follow_imports = "silent"
 cache_dir = ".tmp/mypy-cache"
 files = [
+    "src/quant_core/infra",
+    "src/quant_core/datasets",
+    "src/quant_core/recovery",
+    "src/quant_core/experiments",
+    "src/quant_core/workbench",
+    "scripts/research_registry.py",
+    "scripts/warehouse_recovery.py",
+    "scripts/project_index.py",
+    "scripts/dataset_tools.py",
     "src/quant_core/security_day.py",
     "src/quant_core/locking.py",
     "src/quant_core/http_guard.py",
@@ -39,6 +48,7 @@ files = [
     "src/quant_core/research_stats.py",
     "src/quant_core/formula_service.py",
     "src/quant_core/strategy_registry.py",
+    "src/quant_core/minute_release_policy.py",
     "src/quant_core/capacity_portfolio.py",
     "src/quant_core/catalog_registry.py",
     "src/quant_core/financial_canonical.py",

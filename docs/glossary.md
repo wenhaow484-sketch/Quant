@@ -15,7 +15,7 @@
 
 | 内部简称 | 代码标识符 / 路径 | 准确含义与使用边界 |
 | --- | --- | --- |
-| **唯一公共读入口** | `quant_core.data_api` | 新代码读取盘后日线、分钟、竞价、财务、龙虎榜的首选只读门面（替代空表 `lake.research.*` 与默认旧版 `v4` 的 `ml_finance_data`） |
+| **唯一公共读入口** | `quant_core.data_api` | 新代码读取日线、分钟、竞价、财务、龙虎榜和同花顺指数的公共入口。根库仅为样本，V4 至 V9 财务须显式指定版本 |
 | **机器可读 Schema** | `quant_core.schemas` | 核心表字段、DuckDB 类型、主键与枚举的单一事实源，由 `tests/test_repo_guardrails.py` 自动核验 |
 | **冻结 V9** | `ml_complete_release_v9.json` | 第 9 代历史 PIT 机器学习财务面板基础版（八项模型列） |
 | **财务补缺版 / 最新财务** | `target_recovery_v1`（`data_api.read_financial(..., version='latest')`） | 在 V9 上叠加 `profit_pilot -> annual_recovery -> target_recovery` 公告补缺后的最新财务特征 |

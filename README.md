@@ -2,11 +2,13 @@
 
 以历史时点的沪深普通 A 股为研究范围，保留相关退市证券。仓库包含行情与财务数据工程、因子研究、可复现选股实验、日线撮合账户和本地 Streamlit 工作台。
 
-工作台「数据质量 → 龙虎榜」可按日期、股票和上榜原因查询事件及席位，初始范围与集合竞价对齐。PandaData 历史回补、TeaJoin 查询命令及账户额度见[龙虎榜录入与核对](docs/lhb.md)。
+工作台「数据与运维 → 龙虎榜」可按日期、股票和上榜原因查询事件及席位，初始范围与集合竞价对齐。PandaData 历史回补、TeaJoin 查询命令及账户额度见[龙虎榜录入与核对](docs/lhb.md)。
 
-## 当前研究
+当前入口见 [状态与命令](docs/PROJECT_STATE.md)，数据跨版本读取见 [架构](docs/architecture.md)，文档分类见 [索引](docs/INDEX.md)。本轮的 [分阶段改动与验收](docs/refactor_delivery.md) 包含冻结快照、查询测速和恢复记录。
 
-- 47 项日线量价假设中，20 项通过两段 IC、RankIC 双门槛并去重入库，8 项在两个后续区间仍双双过线。「因子库 → 单因子准入」可核对所有成功与失败结果，「研究实验」按日期展开实验、训练版本和回测账户。[逐因子证据和六组扣费回测](docs/factor_mining.md)
+## 已登记研究
+
+- 47 项日线量价假设中，20 项通过两段 IC、RankIC 双门槛并去重入库，8 项在两个后续区间仍双双过线。「因子研究 → 单因子准入」可核对所有成功与失败结果，「实验与回测」按日期展开实验、训练版本和回测账户。[逐因子证据和六组扣费回测](docs/factor_mining.md)
 
 - 8 项行情单因子中有 5 项在 20 日开盘收益上同时通过 IC、RankIC 大于 0.03 的门槛。五项等权略提高全池排序，但 Top4 扣费收益中位数低于同池单因子。[单因子、标签与账户对照](docs/single_factor_gate.md)
 
@@ -19,7 +21,7 @@
 
 ## 快速开始
 
-沪深普通 A 股的普通、后复权 1 分钟线正在按冻结交易日向前回补。在工作台「数据质量 → 分钟行情」可查个股及分钟、日线各自的当日用量。运行 `python scripts/minute_bars.py status --billing` 可查看已登记的日期、行数、缺口和分模块额度。[分钟库与查询示例](docs/minute_bars.md)
+沪深普通 A 股的普通、后复权 1 分钟线按冻结交易日向前回补，当前进度和运行状态见分钟任务的只读报告。在工作台「数据与运维 → 分钟行情」可查个股及分钟、日线各自的当日用量。运行 `python scripts/minute_bars.py status --billing` 可查看已登记的日期、行数、缺口和分模块额度。[分钟库与查询示例](docs/minute_bars.md)
 
 iFinD 的每日开盘集合竞价另存为独立日表。在同一页面可查已入库日期的竞价价、股数和金额。运行 `python scripts/opening_auction.py status` 查看当前任务窗口与七年（2020–2026）已发布覆盖进度；程序读数统一推荐调用 `quant_core.data_api.read_auction()`（默认 `verified_only=True`）。[开盘竞价查询与字段](docs/opening_auction.md)
 
@@ -33,11 +35,11 @@ python scripts/warehouse.py sample
 python scripts/run_tests.py
 ```
 
-`sample` 展示采集计划。真实采集需明确范围并指定 `--write`。路径配置按显式配置、`QUANT_CONFIG`、`config/local.toml`、模板的顺序读取，`QUANT_DATA_ROOT` 可覆盖数据根。真实数据、账户凭据和模型位于 Git 外。[环境、依赖与替代启动方法](docs/environment.md) · [供应商访问与限额](AGENTS.md#数据库账号与网络安全)
+`sample` 展示采集计划。真实采集需明确范围并指定 `--write`。路径配置按显式配置、`QUANT_CONFIG`、`config/local.toml`、模板的顺序读取，`QUANT_DATA_ROOT` 可覆盖数据根。真实数据、账户凭据和模型位于 Git 外。[环境、依赖与替代启动方法](docs/environment.md) · [供应商访问与限额](docs/development_rules.md#数据库账号与网络安全)
 
 ## 本地研究工作台
 
-「数据质量 → 最新收盘数据」按交易日展示行情、市值、财报检查及估值指标的有效数，可查看缺失证券和原因。月内更新和历史整月验收分别发布。[盘后更新与补采](docs/closing_update.md)
+「数据与运维 → 最新收盘数据」按交易日展示行情、市值、财报检查及估值指标的有效数，可查看缺失证券和原因。月内更新和历史整月验收分别发布。[盘后更新与补采](docs/closing_update.md)
 
 「因子库 → 盘后选股」默认展示主板＋创业板，可切换沪深普通 A 股。两份榜单分别显示前十、持仓排名变化和昨日原榜的报价涨跌。证券代码旁显示最新可核实的简称。「最佳单因子 → 关联账户」可查看主板＋创业板的四股账户。[定时发布与收益口径](docs/closing_update.md#盘后选股与昨日收益) · [账户比较](docs/rank_exit_history.md)
 
@@ -51,7 +53,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\workbench.ps1 -Act
 
 启动器只监听 127.0.0.1。将操作改为 `InstallShortcuts` 可安装桌面启动和停止快捷方式，将操作改为 `Stop` 可关闭该启动器创建的实例。[页面与筛选说明](docs/workbench.md) · [实验操作及独立研究解释器](docs/research_lab.md)
 
-数据质量与因子库展示同一发布的月度、逐日覆盖。在「研究实验」的训练版本内打开「逐日预测分数」，输入证券代码可核对信号日因子、财报披露、模型分数和订单。选择该版本的回测账户和调仓起点可查净值、交易成本与拒单原因。
+数据质量与因子库展示同一发布的月度、逐日覆盖。在「实验与回测」的训练版本内打开「逐日预测分数」，输入证券代码可核对信号日因子、财报披露、模型分数和订单。选择该版本的回测账户和调仓起点可查净值、交易成本与拒单原因。
 
 ## 仓库导航
 

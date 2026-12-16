@@ -65,6 +65,6 @@ factors = load_month(settings, "2022-01", price_volume_only=True)
 amounts = load_month(settings, "2022-01", view="financial_inputs", price_volume_only=True)
 ```
 
-两个读取入口返回同一月相同候选顺序，选定日期的新增分子分母、原件页码、更正时点及结案表按发布清单查询。[研究补充版引用](../config/profit_pilot_release_v1.json) · [核验实现](../src/quant_core/profit_pilot_verify.py)
+两个读取入口返回同一月相同候选顺序，选定日期的新增分子分母、原件页码、更正时点及结案表按发布清单查询。[研究补充版引用](../config/profit_pilot_release_v1.json) · [核验实现](../src/quant_core/legacy_campaigns/profit_pilot_verify.py)
 
 本轮 25 项定向合成测试及 84 项原 V9 回归测试通过。在真实冻结面板上，70 个月逐月检查候选键、已有非空值、缺项原因、证据有效期和新增因子的分子与分母。两套 DuckDB 的全量覆盖数一致，2021 年 1 月的量价合格分母仍为零。

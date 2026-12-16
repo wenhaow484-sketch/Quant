@@ -1,5 +1,7 @@
 # 数据口径与研究约束
 
+> 当前公开列、类型、键和时点以 [自动生成的字段表](fields.md) 为准。本文保留各时期的口径、原始映射与验收依据。[统一读取示例](architecture.md)
+
 龙虎榜以榜单公布日、股票、类型、原因及异动区间识别事件。同名营业部保留各名次，严重异常累计记录单独标识。回补时间记入 `received_at`，历史可得时间有逐日证据后才能用于回测。[字段与时间](lhb.md#字段与时间)
 
 开盘集合竞价按两层视图管理并统一登记在 `quant_core.schemas`：底层 `auction_base_daily` 仅保留经独立专用行情复核的量额（仅有智能选股报数且缺少其他回包印证时，底表正式数值列为空，选股原始股数与金额另列保留，停牌缺数与明确报零分别记录）；正式查询视图 `opening_auction_daily` 在此基础上对剩余待核名单左连已登记的智能选股暂采版本，并以 `verification_status` 明确区分 `verified`（独立核准）、`screen_unverified`（智能选股暂采，含暂报零股，正股数金额按当日不复权开盘价计算并保留原报金额差异标记）与 `unavailable`。研究取数通过 `quant_core.data_api.read_auction()` 默认 `verified_only=True` 仅消费 `verified` 行，专用接口完成复核后自动优先采用核准值。[来源核对与暂采口径](opening_auction.md#智能选股待核报价)

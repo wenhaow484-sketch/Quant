@@ -1,36 +1,131 @@
-# 文档生命周期总索引（Active / Frozen / Changelog / Artifacts）
+# 文档索引
 
-> 为兼容历史文档既有相对链接，阶段验收专题与统计生成物暂保留原路径，但通过本总索引明确生命周期状态；新会话大模型请按 [AGENTS.md](../AGENTS.md) 路由表只按需读取 **Active** 文档，严禁将 **Frozen** 历史报告当成当前口径。
+从 [项目现状](PROJECT_STATE.md) 进入。历史记录按当时数据和授权解释。
+历史报告保留原命令、路径和页面名称。复核前先看当前脚本的 `--help`，涉及写入或外部请求时按本次范围明确提供 `--write`。
+运行 `python scripts/project_index.py --check` 检查索引。修改分类或新增文件后，使用 `--write` 重新生成。
 
-## 1. Active 核心规范与活跃专题（15 篇）
+## 现行入口和专题
 
-| 文档 | 大小 | 角色 |
-| --- | ---: | --- |
-| [architecture.md](architecture.md) | 8.5 KB | 系统架构与数据流 |
-| [closing_update.md](closing_update.md) | 6.1 KB | 盘后日线与选股增量说明 |
-| [data_contract.md](data_contract.md) | 50.6 KB | 数据口径与时点约束 |
-| [data_dictionary.md](data_dictionary.md) | 67.1 KB | 历史与核心字段说明（权威列以 `quant_core.schemas` 为准） |
-| [development_rules.md](development_rules.md) | 14.1 KB | 开发、研究、安全与交付细则 |
-| [environment.md](environment.md) | 12.3 KB | 环境、测试隔离与外部凭据边界 |
-| [glossary.md](glossary.md) | 3.6 KB | 冷启动必读 · 术语与防歧义对照表 |
-| [lhb.md](lhb.md) | 6.7 KB | 龙虎榜与 TeaJoin 专题 |
-| [minute_bars.md](minute_bars.md) | 23.1 KB | 1 分钟行情专题 |
-| [open_issues.md](open_issues.md) | 15.5 KB | 未决风险清单 |
-| [opening_auction.md](opening_auction.md) | 36.7 KB | 开盘集合竞价专题 |
-| [PROJECT_STATE.md](PROJECT_STATE.md) | 6.1 KB | 冷启动必读 · 覆盖式现状快照 |
-| [research_lab.md](research_lab.md) | 11.5 KB | 实验配置与任务执行说明 |
-| [ROADMAP.md](ROADMAP.md) | 5.7 KB | 长期能力路线图 |
-| [workbench.md](workbench.md) | 11.5 KB | 本地研究工作台说明 |
+- [当前项目状态](PROJECT_STATE.md)
+- [长期路线图](ROADMAP.md)
+- [系统架构](architecture.md)
+- [盘后行情和财务更新](closing_update.md)
+- [数据口径与研究约束](data_contract.md)
+- [第一版数据字典与字段映射](data_dictionary.md)
+- [开发、研究与交付细则](development_rules.md)
+- [新数据库的运行环境](environment.md)
+- [公开数据字段](fields.md)
+- [五因子真实输入与模拟账户登记](forward_selection.md)
+- [核心术语与防歧义对照表（Glossary）](glossary.md)
+- [龙虎榜录入与核对](lhb.md)
+- [Quant 任务验收记录](management/ACCEPTANCE.md)
+- [Quant 协作决策记录](management/DECISIONS.md)
+- [Quant 主 Agent 交接页](management/HANDOVER.md)
+- [Quant 主 Agent 手册](management/MASTER.md)
+- [数据底座第一阶段核验](management/PHASE_ONE.md)
+- [盘前研究与单次巡检](management/PREMARKET.md)
+- [Quant 任务表](management/TASKS.md)
+- [用户意图与偏好档案](management/USER_PREFERENCES.md)
+- [历史行情因子与公式研究](market_factor_history.md)
+- [沪深 A 股历史 1 分钟行情](minute_bars.md)
+- [未决风险](open_issues.md)
+- [每日开盘集合竞价](opening_auction.md)
+- [2026-10-25 安全备份及旧项目处理](rebuild_safety.md)
+- [数据迁移、核验和恢复演练](recovery.md)
+- [研究实验](research_lab.md)
+- [研究工作流 V0.1：从问题到三类证据](research_workflow.md)
+- [同花顺板块与指数](ths_indices.md)
+- [Quant 本地研究工作台](workbench.md)
 
-## 2. Changelog 过程流水归档
+## 交付与变更记录
 
-- [docs/changelog/2026-11_12.md](changelog/2026-11_12.md) — 原 `PROJECT_STATE.md` 顶部逐日流水归档
-- [project_state_history.md](project_state_history.md) — 更早阶段项目状态历史
+- [项目运行与验收流水归档（2026-11 至 2026-12-01）](changelog/2026-11_12.md)
+- [2026 年 12 月变更与验收](changelog/2026-12.md)
+- [2026 年 11 月 18 日各版本研究与工程记录](project_state_history.md)
+- [2026 年 12 月 12 日架构重构交付与验收](refactor_delivery.md)
 
-## 3. Frozen / Historical 阶段验收与历史研究专题（92 篇，仅追溯用）
+## 历史证据与研究结果
 
-`annual_recovery_v1.md`, `backtest_contract_correction.md`, `bulk_api_review.md`, `bulk_capacity_plan.md`, `bulk_capacity_results.md`, `bulk_download_plan.md`, `bulk_month_executor.md`, `bulk_stage1.md`, `cleanup_report.md`, `cross_month_pilot.md`, `csmar_financial.md`, `csmar_financial_source_plan.md`, `csmar_four_age_experiment.md`, `csmar_indicator_history.md`, `csmar_indicator_library.md`, `csmar_sector_statements.md`, `daily_factor_top4.md`, `december_mart_and_continuous_history.md`, `deletion_review.md`, `early_financial_inputs.md`, `early_history_extension.md`, `early_quote_conflict_review.md`, `factor_mining.md`, `financial_balance_scope.md`, `financial_continuity.md`, `financial_cutoff_audit.md`, `financial_data_admission.md`, `financial_expansion_design.md`, `financial_exploration.md`, `financial_field_versions.md`, `financial_fields.md`, `financial_repair_v2.md`, `financial_review.md`, `financial_source_comparison_20261109.md`, `financial_warehouse.md`, `forward_selection.md`, `github_preupload_check.md`, `github_upload_manifest.md`, `historical_replay.md`, `history_boundary_collection.md`, `history_continuity_and_identity_returns.md`, `history_month_manifest.md`, `history_scheduler_and_labels_v2.md`, `history_security_identity_audit.md`, `identity_alias_recovery.md`, `june_collection_acceptance.md`, `layout_restore.md`, `market_factor_history.md`, `market_formula_top4.md`, `may_july_collection_acceptance.md`, `migration.md`, `ml_complete_v9.md`, `ml_coverage_v7.md`, `ml_disclosure_v8.md`, `ml_finance_v4.md`, `ml_parent_v6.md`, `ml_profit_v5.md`, `pandadata_audit.md`, `pandadata_interface_review.md`, `post_open_returns.md`, `prediction_archive.md`, `price_volume_experiment_design.md`, `price_volume_experiment_tables.md`, `price_volume_experiments.md`, `profit_pilot_v1.md`, `project_state_history.md`, `quarterly_experiment_design.md`, `quarterly_experiment_tables.md`, `quarterly_experiments.md`, `quarterly_implementation_notes.md`, `rank_exit_history.md`, `rebuild_safety.md`, `representative_pilots_acceptance.md`, `research_methods_v1.md`, `research_reference_data.md`, `research_reference_results.md`, `research_workflow.md`, `review_delivery.md`, `security_attribution.md`, `selection_increment_v1.md`, `selection_style_v1.md`, `shsz_research_dataset.md`, `single_factor_gate.md`, `style_cap_v2.md`, `style_characteristics.md`, `style_coverage_v3.md`, `target_recovery_v1.md`, `top4_economic_review.md`, `top4_loss_attribution.md`, `validation_report.md`, `warehouse_architecture_reference.md`, `xgboost_open20_baseline.md`
-
-## 4. Machine-Generated Artifacts（37 份统计 CSV/JSON/PNG，只读归档）
-
-`ml_finance_v4_monthly.csv` (263KB), `quarterly_experiment_summary.json` (257KB), `research_reference_comparison.png` (253KB), `style_coverage_v3_monthly.csv` (171KB), `ml_complete_v9_monthly.csv` (157KB), `ml_complete_v9_local_monthly.csv` (125KB), `ml_coverage_v7_monthly.csv` (105KB), `ml_parent_v6_monthly.csv` (94KB), `ml_profit_v5_monthly.csv` (93KB), `csmar_sector_coverage.csv` (89KB), `style_characteristics_results_v1.json` (87KB), `ml_disclosure_v8_monthly.csv` (75KB), `profit_pilot_v1_monthly.csv` (73KB), `annual_recovery_monthly.csv` (63KB), `ml_finance_v4_summary.json` (62KB), `target_recovery_monthly.csv` (61KB), `style_coverage_v3_summary.json` (53KB), `research_reference_summary.json` (40KB), `profit_pilot_v1_summary.json` (36KB), `price_volume_experiment_summary.json` (32KB), `ml_complete_v9_summary.json` (31KB), `annual_recovery_summary.json` (28KB), `ml_complete_v9_local_summary.json` (22KB), `financial_continuity_monthly.csv` (22KB), `ml_coverage_v7_summary.json` (21KB), `style_cap_v2_monthly.csv` (21KB), `ml_disclosure_v8_summary.json` (19KB), `target_recovery_audit.json` (12KB), `financial_field_coverage_monthly.csv` (11KB), `financial_continuity_reasons.csv` (10KB), `research_methods_v1_summary.json` (9KB), `financial_exploration_monthly.csv` (8KB), `financial_repair_monthly_v2.csv` (8KB), `ml_parent_v6_summary.json` (8KB), `ml_profit_v5_summary.json` (5KB), `profit_pilot_evidence_gaps.json` (5KB), `target_recovery_summary.json` (3KB)
+- [196 个公司年度的财务补证与更正复核](annual_recovery_v1.md)
+- [回测时序与研究契约校正](backtest_contract_correction.md)
+- [批量下载系统独立复核](bulk_api_review.md)
+- [PandaData请求容量试验方案](bulk_capacity_plan.md)
+- [PandaData容量实测与下载预算](bulk_capacity_results.md)
+- [沪深历史数据批量获取方案](bulk_download_plan.md)
+- [2023年6月全市场月执行器与本地验收](bulk_month_executor.md)
+- [沪深历史行情批量采集第一阶段](bulk_stage1.md)
+- [通用文件统一与旧数据库清理报告](cleanup_report.md)
+- [通用历史月执行器与六月跨月Mart试点](cross_month_pilot.md)
+- [CSMAR 财务接入与更正事件验收](csmar_financial.md)
+- [国泰安财务数据手动导出与历史版本验收方案](csmar_financial_source_plan.md)
+- [CSMAR 四项财务指标的 250 日主方案与 200 日对照](csmar_four_age_experiment.md)
+- [CSMAR 首批历史指标与单因子诊断](csmar_indicator_history.md)
+- [CSMAR 通用财务指标库](csmar_indicator_library.md)
+- [CSMAR 金融行业报表与四项财务因子](csmar_sector_statements.md)
+- [单位成交额价格冲击与离近期低点距离的每日四股账户](daily_factor_top4.md)
+- [2025年12月研究样本与连续历史采集验收](december_mart_and_continuous_history.md)
+- [旧测试库与 QMT Parquet 清理范围记录](deletion_review.md)
+- [早期历史财务输入与覆盖验收](early_financial_inputs.md)
+- [早期行情回补与 2021 年接缝](early_history_extension.md)
+- [2019 年 7 月报价与停牌状态复核](early_quote_conflict_review.md)
+- [日线量价因子挖掘与同池验证](factor_mining.md)
+- [年度期末总资产来源：研究范围定版 v1](financial_balance_scope.md)
+- [两个核心财务因子的连续历史覆盖](financial_continuity.md)
+- [财报接口按过去日期查询时，能看到哪个版本？](financial_cutoff_audit.md)
+- [财务与事件数据：后续采集设计及准入边界](financial_data_admission.md)
+- [核心财务因子扩展的预设范围](financial_expansion_design.md)
+- [沪深 A 股供应商财务历史探索 v1](financial_exploration.md)
+- [财务字段历史版本与冻结覆盖对照](financial_field_versions.md)
+- [历史财报字段映射与准入覆盖](financial_fields.md)
+- [财务探索 v2：期末总资产、独立留出与静态实验](financial_repair_v2.md)
+- [应计因子的增量与季度财报双向抽样](financial_review.md)
+- [PandaData、CSMAR 与 iFinD 财务来源实测](financial_source_comparison_20261109.md)
+- [沪深历史财报仓库与披露时点因子](financial_warehouse.md)
+- [历史采集与冻结回放命令](historical_replay.md)
+- [历史跨年采集与代码切换验收](history_boundary_collection.md)
+- [连续历史行情、稳定身份收益与多周期样本验收](history_continuity_and_identity_returns.md)
+- [2021—2026年按月离线清单](history_month_manifest.md)
+- [多年度调度与交易收益标签V2](history_scheduler_and_labels_v2.md)
+- [沪深A股2021—2026年历史证券身份与股票代码变更完整性审计报告](history_security_identity_audit.md)
+- [历史代码单例修复与四个月采集恢复](identity_alias_recovery.md)
+- [2023年6月实际采集与候选数据库验收](june_collection_acceptance.md)
+- [成交额稳定度和隔夜趋势的 Top4 对照](market_formula_top4.md)
+- [2023年5月、7月采集与六月跨月Mart验收](may_july_collection_acceptance.md)
+- [八项财务与估值指标 V9](ml_complete_v9.md)
+- [财务与估值指标 V7](ml_coverage_v7.md)
+- [V8 历史披露日期与盈利指标](ml_disclosure_v8.md)
+- [机器学习财务与估值指标 V4](ml_finance_v4.md)
+- [共用归母利润、EP 和 ROE V6](ml_parent_v6.md)
+- [财报更正按科目核验后的盈利指标 V5](ml_profit_v5.md)
+- [PandaData 小样本验证与历史已知约束](pandadata_audit.md)
+- [PandaData 历史股票池与后复权接口复核](pandadata_interface_review.md)
+- [后复权开盘价、统一多周期收益与历史计划兼容](post_open_returns.md)
+- [追加式预测留档](prediction_archive.md)
+- [量价增量实验固定设计](price_volume_experiment_design.md)
+- [四组量价实验详细汇总表](price_volume_experiment_tables.md)
+- [四组量价实验：有排序增量，尚无稳定的组合改善](price_volume_experiments.md)
+- [V9 上年全年利润补证试点](profit_pilot_v1.md)
+- [固定季度更新研究：预注册设计](quarterly_experiment_design.md)
+- [固定季度更新：完整聚合对照表](quarterly_experiment_tables.md)
+- [固定季度更新：四格历史诊断](quarterly_experiments.md)
+- [固定季度研究实现修订与运行记录](quarterly_implementation_notes.md)
+- [低成交金额单因子每日排名账户](rank_exit_history.md)
+- [2021/2024代表月份发现、身份阻断与验收](representative_pilots_acceptance.md)
+- [研究方法与回测改进 V1](research_methods_v1.md)
+- [第一批研究基础数据与能力盘点](research_reference_data.md)
+- [四组模型的指数参照与规模暴露](research_reference_results.md)
+- [整体评审建议的交付与取舍](review_delivery.md)
+- [哪些股票贡献了 2026 年二、三季度的反转](security_attribution.md)
+- [同池选股、成交归因与三动量前瞻](selection_increment_v1.md)
+- [2026 年二、三季度选股收益差的行业、市值与因子分组](selection_style_v1.md)
+- [沪深历史股票池与收益研究样本验收](shsz_research_dataset.md)
+- [行情单因子准入、收益标签与同池账户](single_factor_gate.md)
+- [直接历史市值与 BP V2 · 2026-11-11](style_cap_v2.md)
+- [财务与规模风格 V1 · 2026-11-09](style_characteristics.md)
+- [八项财务与规模指标的历史覆盖 V3](style_coverage_v3.md)
+- [财务补缺：普通股账面权益、历史利润与比较期末数](target_recovery_v1.md)
+- [冻结模型与 Top4 组合复核](top4_economic_review.md)
+- [冻结 XGBoost Top4 逐笔亏损归因](top4_loss_attribution.md)
+- [小样本验收记录：2026-10-25](validation_report.md)
+- [历次数据仓库、研究与验收实现详解](warehouse_architecture_reference.md)
+- [20日开盘价格收益预测基线](xgboost_open20_baseline.md)

@@ -100,9 +100,9 @@ ROE 中另有 20,371 行权益端点非正，ROA 中有 54,637 行首先缺少�
 ```python
 from quant_core.ml_finance_data import load_month
 
-frame = load_month("2024-04", price_volume_only=True)
+frame = load_month("2024-04", version="v4", price_volume_only=True)
 X = frame[frame.attrs["features"]]
-detail = load_month("2024-04", include_fallback=True)
+detail = load_month("2024-04", version="v4", include_fallback=True)
 ```
 
 ```powershell
@@ -113,9 +113,9 @@ python scripts/ml_finance.py missing
 python scripts/ml_finance.py gaps
 python scripts/ml_finance.py card --code 001872.SZ --date 2021-02-01
 python scripts/ml_finance.py components --code 000078.SZ --date 2021-02-01 --period 2020-09-30
-python scripts/ml_finance.py export --output-dir .tmp/ml-finance-v4-export
+python scripts/ml_finance.py export --output-dir .tmp/ml-finance-v4-export --write
 ```
 
-本机按配置数据根的 `mart/ml_finance_v4`、`reports/ml_finance_v4` 保存，正式文件由发布索引的相对路径和 SHA-256 定位。复算步骤依次为 `build-plan`、`build-history`、`build-periods`、`build-panel`、`build-summary`、`build-gaps`。数据、算法、时钟和父版本均参与分区依赖，同一输入支持校验后续跑。V3 的原清单、数据、实验和模型读取路径继续有效。[代码入口](../scripts/ml_finance.py) · [月度加载接口](../src/quant_core/ml_finance_data.py)
+本机按配置数据根的 `mart/ml_finance_v4`、`reports/ml_finance_v4` 保存，正式文件由发布索引的相对路径和 SHA-256 定位。复算步骤依次为 `build-plan`、`build-history`、`build-periods`、`build-panel`、`build-summary`、`build-gaps`。构建和导出需显式传入 `--write`，`verify` 只读核验。数据、算法、时钟和父版本均参与分区依赖，同一输入支持校验后续跑。V3 的原清单、数据、实验和模型读取路径继续有效。[代码入口](../scripts/ml_finance.py) · [月度加载接口](../src/quant_core/ml_finance_data.py)
 
 真实验收覆盖 70 个月、6,939,945 个原候选键和 6,566,854 个量价合格键，核对物理顺序、主模型字段、V3 值和输入哈希、CNY 单位、三项指定基线、实际披露及更正时钟、完整四季与两端资产、回退最大年龄及各月两类交集。重新执行 V3 全量验收，独立复算上述两家公司并检查 A/H 市值与茅台边界。合成及隔离回归共 74 项，含本版 12 项。零利润、零权益、零基数、缺字段、双来源均值等稀有分支单独用合成数据检验。未运行收益评价、模型训练或回测，没有改动数据库表结构。本版用于冻结历史研究，历史供应商数据的真实逐日接收时间仍未知。

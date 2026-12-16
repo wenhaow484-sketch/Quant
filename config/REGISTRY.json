@@ -1,372 +1,598 @@
 {
-  "kind": "config_lifecycle_registry_v1",
-  "active_count": 9,
-  "frozen_history_count": 64,
+  "kind": "config_lifecycle_registry_v2",
   "entries": [
     {
       "file": "annual_recovery_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1229
+      "mutability": "frozen",
+      "role": "pinned_runtime_input",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "backtest_contract_abc.json",
-      "status": "frozen_history",
-      "size_bytes": 3956
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "scripts"
+      ]
     },
     {
       "file": "csmar_financial_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 614
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "csmar_financial_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 2076
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "csmar_four_age_experiment_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 3829
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "csmar_four_age_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1731
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "csmar_indicator_candidates_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 6604
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "research",
+        "src"
+      ]
     },
     {
       "file": "csmar_indicator_candidates_v2.json",
-      "status": "frozen_history",
-      "size_bytes": 9405
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "csmar_indicator_dictionaries_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1833
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "csmar_indicator_history_release_v2.json",
-      "status": "frozen_history",
-      "size_bytes": 1100
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "csmar_indicator_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 751
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "csmar_sector_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 273
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "csmar_sector_statements_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 6728
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "early_201907_review_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 737
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src",
+        "ui"
+      ]
     },
     {
       "file": "early_financial_release_v2.json",
-      "status": "frozen_history",
-      "size_bytes": 198
+      "mutability": "frozen",
+      "role": "pinned_runtime_input",
+      "referenced_by": [
+        "src",
+        "ui"
+      ]
     },
     {
       "file": "early_history_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 874
+      "mutability": "frozen",
+      "role": "pinned_runtime_input",
+      "referenced_by": [
+        "scripts",
+        "src",
+        "ui"
+      ]
     },
     {
       "file": "financial_balance_locators_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1451
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "financial_balance_scope_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1238
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "scripts",
+        "src"
+      ]
     },
     {
       "file": "financial_balance_source_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 2578
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "financial_cutoff_audit_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1508
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "scripts",
+        "src"
+      ]
     },
     {
       "file": "financial_cutoff_audit_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 4556
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "financial_expansion_v2.json",
-      "status": "frozen_history",
-      "size_bytes": 1079
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "scripts"
+      ]
     },
     {
       "file": "financial_exploration_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1910
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "scripts",
+        "src"
+      ]
     },
     {
       "file": "financial_exploration_repair_v2.json",
-      "status": "frozen_history",
-      "size_bytes": 1630
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "financial_exploration_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 2748
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "financial_notice_scope_v3.json",
-      "status": "frozen_history",
-      "size_bytes": 1073
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "financial_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1016
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "scripts",
+        "src"
+      ]
     },
     {
       "file": "financial_release_v2.json",
-      "status": "frozen_history",
-      "size_bytes": 1620
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "financial_release_v3.json",
-      "status": "frozen_history",
-      "size_bytes": 2023
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "financial_repair_known_holds_v2.json",
-      "status": "frozen_history",
-      "size_bytes": 528
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "financial_repair_release_v2.json",
-      "status": "frozen_history",
-      "size_bytes": 2230
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "financial_review_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 574
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src",
+        "ui"
+      ]
     },
     {
       "file": "financial_review_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 532
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "market_factor_seam_baseline_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 436
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "market_formula_inputs_v1.json",
-      "status": "active",
-      "size_bytes": 2151
+      "mutability": "frozen",
+      "role": "pinned_runtime_input",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "ml_complete_release_v9.json",
-      "status": "active",
-      "size_bytes": 4796
+      "mutability": "frozen",
+      "role": "pinned_runtime_input",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "ml_coverage_release_v7.json",
-      "status": "frozen_history",
-      "size_bytes": 1522
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "ml_disclosure_release_v8.json",
-      "status": "frozen_history",
-      "size_bytes": 2441
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "ml_finance_release_v4.json",
-      "status": "frozen_history",
-      "size_bytes": 1428
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "ml_finance_v4.json",
-      "status": "frozen_history",
-      "size_bytes": 1523
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "ml_parent_release_v6.json",
-      "status": "frozen_history",
-      "size_bytes": 1995
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "ml_profit_release_v5.json",
-      "status": "frozen_history",
-      "size_bytes": 1446
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "pandadata_capabilities_v1.json",
-      "status": "active",
-      "size_bytes": 100305
+      "mutability": "frozen",
+      "role": "pinned_runtime_input",
+      "referenced_by": [
+        "scripts"
+      ]
     },
     {
       "file": "price_volume_experiment_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 5517
+      "mutability": "frozen",
+      "role": "evidence",
+      "referenced_by": []
     },
     {
       "file": "profit_pilot_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1231
+      "mutability": "frozen",
+      "role": "pinned_runtime_input",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "profit_pilot_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1035
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "quarterly_experiment_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 7626
+      "mutability": "frozen",
+      "role": "evidence",
+      "referenced_by": []
     },
     {
       "file": "research_methods_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1137
+      "mutability": "frozen",
+      "role": "evidence",
+      "referenced_by": []
     },
     {
       "file": "research_reference_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1440
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "scripts",
+        "src"
+      ]
     },
     {
       "file": "research_sources_v1.json",
-      "status": "active",
-      "size_bytes": 711
+      "mutability": "frozen",
+      "role": "pinned_runtime_input",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "sample_plan.json",
-      "status": "frozen_history",
-      "size_bytes": 1894
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "security_attribution_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 173
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src",
+        "ui"
+      ]
     },
     {
       "file": "selection_increment_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 980
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "selection_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1780
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "scripts",
+        "src",
+        "ui"
+      ]
     },
     {
       "file": "selection_size_control_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 760
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "selection_style_inputs_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 620
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "selection_style_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 168
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src",
+        "ui"
+      ]
     },
     {
       "file": "settings.example.toml",
-      "status": "active",
-      "size_bytes": 1724
+      "mutability": "editable",
+      "role": "template",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "strategies_registry.json",
-      "status": "active",
-      "size_bytes": 904
+      "mutability": "editable",
+      "role": "operating_config",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "style_cap_events_v2.json",
-      "status": "frozen_history",
-      "size_bytes": 2087
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "style_cap_release_v2.json",
-      "status": "frozen_history",
-      "size_bytes": 2912
+      "mutability": "frozen",
+      "role": "pinned_runtime_input",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "style_cap_v2.json",
-      "status": "frozen_history",
-      "size_bytes": 3303
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "style_characteristics_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 7011
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "style_coverage_events_v3.json",
-      "status": "frozen_history",
-      "size_bytes": 3264
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "style_coverage_release_v3.json",
-      "status": "frozen_history",
-      "size_bytes": 1697
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "style_coverage_v3.json",
-      "status": "frozen_history",
-      "size_bytes": 928
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "style_event_followthrough_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1369
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "style_release_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1461
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "style_share_evidence_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 3213
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "target_recovery_inputs_v1.json",
-      "status": "frozen_history",
-      "size_bytes": 1472
+      "mutability": "frozen",
+      "role": "versioned_reference",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "target_recovery_release_v1.json",
-      "status": "active",
-      "size_bytes": 1421
+      "mutability": "frozen",
+      "role": "pinned_runtime_input",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "workbench_quality_v1.json",
-      "status": "active",
-      "size_bytes": 211
+      "mutability": "frozen",
+      "role": "pinned_runtime_input",
+      "referenced_by": [
+        "src"
+      ]
     },
     {
       "file": "workbench_target_recovery_v1.json",
-      "status": "active",
-      "size_bytes": 212
+      "mutability": "frozen",
+      "role": "pinned_runtime_input",
+      "referenced_by": [
+        "src"
+      ]
     }
   ]
 }

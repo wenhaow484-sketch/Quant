@@ -34,9 +34,9 @@
 ```powershell
 python scripts/forward_selection.py status
 python scripts/forward_selection.py verify-scorers
-python scripts/forward_selection.py run-due
+python scripts/forward_selection.py run-due --write
 python scripts/forward_selection.py account-status
-python scripts/forward_selection.py account-due
+python scripts/forward_selection.py account-due --write
 ```
 
 两个 status 命令和 `verify-scorers` 只读。`run-due` 在已验证的交易日历内推进输入、评分、盘前意向及结算。`account-due` 可单独推进已登记账户。`receive` 单独接收，`review` 重新请求市值交叉核验，`recheck` 复用已取得的复核回执。原请求、失败及后续尝试、证券级金额、分子版本以及事件都保存在配置数据根。五因子页面只读盘上证据。
