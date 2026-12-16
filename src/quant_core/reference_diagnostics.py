@@ -8,11 +8,13 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
 from .experiment_inputs import json_values
-from .lake import json_new, parquet_new, sha256
-from .market_month import file_reference
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
+from .infra.artifacts import file_reference
 from .reference_build import read_reference
 from .reference_quality import check_keys, left_join_preserving
 from .replay_inputs import FrozenReader

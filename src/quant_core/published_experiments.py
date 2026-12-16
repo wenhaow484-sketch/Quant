@@ -1,5 +1,4 @@
 """Typed read-only bridge for schema 1/2 publications; never coerces legacy Research."""
-from functools import lru_cache
 import json
 import logging
 from pathlib import Path
@@ -8,35 +7,12 @@ from time import perf_counter
 import duckdb
 import pandas as pd
 
-from .config import PROJECT_ROOT, within_root
+from .config import PROJECT_ROOT
 from .experiment_inputs import read_experiment
 from .experiment_plan import ExperimentPlan, checked_reference, exact_keys
-from .lake import sha256
-from .replay_inputs import FrozenReader
 
 
-@lru_cache(maxsize=16384)
-def _file_digest(path, signature):
-    return sha256(path)
-
-
-class PublicationReader(FrozenReader):
-    """Recheck signatures on every read; cache is content-version aware, not path-only."""
-    def file(self, ref, *, data_root=False):
-        checked_reference({k: ref[k] for k in ('path', 'sha256')})
-        root = self.settings.data_root if data_root else self.settings.warehouse
-        path = within_root(root, ref['path'])
-        previous = self.inputs.get(path)
-        if previous and previous['sha256'] != ref['sha256']:
-            raise ValueError('同路径冻结引用冲突')
-        def signature():
-            stat = path.stat()
-            return stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino
-        before = signature()
-        if _file_digest(path, before) != ref['sha256'] or before != signature():
-            raise ValueError('冻结文件哈希不符：'+path.name)
-        self.inputs[path] = dict(path=ref['path'], sha256=ref['sha256'], root='data_root' if data_root else 'warehouse')
-        return path
+from .infra.publication import PublicationReader as PublicationReader, _file_digest as _file_digest
 
 
 def research_sources():

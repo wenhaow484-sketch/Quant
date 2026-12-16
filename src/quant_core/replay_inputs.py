@@ -1,59 +1,13 @@
 """冻结回放所需的有界、只读来源连接及保护记录。"""
-import json
 
 import duckdb
 import pandas as pd
 
-from .config import within_root
-from .lake import sha256
 from .open_returns import window_requirements
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 
 
-class FrozenReader:
-    def __init__(self, settings):
-        self.settings = settings
-        self.inputs = {}
-        self.read_rows = 0
-
-    def file(self, ref, *, data_root=False):
-        root = self.settings.data_root if data_root else self.settings.warehouse
-        path = within_root(root, ref['path'])
-        known = self.inputs.get(path)
-        if known and known['sha256'] != ref['sha256']:
-            raise ValueError(f'同路径冻结引用冲突 {path.name}')
-        if not known:
-            if sha256(path) != ref['sha256']:
-                raise ValueError(f'冻结文件哈希不符 {path.name}')
-            self.inputs[path] = dict(path=path.relative_to(root).as_posix(), sha256=ref['sha256'],
-                                     root='data_root' if data_root else 'warehouse')
-        return path
-
-    def json(self, ref):
-        return json.loads(self.file(ref).read_text(encoding='utf-8'))
-
-    def calendar(self, ref):
-        if ref.get('kind') == 'legacy':
-            self.file(ref, data_root=True)
-            self.file(dict(path=ref['manifest'], sha256=ref['manifest_sha256']), data_root=True)
-        else:
-            raw = ref['record']
-            meta = self.json(dict(path=raw['manifest_path'], sha256=raw['manifest_sha256']))
-            self.file(dict(path=meta['parquet_path'], sha256=meta['parquet_sha256']))
-
-    def partition(self, base, table):
-        manifest = self.json(base['manifest'])
-        rows = [r for r in manifest['files'] if r['table'] == table]
-        if len(rows) != 1 or manifest.get('research_ready') is not False:
-            raise ValueError(f'冻结Core缺表、冲突或准入不符 {table}')
-        part = rows[0]
-        path = within_root(within_root(self.settings.warehouse, base['root']), part['path'])
-        return self.file(dict(path=path.relative_to(self.settings.warehouse).as_posix(), sha256=part['sha256']))
-
-    def confirm_unchanged(self):
-        for path, ref in self.inputs.items():
-            if sha256(path) != ref['sha256']:
-                raise ValueError(f'运行期间输入发生变化 {path.name}')
+from .infra.publication import FrozenReader as FrozenReader
 
 
 def load_execution_bars(reader, history, partitions, calendar, identities, start, end, progress):

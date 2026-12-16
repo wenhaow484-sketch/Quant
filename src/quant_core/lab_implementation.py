@@ -3,10 +3,11 @@
 import hashlib
 import json
 from pathlib import Path
+import os
 import subprocess
 
 from .config import PROJECT_ROOT
-from .lake import sha256
+from .infra.hashing import sha256
 
 
 def source_files(root):
@@ -18,16 +19,11 @@ def source_files(root):
     return {path.relative_to(root).as_posix(): path for path in sorted(paths)}
 
 
-def capture_source(folder, root=PROJECT_ROOT):
-    root = Path(root)
-    files = source_files(root)
-    hashes = {name: sha256(path) for name, path in files.items()}
-    scope = ["src/quant_core", "scripts/research_lab.py", "scripts/_bootstrap.py", "config/market_formula_inputs_v1.json"]
-
+def source_record(root, hashes, scope):
     def git(*args):
-        return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout
+        return subprocess.run(["git", *args], env=dict(os.environ), cwd=root, check=True, capture_output=True).stdout
 
-    record = dict(
+    return dict(
         git_commit=git("rev-parse", "HEAD").decode().strip(),
         dirty=bool(git("status", "--porcelain", "--", *scope).strip()),
         git_diff_sha256=hashlib.sha256(git("diff", "HEAD", "--binary", "--", *scope)).hexdigest(),
@@ -36,6 +32,15 @@ def capture_source(folder, root=PROJECT_ROOT):
         snapshot="implementation",
         scope="entire_quant_core_package_and_worker_entrypoints",
     )
+
+
+def capture_source(folder, root=PROJECT_ROOT):
+    root = Path(root)
+    files = source_files(root)
+    hashes = {name: sha256(path) for name, path in files.items()}
+    scope = ["src/quant_core", "scripts/research_lab.py", "scripts/_bootstrap.py", "config/market_formula_inputs_v1.json"]
+
+    record = source_record(root, hashes, scope)
     for name, path in files.items():
         target = folder / record["snapshot"] / name
         target.parent.mkdir(parents=True, exist_ok=True)

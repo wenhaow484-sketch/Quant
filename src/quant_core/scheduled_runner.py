@@ -17,8 +17,10 @@ from .experiment_runner import (IMPLEMENTATION_FILES, read_month, named_matrix, 
     fit_named_model, run_continuous_portfolio, new_experiment_directory)
 from .experiment_schedule import resolve_schedule, supervised_at, model_index_for_decisions, validate_fixed_quarterly_study
 from .frozen_source import implementation_record
-from .lake import json_new, parquet_new, sha256
-from .market_month import file_reference
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
+from .infra.artifacts import file_reference
 from .reference_build import read_reference
 
 SCHEDULED_FILES = (*IMPLEMENTATION_FILES, 'experiment_schedule.py', 'scheduled_runner.py',

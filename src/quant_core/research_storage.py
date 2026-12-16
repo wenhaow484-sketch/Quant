@@ -2,13 +2,16 @@
 import hashlib
 import json
 from pathlib import Path
-import time
+from contextlib import nullcontext
+from .infra.locking import publication_lock
 
 import duckdb
 
 from .codec import frame_metadata
 from .config import within_root
-from .lake import json_new, parquet_new, quote, sha256
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new, quote
+from .infra.hashing import sha256
 from .research_dataset import POLICY_VERSION
 
 
@@ -28,23 +31,10 @@ def write_monthly_snapshot(settings,tables,inputs,*,root,allowed_tables,policy_v
         raise ValueError('候选输出目录越界')
     root.mkdir(parents=True, exist_ok=True)
     settings.state.mkdir(parents=True, exist_ok=True)
-    lock = settings.state / 'writer.lock'
-    if acquire_lock:
-        deadline = time.monotonic() + lock_timeout
-        while True:
-            try:
-                handle = lock.open('x', encoding='utf-8')
-                break
-            except FileExistsError:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise
-                time.sleep(min(0.5, remaining))
+    scope = (publication_lock(root / ".publish.lock", settings.state / "writer.lock", timeout=lock_timeout)
+             if acquire_lock else nullcontext())
     created, reused = 0, 0
-    try:
-        if acquire_lock:
-            with handle:
-                handle.write('research_candidate')
+    with scope:
         records = []
         for name, frame in sorted(tables.items()):
             if name not in allowed_tables or 'trade_date' not in frame:
@@ -84,9 +74,6 @@ def write_monthly_snapshot(settings,tables,inputs,*,root,allowed_tables,policy_v
             json_new(manifest, snapshot)
         return {'manifest': str(manifest), 'fingerprint': fingerprint,
                 'created_partitions': created, 'reused_partitions': reused, 'research_ready': False}
-    finally:
-        if acquire_lock:
-            lock.unlink()
 
 
 def pd_month(dates):

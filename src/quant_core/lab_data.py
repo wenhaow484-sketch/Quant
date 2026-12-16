@@ -8,11 +8,11 @@ import pandas as pd
 from .csmar_diagnostic_inputs import DiagnosticInputs
 from .experiment_samples import KEYS
 from .lab_store import source_pins
-from .lake import json_new, parquet_new
-from .market_month import file_reference
-from .ml_finance_data import load_month as finance_month
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.artifacts import file_reference
+from .data_api import read_financial
 from .ml_finance_panel import FEATURE_NAMES
-from .target_recovery_panel import load_month as recovery_month
 
 
 class LabInputs(DiagnosticInputs):
@@ -96,7 +96,7 @@ class LabInputs(DiagnosticInputs):
         factors=[f for f in p['factors'] if f in FEATURE_NAMES]
         if factors:
             release=p['release']
-            df=recovery_month(self.settings,month) if release=='target_recovery_v1' else finance_month(month,settings=self.settings,version=release)
+            df=read_financial(self.settings,month=month,version=release)
             cols={FEATURE_NAMES[f]:f for f in factors}
             # PIT 财务发布以信号日及稳定身份为键，面板已按公告版本取值；时钟来自同键 Mart。
             frame=join(frame,df[KEYS+list(cols)+['price_volume_valid']].rename(columns=cols))

@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import duckdb
 
 from .lab_data import frozen_scores
-from .published_experiments import PublicationReader, research_sources
+from .infra.publication import PublicationReader
+from .published_experiments import research_sources
 
 
 @lru_cache(maxsize=64)

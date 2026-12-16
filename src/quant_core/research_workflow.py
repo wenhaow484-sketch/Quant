@@ -9,7 +9,7 @@ import sqlite3
 from urllib.parse import urlparse
 from uuid import uuid4
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .experiment_plan import exact_keys
 from .factor_registry import FACTOR_IDS, FINANCIAL_FACTORS
 from .locking import exclusive_file_lock
@@ -96,11 +96,12 @@ def import_payload(value):
 
 
 class WorkflowStore:
-    def __init__(self, project, data_root, folder='.quant-workbench'):
+    def __init__(self, project, data_root, folder=None):
+        from .config import workbench_dir
         base, data = Path(project).resolve(), Path(data_root).resolve()
-        root = base/folder
-        if (root.resolve() != root or not root.is_relative_to(base) or root.is_relative_to(data)
-                or data.is_relative_to(root)):
+        root = workbench_dir(base) if folder is None else base / folder
+        if (root.resolve() != root or (folder is not None and not root.is_relative_to(base))
+                or base.is_relative_to(root) or root.is_relative_to(data) or data.is_relative_to(root)):
             raise ValueError('研究工作区须独立于行情数据根')
         self.root, self.path = root, root/'workspace.sqlite3'
 
@@ -108,7 +109,7 @@ class WorkflowStore:
     def connection(self):
         if self.root.resolve() != self.root or self.path.resolve() != self.path:
             raise ValueError('研究工作区路径异常')
-        self.root.mkdir(exist_ok=True)
+        self.root.mkdir(parents=True,exist_ok=True)
         if self.path.exists() and self.path.stat().st_nlink != 1:
             raise ValueError('研究工作区文件异常')
         con = sqlite3.connect(self.path, timeout=5)

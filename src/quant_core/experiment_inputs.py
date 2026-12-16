@@ -2,19 +2,21 @@
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import os
 import subprocess
 import math
 
 import numpy as np
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import within_root
 from .experiment_plan import load_plan
 from .frozen_inputs import frozen_history_inputs
 from .frozen_source import verify_frozen_source
-from .lake import json_new, sha256
-from .market_month import file_reference
+from .infra.artifacts import json_new
+from .infra.hashing import sha256
+from .infra.artifacts import file_reference
 from .open_returns import window_requirements
 from .replay_inputs import FrozenReader
 
@@ -89,7 +91,7 @@ def register_plan(settings, path):
     json_new(registration, dict(kind='price_volume_plan_registration_v1' if plan.schema_version == 1 else 'scheduled_plan_registration_v1', status='registered_not_evaluated',
         plan_hash=plan.plan_hash, plan=file_reference(settings, config_path), configuration_file_sha256=sha256(path),
         registered_at=datetime.now(timezone.utc).isoformat(),
-        git_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo, text=True).strip(),
+        git_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], env=dict(os.environ), cwd=repo, text=True).strip(),
         note='Fixed before feature audit and new model results; amendments require a new plan and reason.', **extra))
     return registration
 

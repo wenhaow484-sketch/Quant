@@ -6,8 +6,9 @@ import socket
 from unittest.mock import patch
 
 import _bootstrap  # noqa: F401
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
-from quant_core.market_month import file_reference
+from quant_core.infra.artifacts import file_reference
 from quant_core.prediction_archive import create_replay_snapshot, capture_prediction, append_evaluation, verify_archive
 
 
@@ -26,7 +27,7 @@ def main():
     evaluate.add_argument('--prediction-event',required=True,type=Path);evaluate.add_argument('--prediction-sha',required=True)
     evaluate.add_argument('--labels',required=True,type=Path);evaluate.add_argument('--labels-sha',required=True)
     sub.add_parser('inspect')
-    args=p.parse_args();settings=load_settings(args.config)
+    args=parse_command(p, read_only=('inspect',));settings=load_settings(args.config)
     def reference(path,digest):
         ref=file_reference(settings,path)
         if ref['sha256']!=digest:raise ValueError('指定SHA-256与文件不符')

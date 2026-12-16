@@ -7,7 +7,8 @@ import numpy as np
 import pandas as pd
 
 from .config import within_root
-from .lake import Lake, sha256
+from .lake import Lake
+from .infra.hashing import sha256
 from .research_dataset import (build_research_dataset, build_universe, compare_return_versions,
                                is_shsz_ashare, resolve_observations)
 
@@ -16,8 +17,7 @@ SAMPLE_SYMBOLS = ['000001.SZ', '002411.SZ']
 
 def read_cached_inputs(settings, legacy_run=None):
     result = []
-    reader = object.__new__(Lake)
-    reader.settings = settings
+    reader = Lake(settings)
     for relative in ('catalog.duckdb', 'state/interface_audit.duckdb'):
         path = within_root(settings.warehouse, relative)
         if not path.is_file():

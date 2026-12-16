@@ -2,9 +2,10 @@
 import hashlib
 import json
 from pathlib import Path
+import os
 import subprocess
 
-from .lake import sha256
+from .infra.hashing import sha256
 
 FILES = {'ml_mart.py', 'ml_experiment.py', 'cross_month.py', 'open_returns.py', 'return_identity.py'}
 BASELINE_COMMIT = '4da9a40e882f21ebf203aa1719b87f02de6b173d'
@@ -26,12 +27,12 @@ def verify_frozen_source(baseline, *, repo=None, mode='view'):
 
 def implementation_record(names, *, repo=None):
     repo = Path(__file__).resolve().parents[2] if repo is None else Path(repo)
-    commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+    commit = subprocess.run(['git', 'rev-parse', 'HEAD'], env=dict(os.environ), cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
     files = {name: sha256(repo / 'src' / 'quant_core' / name) for name in sorted(names)}
     # HEAD可能是开发基点；内容摘要明确绑定本次真正执行的源码，不伪称未提交修改已在HEAD中。
     return dict(git_commit=commit, files_sha256=files,
         source_bundle_sha256=hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest(),
-        git_status=subprocess.run(['git', 'status', '--porcelain', '--', 'src/quant_core'],
+        git_status=subprocess.run(['git', 'status', '--porcelain', '--', 'src/quant_core'], env=dict(os.environ),
             cwd=repo, check=True, capture_output=True, text=True).stdout.splitlines())
 
 
@@ -45,7 +46,7 @@ def verify_git_source(recorded, commit, files, *, current_required=(), repo=None
         active_path = repo / 'src' / 'quant_core' / name
         active = sha256(active_path) if active_path.is_file() else None
         frozen = subprocess.run(
-            ['git', 'cat-file', 'blob', f'{commit}:src/quant_core/{name}'],
+            ['git', 'cat-file', 'blob', f'{commit}:src/quant_core/{name}'], env=dict(os.environ),
             cwd=repo, check=True, capture_output=True).stdout
         if hashlib.sha256(frozen).hexdigest() != digest:
             raise ValueError(f'Git冻结源码与实验SHA不符 {name}')

@@ -9,7 +9,7 @@ from .cross_section import METHOD_VERSION, transform_features, transform_target
 from .lab_data import save_frame
 from .lab_spec import FIXED_ALGORITHMS, contract, resolved
 from .lab_store import now
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .ml_finance_panel import FEATURE_NAMES
 from .top4_ranking import identity_tie_key, rank_candidates
 

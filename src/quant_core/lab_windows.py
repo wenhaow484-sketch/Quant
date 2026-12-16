@@ -11,7 +11,8 @@ from .cross_month import build_cross_month
 from .experiment_samples import KEYS
 from .lab_data import save_frame
 from .lab_store import digest
-from .lake import sha256,json_new
+from .infra.hashing import sha256
+from .infra.artifacts import json_new
 from .locking import exclusive_file_lock
 from .ml_mart import history_components
 from .open_returns import build_open_labels,window_requirements

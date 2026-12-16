@@ -1,4 +1,4 @@
-"""Personal experiment index. Published model and account artifacts live under the configured data root."""
+"""Personal task state and preferences. Formal receipts belong to the warehouse."""
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
@@ -13,9 +13,10 @@ from uuid import uuid4
 from .config import PROJECT_ROOT, within_root, workbench_dir
 from .lab_spec import ARCHIVES, title, variants
 from .lab_studies import Studies, ensure_studies, exists, roots
-from .lake import json_new
-from .market_month import file_reference
-from .published_experiments import PublicationReader, research_sources
+from .infra.artifacts import json_new
+from .infra.artifacts import file_reference
+from .infra.publication import PublicationReader
+from .published_experiments import research_sources
 
 
 def encoded(obj):
@@ -55,7 +56,7 @@ class LabStore(Studies):
         if self.workspace.resolve()!=self.workspace or self.db.resolve()!=self.db or (self.db.exists() and self.db.stat().st_nlink!=1):
             raise ValueError('用户工作区路径异常')
         if write:
-            self.workspace.mkdir(exist_ok=True)
+            self.workspace.mkdir(parents=True,exist_ok=True)
         if not write and not self.db.exists():
             yield None
             return
@@ -108,7 +109,11 @@ class LabStore(Studies):
         pins = source_pins()
         if spec['source'].startswith('local/'):
             _, run_id, _ = spec['source'].split('/')
-            source = self.get(run_id)['pins']
+            try:
+                source = self.get(run_id)["pins"]
+            except (ValueError,sqlite3.DatabaseError):
+                # Personal folders may have been reset since publication.
+                source = self.result(run_id)["sources"]
             if 'market_formulas' in source:
                 pins['market_formulas'] = source['market_formulas']
             if 'factor_mining' in source:
@@ -117,12 +122,16 @@ class LabStore(Studies):
 
     def register(self,spec,token,*,draft=False,parent=None,study=None,mining_release=None):
         variants(spec)
+        pins=self.input_pins(spec,mining_release=mining_release) if mining_release else self.input_pins(spec)
+        return self._enqueue(spec,token,pins,draft=draft,parent=parent,study=study)
+
+    def _enqueue(self,spec,token,pins,*,draft=False,parent=None,study=None):
+        variants(spec)
         if not re.fullmatch('[0-9a-f]{32}',token):
             raise ValueError('请求编号无效')
         if parent:
             self.get(parent)
         key=uuid4().hex
-        pins=self.input_pins(spec,mining_release=mining_release) if mining_release else self.input_pins(spec)
         with self.connection(True) as c:
             if study and not c.execute('SELECT 1 FROM lab_studies WHERE id=?',(study,)).fetchone():
                 raise ValueError('实验不存在')
@@ -145,7 +154,8 @@ class LabStore(Studies):
 
     def set_state(self,key,state,progress,ref=None,pid=None):
         with self.connection(True) as c:
-            c.execute('UPDATE lab_runs SET state=?,progress=?,published=?,pid=? WHERE id=?',
+            c.execute("UPDATE lab_runs SET state=?,progress=?,published=?,pid=? WHERE id=? "
+                      "AND state NOT IN ('complete','cancelled','failed')",
                 (state,str(progress)[:500],encoded(ref) if ref else None,pid,key))
 
     def rename(self,key,name,model=None):
@@ -193,9 +203,21 @@ class LabStore(Studies):
                          ON CONFLICT(run_id,case_index) DO UPDATE SET name=excluded.name''', (run_id,case_index,name))
 
     def result(self,key):
-        row=self.get(key)
+        from .experiments.catalog import accepted, load_lab
+        try:
+            row=self.get(key)
+        except (ValueError,sqlite3.DatabaseError) as error:
+            try:
+                return load_lab(self.settings,key)
+            except FileNotFoundError:
+                raise error from None
         if row['state']!='complete' or not row['published']:
             raise ValueError('实验尚未完成发布')
+        try:
+            if accepted(self.settings,"lab",key)!=row["published"]:
+                raise ValueError("个人索引和正式发布不符")
+        except FileNotFoundError:
+            pass  # Pre-registry publications can still be migrated.
         reader=PublicationReader(self.settings)
         obj=reader.json(row['published'])
         if obj['id']!=key or obj['spec']!=row['spec'] or obj['sources']!=row['pins']:
@@ -225,11 +247,12 @@ class LabStore(Studies):
             from .lab_tasks import log_path
             log=log_path(self,key)
             log.parent.mkdir(parents=True,exist_ok=True)
+            from .experiments.worker import worker_environment
             with log.open('ab') as handle:
-                proc=subprocess.Popen([str(python),'-B','-u',str(PROJECT_ROOT/'scripts/research_lab.py'),'worker',key],
+                proc=subprocess.Popen([str(python),'-B','-u',str(PROJECT_ROOT/'scripts/research_lab.py'),'worker',key,'--write'],
                     cwd=PROJECT_ROOT,stdin=subprocess.DEVNULL,stdout=handle,stderr=subprocess.STDOUT,
                     creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),start_new_session=os.name!='nt',
-                    env=os.environ|{'PYTHONIOENCODING':'utf-8'})
+                    env=worker_environment(self.settings,self.workspace))
             with self.connection(True) as c:
                 c.execute("UPDATE lab_runs SET pid=? WHERE id=? AND state='queued'",(proc.pid,key))
         except (OSError,ValueError) as exc:
@@ -245,8 +268,14 @@ class LabStore(Studies):
         with self.connection(True) as con:
             changed=con.execute("UPDATE lab_runs SET state='complete',progress='已发布',published=? WHERE id=? AND state='running'",
                                 (encoded(ref),key)).rowcount
-        if not changed:
-            raise JobCancelled('发布前已取消，保留未发布文件')
+            if not changed:
+                raise JobCancelled('发布前已取消，保留未发布文件')
+            row=con.execute("SELECT spec,pins FROM lab_runs WHERE id=?",(key,)).fetchone()
+            if record["id"]!=key or record["spec"]!=json.loads(row["spec"]) or record["sources"]!=json.loads(row["pins"]):
+                raise ValueError("实验提交参数或来源不一致")
+            from .experiments.catalog import accept
+            # This is the durable publication decision, while cancellation is excluded by the transaction.
+            accept(self.settings,"lab",key,ref)
         return ref
 
 

@@ -19,8 +19,9 @@ from .experiment_inputs import json_values, read_experiment
 from .experiment_plan import BASE_FEATURES, EXTRA_FEATURES
 from .experiment_samples import KEYS, attach_features, classify_samples, named_matrix
 from .frozen_source import implementation_record
-from .lake import json_new, parquet_new, sha256
-from .market_month import file_reference
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.artifacts import file_reference
 from .ml_experiment import evaluate_day
 from .replay_inputs import load_execution_bars
 from .top4_attribution import reconcile

@@ -6,11 +6,13 @@ import time
 import duckdb
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .experiment_plan import BASE_FEATURES, EXTRA_FEATURES, FEATURE_DEFINITIONS, FEATURE_VERSION
 from .experiment_inputs import json_values
-from .lake import json_new, parquet_new, sha256
-from .market_month import file_reference
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
+from .infra.artifacts import file_reference
 from .price_volume_features import feature_context, prepare_factor_table
 
 

@@ -1,11 +1,11 @@
 """从不可变验收及其质量证据恢复历史输入，不读取当前推荐/采集台账。"""
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import within_root
-from .lake import sha256
+from .infra.hashing import sha256
 from .market_cache import combined_calendar
-from .market_month import read_json_reference
+from .infra.artifacts import read_json_reference
 
 
 def frozen_history_inputs(settings, acceptance):

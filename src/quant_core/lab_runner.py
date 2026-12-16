@@ -3,7 +3,7 @@ from functools import partial
 import os
 import platform
 import time
-from importlib.metadata import version
+import json
 
 from .config import within_root
 from .lab_account import account_run
@@ -11,7 +11,7 @@ from .lab_data import LabInputs, frozen_scores,save_json
 from .lab_spec import variants, resolved
 from .lab_store import LabStore, digest, now
 from .lab_tasks import JobCancelled, append_log, log_failure, report_progress
-from .lab_implementation import capture_source, confirm_source
+from .experiments.worker import checked_bundle, environment, execute
 from .ml_finance_panel import FEATURE_NAMES
 
 MODEL_KEYS=('algorithm','schedule','horizon','factors','train','validation','evaluation','end')
@@ -32,6 +32,11 @@ def training_key(p):
 
 
 def run_job(settings,key):
+    """Use the same isolated source runner for the UI, CLI and model comparisons."""
+    return execute(settings,key)
+
+
+def run_frozen(settings,key,impl,*,replay_of=None):
     store=LabStore(settings)
     with store.connection(True) as con:
         if con.execute("UPDATE lab_runs SET state='running',pid=? WHERE id=? AND state='queued'",(os.getpid(),key)).rowcount!=1:
@@ -47,7 +52,7 @@ def run_job(settings,key):
         data=LabInputs(settings,row['pins'])
         folder=within_root(store.output,key)
         folder.mkdir(parents=True,exist_ok=False)
-        impl=capture_source(folder)
+        parents={}
         results=[]
         models={}
         if spec['mode']=='diagnose':
@@ -68,7 +73,12 @@ def run_job(settings,key):
                     model=models[signature]
                 elif p['source'].startswith('local/'):
                     _,old,idx=p['source'].split('/')
+                    from .experiments.catalog import accepted
                     record=store.result(old)
+                    try:
+                        parents[old]=accepted(settings,'lab',old)
+                    except FileNotFoundError:
+                        parents[old]=store.get(old)['published']
                     model=record['results'][int(idx)]['prediction']
                     if record['sources']['price']!=row['pins']['price']:
                         raise ValueError('预测和回测的候选来源不同')
@@ -80,15 +90,24 @@ def run_job(settings,key):
         verified=store.input_pins(spec,mining_release=registered) if registered else store.input_pins(spec)
         if verified!=row['pins']:
             raise ValueError('运行期间输入发布发生变化')
-        confirm_source(impl)
+        checked_bundle(settings,impl)
         for used in tuple(data.reader.inputs.values()):
             data.reader.file(used,data_root=used['root']=='data_root')
-        manifest=dict(schema=1,id=key,spec=spec,sources=row['pins'],clock=data.clock,results=results,
-            implementation=impl,
-            environment={k:version(k) for k in ('pandas','numpy','duckdb','scikit-learn','lightgbm','xgboost')},
+        with store.connection() as database:
+            study=database.execute("SELECT study_id FROM lab_memberships WHERE run_id=?",(key,)).fetchone()[0]
+        manifest=dict(schema=2,id=key,spec=spec,sources=row['pins'],clock=data.clock,results=results,
+            study=study,parent=row['parent'],prediction_sources=parents,implementation=impl,
+            parameters_sha256=digest(spec),inputs_sha256=digest(row['pins']),
+            environment=environment(),
             python=platform.python_version(),created=now(),elapsed_seconds=time.perf_counter()-started,research_ready=False)
         if data.prepared:
             manifest['window_index']=save_json(settings,folder,'windows',list(data.prepared.values()))
+        if replay_of:
+            from .experiments.catalog import accepted, load_lab
+            from .experiments.equivalence import compare
+            original=load_lab(settings,replay_of,deep=True)
+            manifest['equivalence']=compare(settings,original,json.loads(json.dumps(manifest,allow_nan=False)))
+            manifest['replay_of']=accepted(settings,'lab',replay_of)
         progress('核验完成，发布结果')
         store.publish(key,manifest)
         append_log(store,key,f'COMPLETE elapsed_seconds={time.perf_counter()-started:.3f}')

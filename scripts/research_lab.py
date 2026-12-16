@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.lab_runner import run_job
 from quant_core.lab_store import LabStore
@@ -19,7 +20,7 @@ def main():
     run.add_argument('--study',help='已有研究实验编号')
     migration=commands.add_parser('migrate')
     migration.add_argument('--example-run',action='append',default=[],help='已核实的验收记录编号')
-    args=parser.parse_args()
+    args=parse_command(parser)
     settings=load_settings()
     if args.action=='migrate':
         LabStore(settings).migrate(args.example_run)

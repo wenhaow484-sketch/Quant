@@ -10,7 +10,9 @@ import uuid
 
 import pandas as pd
 
-from .lake import Lake, PARAMS, json_new, request_key, sha256, utc_now
+from .lake import Lake, PARAMS, request_key
+from .infra.artifacts import json_new, utc_now
+from .infra.hashing import sha256
 from .provider import PandaDataProvider, ProviderError, _compact_date
 
 

@@ -9,8 +9,9 @@ import pandas as pd
 
 from .experiment_inputs import json_values, read_experiment
 from .frozen_source import implementation_record
-from .lake import json_new, parquet_new
-from .market_month import file_reference
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.artifacts import file_reference
 from .top4_research import paired_uncertainty
 from .top4_portfolio import portfolio_metrics
 

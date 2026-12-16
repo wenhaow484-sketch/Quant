@@ -14,8 +14,9 @@ from .experiment_plan import ExperimentPlan, ModelSpec, checked_reference, exact
 from .experiment_samples import KEYS, named_matrix
 from .experiment_runner import read_month, key_bytes
 from .frozen_source import implementation_record
-from .lake import json_new, parquet_new
-from .market_month import file_reference
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.artifacts import file_reference
 from .reference_quality import check_keys, left_join_preserving
 from .replay_inputs import FrozenReader
 from .top4_ranking import rank_candidates

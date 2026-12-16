@@ -3,13 +3,13 @@ from copy import deepcopy
 from dataclasses import dataclass, fields
 import json
 import math
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import re
 
 import pandas as pd
 
 from .backtest_contract import BacktestContract, comparison_contracts
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 
 BASE_FEATURES = ('mom_5', 'mom_10', 'mom_20')
 EXTRA_FEATURES = ('realized_vol_20', 'amount_ratio_5_20')
@@ -25,9 +25,7 @@ PARAMETER_KEYS = {'objective', 'tree_method', 'device', 'max_depth', 'eta', 'min
                   'subsample', 'colsample_bytree', 'seed', 'nthread', 'max_bin'}
 
 
-def exact_keys(value, expected, name):
-    if not isinstance(value, dict) or set(value) != set(expected):
-        raise ValueError(f'{name}字段缺失或未知；不允许静默默认')
+from .infra.artifacts import exact_keys as exact_keys, checked_reference as checked_reference
 
 
 def same_typed_value(value, expected):
@@ -38,15 +36,6 @@ def same_typed_value(value, expected):
     if isinstance(expected, list):
         return len(value) == len(expected) and all(same_typed_value(a,b) for a,b in zip(value,expected))
     return value == expected
-
-
-def checked_reference(value):
-    exact_keys(value, ('path', 'sha256'), '冻结引用')
-    path, digest = value['path'], value['sha256']
-    if (not isinstance(path, str) or not path or '\\' in path or ':' in path
-            or PurePosixPath(path).is_absolute() or '..' in PurePosixPath(path).parts
-            or not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest)):
-        raise ValueError('冻结引用必须为数据仓库内相对路径及明确SHA-256')
 
 
 def checked_parameters(value):

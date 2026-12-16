@@ -1,6 +1,7 @@
 """按冻结月清单构建指数及股本/市值参照，独立发布，不替换旧Core。"""
 import json
 from pathlib import Path
+import os
 import subprocess
 import time
 
@@ -8,11 +9,13 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT, within_root
 from .frozen_inputs import frozen_history_inputs
-from .lake import json_new, parquet_new, sha256, utc_now
-from .market_month import file_reference
+from .infra.artifacts import json_new, utc_now
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
+from .infra.artifacts import file_reference
 from .reference_data import collect
 from .reference_quality import read_raw, equal_split, index_prices, share_capital, check_keys
 from .replay_inputs import FrozenReader
@@ -216,7 +219,7 @@ def build_reference(settings, plan_path, *, write=False, allow_http=True, peak_m
         outputs=outputs, coverage=coverage, calendar=bundle.calendar_snapshot,
         protected_inputs=list(bundle.reader.inputs.values()),
         code={p.name:sha256(p) for p in [Path(__file__), Path(__file__).with_name('reference_quality.py'), Path(__file__).with_name('reference_data.py')]},
-        git_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=PROJECT_ROOT,text=True).strip(),
+        git_commit=subprocess.check_output(['git','rev-parse','HEAD'], env=dict(os.environ),cwd=PROJECT_ROOT,text=True).strip(),
         resources=dict(elapsed_seconds=time.monotonic()-started, peak_working_set_bytes=peak_memory(),
             input_files=len(bundle.reader.inputs), input_file_bytes=sum(p.stat().st_size for p in bundle.reader.inputs),
             output_bytes=sum((settings.warehouse/r['path']).stat().st_size for r in outputs.values())),

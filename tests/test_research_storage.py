@@ -80,11 +80,11 @@ class ResearchStorageTests(unittest.TestCase):
         lock.write_text('other writer', encoding='utf-8')
         options = dict(root=self.settings.mart / 'labels', allowed_tables=('dataset',),
                        policy_version='synthetic', lock_timeout=1)
-        with patch('quant_core.research_storage.time.monotonic', side_effect=[10, 12]):
+        with patch('quant_core.infra.locking.time.monotonic', side_effect=[10, 12]):
             with self.assertRaises(FileExistsError):
                 write_monthly_snapshot(self.settings, self.tables, [], **options)
         self.assertEqual(lock.read_text(encoding='utf-8'), 'other writer')
-        with patch('quant_core.research_storage.time.sleep', side_effect=lambda _: lock.unlink()) as wait:
+        with patch('quant_core.infra.locking.time.sleep', side_effect=lambda _: lock.unlink()) as wait:
             result = write_monthly_snapshot(self.settings, self.tables, [], **options)
         wait.assert_called_once()
         self.assertEqual(result['created_partitions'], 2)
