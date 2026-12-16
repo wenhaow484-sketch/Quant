@@ -5,16 +5,20 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from .bulk_month import fingerprint,month_settings
+from .infra.hashing import fingerprint
+from .bulk_month import month_settings
 from .bulk_month_dataset import MONTH_TABLES
 from .bulk_month_storage import month_core_root
 from .config import within_root
 from .cross_month import POLICY,IDENTITY_POLICY,build_cross_month
 from .return_identity import load_identity_evidence
 from .cross_bridge import require_bridge
-from .lake import Lake,sha256,json_new,utc_now
+from .lake import Lake
+from .infra.hashing import sha256
+from .infra.artifacts import utc_now
+from .infra.database import catalog_connection
 from .locking import exclusive_file_lock
-from .market_month import immutable_report,read_json_reference
+from .infra.artifacts import immutable_report, read_json_reference
 from .market_period import market_days
 from .research_storage import attach_monthly_views,write_monthly_snapshot
 
@@ -113,7 +117,7 @@ def publish_cross_month(settings,frame,report,*,before_commit=None,backup_before
     with exclusive_file_lock(settings.state/('cross_month_'+period+'.lock')):
         if backup_before_update and catalog.is_file():
             import shutil
-            from .market_month import file_reference
+            from .infra.artifacts import file_reference
             digest=sha256(catalog)
             destination=within_root(settings.warehouse,'backups/'+catalog.stem+'_'+digest+'.duckdb')
             destination.parent.mkdir(parents=True,exist_ok=True)
@@ -126,7 +130,7 @@ def publish_cross_month(settings,frame,report,*,before_commit=None,backup_before
             allowed_tables=('dataset',),policy_version=report['policy_version'],acquire_lock=False)
         identifier=fingerprint({'snapshot':snapshot['fingerprint'],'quality':report})
         quality_path=immutable_report(settings,'cross_month_quality',report)
-        with duckdb.connect(str(catalog)) as con:
+        with catalog_connection(catalog, read_only=False) as con:
             con.execute('CREATE TABLE IF NOT EXISTS mart_publications(publication_id VARCHAR PRIMARY KEY,created_at VARCHAR,manifest_path VARCHAR,manifest_sha256 VARCHAR,quality_path VARCHAR,quality_sha256 VARCHAR)')
             con.execute('CREATE TABLE IF NOT EXISTS current_mart(tag VARCHAR PRIMARY KEY,publication_id VARCHAR)')
             exists=con.execute('SELECT 1 FROM mart_publications WHERE publication_id=?',[identifier]).fetchone()

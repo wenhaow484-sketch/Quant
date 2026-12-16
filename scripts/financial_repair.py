@@ -5,13 +5,14 @@ import json
 import time
 
 import _bootstrap  # noqa: F401
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.financial_filing_subjects import read
 from quant_core.financial_repair_audit import BASE,POLICY,assess_revision
 from quant_core.financial_repair_frame import freeze_holdout
 from quant_core.financial_exploration_audit import audit_packages
-from quant_core.lake import sha256
-from quant_core.market_month import file_reference
+from quant_core.infra.hashing import sha256
+from quant_core.infra.artifacts import file_reference
 from quant_core.replay_inputs import FrozenReader
 
 
@@ -22,7 +23,7 @@ def main():
     for q in ('security','period','field','at'):
         p.add_argument('--'+q)
     p.add_argument('--version',choices=['tested','known-holds'])
-    args=p.parse_args()
+    args=parse_command(p, read_only=('field',), action='step')
     settings=load_settings(args.config);r=FrozenReader(settings);b=read(BASE)
     query=(args.security,args.period,args.field,args.at)
     if args.step=='field':

@@ -80,12 +80,14 @@ def run_pilot_tasks(settings, tasks, *, allow_http=True, max_new_calls=None, pro
             store.mark(task['task_id'],'RUNNING')
             if provider is None:
                 try:
+                    lake.close()
                     provider=stack.enter_context(provider_factory() if provider_factory else
                         BulkPilotProvider(settings,tasks,allow_http=allow_http))
                 except ProviderError as exc:
                     store.mark(task['task_id'],'FAILED',category=exc.category);report['stopped_category']=exc.category;break
             number=store.reserve(task['task_id']);tick=time.monotonic()
             try:
+                lake.close()
                 frame=provider.fetch(task['method'],task['params'])
                 record=lake.save_raw(task['method'],task['params'],frame,
                     provider.meta|{'bulk_task_id':task['task_id']},getattr(provider,'sensitive_values',()))

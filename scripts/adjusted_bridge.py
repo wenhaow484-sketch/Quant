@@ -1,18 +1,18 @@
 """显式Core版本的独立后复权重叠核验；沿用用量台账，默认不联网。"""
-import argparse
 import json
 from pathlib import Path
 
 import _bootstrap
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.bulk_month import load_month_plan
 from quant_core.cross_bridge import BridgeSession,make_bridge_plan
-from quant_core.market_month import immutable_report,file_reference,read_json_reference
+from quant_core.infra.artifacts import immutable_report, file_reference, read_json_reference
 from quant_core.collection_budget import add_collection_arguments
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--config')
+    parser=ExplicitArgumentParser(description=__doc__);parser.add_argument('--config')
     sub=parser.add_subparsers(dest='command',required=True)
     plan=sub.add_parser('plan');plan.add_argument('--selection',required=True)
     plan.add_argument('--start',required=True);plan.add_argument('--end',required=True)

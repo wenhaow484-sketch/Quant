@@ -1,6 +1,5 @@
 """下载有界的独立发行人公告样本，仅访问巨潮公开 HTTPS，不读取供应商账号。"""
 
-import argparse
 from datetime import datetime
 import hashlib
 import json
@@ -13,9 +12,11 @@ from zoneinfo import ZoneInfo
 import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.financial_disclosure import quarterly_control, read_statements
-from quant_core.lake import json_new, sha256
+from quant_core.infra.artifacts import json_new
+from quant_core.infra.hashing import sha256
 from quant_core.locking import exclusive_file_lock
 
 WEEK = '2025-03-15~2025-03-21'
@@ -96,7 +97,7 @@ def discover(session):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument('--campaign', type=Path, help='独立财务公告扩展配置')
     parser.add_argument('--inventory', type=Path, help='已完成的不可变公告目录清单')
     parser.add_argument('--warm-cache', action='store_true', help='仅离线解析已采集的证券，不发布证据')
@@ -134,7 +135,7 @@ def main():
     if args.extract:
         import fitz
         from quant_core import financial_disclosure, financial_fields
-        from quant_core.bulk_month import fingerprint
+        from quant_core.infra.hashing import fingerprint
 
         sources = dict(
             parser=sha256(financial_disclosure.__file__),

@@ -4,8 +4,9 @@ import math
 from .bulk_tasks import POST_OPEN_VERIFIED_BATCH
 
 from .config import within_root
-from .lake import sha256
-from .market_month import read_json_reference,discovery_cache_map
+from .infra.hashing import sha256
+from .infra.artifacts import read_json_reference
+from .market_month import discovery_cache_map
 
 
 def june_measurements(settings,reference):

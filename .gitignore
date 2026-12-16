@@ -10,6 +10,8 @@ config/*token*
 config/user.json
 /user.json
 /.quant-workbench/
+# 本机聊天附件可能含个人信息，仅留在工作区。
+/.codex-attachments/
 *.pem
 *.key
 *.p12

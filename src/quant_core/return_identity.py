@@ -9,7 +9,7 @@ def load_identity_evidence(settings,references):
     if not references:return None
     from .identity_alias import read_resolution,OLD,ALIAS,SECURITY_ID,EFFECTIVE,TRANSITION_POLICY
     from .identity_events import POLICY, load_interval_event, validate_intervals
-    from .market_month import read_json_reference
+    from .infra.artifacts import read_json_reference
     periods={};transition=None;official=None;intervals=[]
     for reference in references:
         if read_json_reference(settings,reference).get('kind')==POLICY:

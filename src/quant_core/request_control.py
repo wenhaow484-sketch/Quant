@@ -8,7 +8,7 @@ import tomllib
 import uuid
 from typing import ClassVar
 
-import duckdb
+from .infra.database import catalog_connection
 
 from .config import PROJECT_ROOT
 from .locking import exclusive_file_lock
@@ -114,7 +114,7 @@ class RequestController:
     def _connection(self):
         # 多个采集任务共享同一请求/流量账本，仅等待短事务，避免已返回的回执因瞬时争用而丢失记账。
         with exclusive_file_lock(self.settings.state / 'api_control.lock',timeout=15.):
-            with duckdb.connect(str(self.path)) as con:
+            with catalog_connection(self.path, read_only=False, timeout=15.) as con:
                 con.execute('CREATE TABLE IF NOT EXISTS network_attempts(attempt_id VARCHAR PRIMARY KEY,started_at DOUBLE,day VARCHAR,kind VARCHAR,request_bytes BIGINT,response_bytes BIGINT,reserved_bytes BIGINT,finished BOOLEAN,category VARCHAR)')
                 con.execute('CREATE INDEX IF NOT EXISTS network_time ON network_attempts(started_at)')
                 con.execute('CREATE INDEX IF NOT EXISTS network_day ON network_attempts(day)')
@@ -151,7 +151,10 @@ class RequestController:
         # Each HTTP transfer is counted once across all modules and authentication.
         used = con.execute("""SELECT coalesce(sum(CASE WHEN finished THEN response_bytes ELSE reserved_bytes END),0)
                               FROM network_attempts WHERE day=?""",[day]).fetchone()[0]
-        if used + policy.response_cap_bytes + 1 > self.account_policy.daily_budget_bytes:
+        # Only the interruptible minute history worker has an admission deadline.
+        # Keep 512 MiB for the close, late corrections and independent retries.
+        reserve = 512 * 1024**2 if self.admission_until is not None else 0
+        if used + policy.response_cap_bytes + 1 + reserve > self.account_policy.daily_budget_bytes:
             return False
         received, sent, transfers = con.execute(f"""SELECT
             coalesce(sum(CASE WHEN finished THEN response_bytes ELSE reserved_bytes END),0),

@@ -1,6 +1,5 @@
 """冻结六月整月清单和已验收缓存引用；计划不授予真实采集权限。"""
 from dataclasses import replace
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -58,14 +57,12 @@ def read_pool_review(settings, reference, *, period='2023-06'):
     return review
 
 
-def fingerprint(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
+from .infra.hashing import fingerprint as fingerprint
 
 
 def read_reference(settings, reference):
     """只按显式批次及哈希读回，绝不寻找“最新”修订或扫描Raw目录。"""
-    reader = object.__new__(Lake)
-    reader.settings = settings
+    reader = Lake(settings)
     record = reference['record']
     frame, meta = reader.read_raw(record)
     if (meta['batch_id'] != record['batch_id'] or meta['request_key'] != record['request_key'] or
@@ -168,7 +165,7 @@ def prepare_month_plan(settings, capacity_evidence, legacy_run):
                          o['requested_symbols'] == 1000 and o['revision'] == 'base') for method in PRICE_METHODS]
         selected += [next(o for o in report['market'] if o['method'] == method and o['role'] == 'market_unfiltered')
                      for method in STATUS_METHODS]
-        reader = object.__new__(Lake)
+        reader = Lake(settings)
         for item in selected:
             row = con.execute('SELECT * FROM raw_batches WHERE batch_id=?', [item['raw_batch_id']]).fetchone()
             if row is None:

@@ -6,7 +6,8 @@ import duckdb
 import pandas as pd
 
 from .bulk_capacity_runner import CapacitySession,StopCapacity
-from .bulk_month import fingerprint,month_settings,read_reference
+from .infra.hashing import fingerprint
+from .bulk_month import month_settings, read_reference
 from .bulk_month_runner import month_lock
 from .bulk_tasks import TaskStore,task_spec,POST_OPEN_FIELDS
 from .bulk_quality import validate_response
@@ -17,7 +18,7 @@ from .lake import Lake
 from .config import within_root
 from .locking import exclusive_file_lock
 from .market_cache import combined_calendar
-from .market_month import read_json_reference,immutable_report,file_reference
+from .infra.artifacts import read_json_reference, immutable_report, file_reference
 from .market_period import month_bounds
 from .provider import ProviderError
 
@@ -52,7 +53,7 @@ def make_union_bridge(settings,parent,references,calendars,*,prior_results=(),po
             else:
                 candidates=[]
                 with duckdb.connect(str(month_settings(settings,old).catalog),read_only=True) as con:
-                    reader=object.__new__(Lake)
+                    reader=Lake(settings)
                     for task in report['tasks']:
                         if task['status']!='COMPLETED' or not (task.get('quality') or {}).get('pass'):continue
                         record=reader._record(con.execute('SELECT * FROM raw_batches WHERE batch_id=?',[task['raw_batch_id']]).fetchone())

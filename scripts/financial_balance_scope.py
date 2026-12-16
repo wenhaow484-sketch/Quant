@@ -5,11 +5,12 @@ import json
 from zoneinfo import ZoneInfo
 
 import _bootstrap  # noqa: F401
+from quant_core.infra.cli import parse_command
 from quant_core.config import PROJECT_ROOT,load_settings
 from quant_core.financial_balance_facts import close_asof
 from quant_core.financial_balance_probe import probe
 from quant_core.financial_filing_subjects import read
-from quant_core.market_month import file_reference
+from quant_core.infra.artifacts import file_reference
 from quant_core.replay_inputs import FrozenReader
 
 
@@ -19,7 +20,7 @@ def main():
     parser.add_argument('--config')
     parser.add_argument('--security'); parser.add_argument('--period')
     parser.add_argument('--at',help='ISO decision timestamp including UTC offset')
-    args=parser.parse_args();settings=load_settings(args.config);reader=FrozenReader(settings)
+    args=parse_command(parser, read_only=('field', 'verify'), action='step');settings=load_settings(args.config);reader=FrozenReader(settings)
     if args.step=='probe':
         result=file_reference(settings,probe(settings))
     elif args.step=='originals':

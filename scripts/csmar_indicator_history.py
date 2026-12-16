@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.csmar_indicator_history import build
 
@@ -47,7 +48,7 @@ def main():
     show.add_argument('--stage',default='diagnostic',choices=['train','validation','diagnostic','outside','all_evaluated'])
     show.add_argument('--month',default='all')
     show.add_argument('--year',default='all')
-    args = parser.parse_args()
+    args = parse_command(parser, read_only=('verify', 'read', 'report'), action='command')
     settings = load_settings()
     if args.command in ('pilot','build'):
         print(build(settings,pilot=args.command=='pilot'),flush=True)

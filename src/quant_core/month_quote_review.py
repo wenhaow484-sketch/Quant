@@ -9,7 +9,7 @@ from .bulk_month import read_reference, task_quality
 from .config import PROJECT_ROOT
 from .cross_storage import read_core_reference
 from .month_lifecycle import quarantined_delisting_keys, validate_addendum
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 
 def raw_frame(reader, ref, method):

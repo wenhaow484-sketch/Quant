@@ -17,10 +17,9 @@ from typing import Any
 import duckdb
 
 from .config import Settings, load_settings, within_root
-from .data_api import READ_DUCKDB_CONFIG, dataset_inventory
-from .lake import quote
-from .locking import connect_duckdb_with_retry
-from .published_experiments import PublicationReader
+from .data_api import dataset_inventory
+from .infra.database import memory_database, catalog_connection
+from .infra.publication import PublicationReader
 
 DOMAIN_DBS: dict[str, str] = {
     "api_control": "api_control.duckdb",
@@ -28,6 +27,7 @@ DOMAIN_DBS: dict[str, str] = {
     "minute_bars": "stock_minute_v1.duckdb",
     "opening_auction": "stock_opening_auction_v1.duckdb",
     "lhb": "stock_lhb_v1.duckdb",
+    "ths_indices": "ths_indices_v1.duckdb",
     "forward_receipts": "forward_receipts_v1.duckdb",
 }
 
@@ -42,7 +42,7 @@ def _relative_warehouse_path(warehouse: Path, raw_path: str) -> Path:
         if marker in parts:
             idx = parts.index(marker)
             return within_root(warehouse, Path(*parts[idx:]))
-    return within_root(warehouse, candidate.name)
+    raise ValueError("旧路径缺少可识别的仓库子目录")
 
 
 def audit_state_duckdbs(settings: Settings | None = None) -> dict[str, Any]:
@@ -117,42 +117,48 @@ def open_portable_views(
     if not db_file.is_file():
         raise FileNotFoundError(f"目录库不存在: {db_file.name}")
 
+    if domain == "lhb":
+        from .lhb_catalog import portable_catalog
+
+        with portable_catalog(resolved) as lookup:
+            yield lookup
+        return
+
     reader = PublicationReader(resolved)
-    with duckdb.connect(config=READ_DUCKDB_CONFIG) as mem:
-        with connect_duckdb_with_retry(db_file, read_only=True, timeout=6.0) as src:
-            if domain == "minute_bars":
-                rows = src.execute(
-                    "SELECT plain, post, coverage FROM minute_partitions ORDER BY trade_date"
-                ).fetchall()
-                for idx, table_name in enumerate(("minute_plain", "minute_post", "minute_coverage")):
-                    files = [_relative_warehouse_path(resolved.warehouse, r[idx]).as_posix() for r in rows if r[idx]]
-                    if files:
-                        quoted = ",".join(quote(f) for f in files)
-                        mem.execute(
-                            f"CREATE VIEW {table_name} AS SELECT * FROM read_parquet([{quoted}], hive_partitioning=false, union_by_name=true)"
-                        )
-            elif domain == "opening_auction":
-                rows = src.execute("SELECT data_path FROM auction_partitions ORDER BY trade_date").fetchall()
-                files = [_relative_warehouse_path(resolved.warehouse, r[0]).as_posix() for r in rows if r[0]]
-                if files:
-                    quoted = ",".join(quote(f) for f in files)
-                    mem.execute(
-                        f"CREATE VIEW auction_base_daily AS SELECT * FROM read_parquet([{quoted}], hive_partitioning=false, union_by_name=true)"
-                    )
-            elif domain == "lhb":
-                rows = src.execute(
-                    "SELECT manifest_path, manifest_sha256 FROM lhb_months ORDER BY month"
-                ).fetchall()
-                per_table: dict[str, list[str]] = {"lhb_events": [], "lhb_seats": [], "lhb_coverage": []}
-                for m_path, m_sha in rows:
-                    doc = reader.json({"path": m_path, "sha256": m_sha})
-                    for name in per_table:
-                        if name in doc.get("files", {}):
-                            per_table[name].append(reader.file(doc["files"][name]).as_posix())
-                for name, files in per_table.items():
-                    if files:
-                        quoted = ",".join(quote(f) for f in files)
-                        mem.execute(
-                            f"CREATE VIEW {name} AS SELECT * FROM read_parquet([{quoted}], hive_partitioning=false, union_by_name=true)"
-                        )
+    tables: dict[str, list[str]] = {}
+    if domain == "minute_bars":
+        from .datasets.minute import partition_manifest
+        from .minute_catalog import partitions
+
+        for part in reversed(partitions(resolved, "0001-01-01", "9999-12-31")):
+            doc = partition_manifest(reader, part)
+            for key in ("plain", "post", "coverage"):
+                tables.setdefault("minute_" + key, []).append(str(reader.file(doc["files"][key])))
+    elif domain == "opening_auction":
+        tables["auction_base_daily"] = _auction_paths(resolved, reader, db_file)
+    with memory_database() as mem:
+        for name, paths in tables.items():
+            if paths:
+                mem.read_parquet(paths, hive_partitioning=False, union_by_name=True).create_view(name)
         yield mem
+
+
+def _auction_paths(settings, reader, db_file) -> list[str]:
+    with catalog_connection(db_file) as src:
+        columns = {row[1] for row in src.execute("pragma table_info('auction_partitions')").fetchall()}
+        if columns.isdisjoint({"manifest_path", "manifest_sha256"}):
+            # Only pre-manifest catalogs use stored paths. Never silently downgrade on a bad hash.
+            rows = src.execute("select data_path from auction_partitions order by trade_date").fetchall()
+            paths = [_relative_warehouse_path(settings.warehouse, row[0]) for row in rows]
+            if any(not p.is_relative_to(settings.core) or p.suffix != ".parquet" for p in paths):
+                raise ValueError("旧竞价目录仅能解析 Core 分区")
+            return [str(p) for p in paths]
+        rows = src.execute("""select trade_date::varchar,version,manifest_path,manifest_sha256
+                              from auction_partitions order by trade_date""").fetchall()
+    result = []
+    for day, version, path, digest in rows:
+        doc = reader.json({"path": path, "sha256": digest})
+        if doc["trade_date"] != day or doc["version"] != version:
+            raise ValueError("竞价目录版本不符")
+        result.append(str(reader.file(doc["data"])))
+    return result

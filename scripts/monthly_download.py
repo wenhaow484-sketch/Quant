@@ -1,24 +1,24 @@
 """通用月发现→冻结分母→价格→独立候选Core；默认不写入、不联网。"""
-import argparse
 import json
 from pathlib import Path
 
 import _bootstrap
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.bulk_month import load_month_plan
 from quant_core.bulk_month_dataset import build_month_candidate
 from quant_core.bulk_month_storage import publish_month_candidate,query_month_candidate
 from quant_core.cross_storage import core_reference
 from quant_core.market_cache import choose_month_caches
-from quant_core.market_month import (make_market_plan,save_market_plan,load_market_plan,run_market_month,
-    read_json_reference,immutable_report,file_reference)
+from quant_core.market_month import make_market_plan, save_market_plan, load_market_plan, run_market_month
+from quant_core.infra.artifacts import read_json_reference, immutable_report, file_reference
 from quant_core.market_period import month_period
 from quant_core.monthly_forecast import june_measurements,forecast_month
 from quant_core.collection_budget import add_collection_arguments
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--config')
+    parser=ExplicitArgumentParser(description=__doc__);parser.add_argument('--config')
     sub=parser.add_subparsers(dest='command',required=True)
     plan=sub.add_parser('plan');plan.add_argument('--year',type=int,required=True);plan.add_argument('--month',type=int,required=True)
     plan.add_argument('--business-budget',type=int,default=100);plan.add_argument('--campaign-version',type=int,default=1)

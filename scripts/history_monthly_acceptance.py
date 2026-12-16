@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.early_monthly_acceptance import KIND, run_once
 from quant_core.locking import exclusive_file_lock
@@ -15,14 +16,16 @@ from quant_core.market_factor_follow import environment
 
 def follow(settings):
     root = settings.reports/KIND
-    cli = [sys.executable,'-X','utf8','-u','-B',str(Path(__file__).resolve()),'once']
+    cli = [sys.executable,'-X','utf8','-u','-B',str(Path(__file__).resolve()),'once','--write']
     with exclusive_file_lock(root/'worker.lock'):
         while True:
             # Every published checkpoint is a restart boundary. Load the current
             # verifier and release its memory before reading the next month.
-            result = subprocess.run(cli,env=environment(settings),check=False)
             path = root/'status.json'
-            if result.returncode not in (0,2) or not path.is_file():
+            previous = path.read_bytes() if path.is_file() else None
+            result = subprocess.run(cli,env=environment(settings),check=False)
+            if (result.returncode not in (0,2) or not path.is_file()
+                    or (result.returncode == 2 and path.read_bytes() == previous)):
                 time.sleep(60)
                 continue
             state = json.loads(path.read_bytes())
@@ -35,7 +38,7 @@ def follow(settings):
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action',choices=['once','follow','status'])
-    args = parser.parse_args()
+    args = parse_command(parser, read_only=('status',))
     settings = load_settings()
     if args.action=='status':
         path = settings.reports/KIND/'status.json'

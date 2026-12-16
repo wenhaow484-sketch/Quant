@@ -101,6 +101,26 @@ class HistoryTests(unittest.TestCase):
             self.assertEqual(restarted.used(),3)
             with self.assertRaises(ValueError):CollectionBudget(con,history_id='synthetic',catalog='state/synthetic_global.duckdb',total=3,max_new_calls=1)
 
+    def test_provider_wait_releases_sql_locks_but_preserves_job_ownership(self):
+        from quant_core.history_runner import history_catalog
+        from quant_core.infra.locking import exclusive_catalog_lock,exclusive_file_lock,LockHeldError
+
+        plan=self.seed_plan(start='2021-01',end='2021-01')
+        ledger=history_catalog(self.s,plan)
+        def inspect_locks(method,params,frame,number):
+            with self.assertRaises(LockHeldError):
+                with exclusive_file_lock(ledger.with_suffix(".lock")):
+                    self.fail("调度任务执行期间不得重复运行同一历史计划")
+            with exclusive_catalog_lock(ledger,timeout=0),duckdb.connect(str(ledger),read_only=True) as db:
+                self.assertEqual(db.execute("select count(*) from collection_calls").fetchone()[0], number)
+            return frame
+        provider=fixtures.MonthProvider(inspect_locks)
+        result=run_history(self.s,plan,selected_jobs=['month:2021-01'],max_new_calls=1,
+                           provider_factory=lambda:provider)
+        self.assertEqual(result["global_used"],1)
+        self.assertEqual(len(provider.calls),1)
+        self.assertEqual(result["jobs"]["month:2021-01"]["state"],"PENDING")
+
     def test_history_plan_budget_cannot_be_changed_in_place(self):
         first=self.seed_plan(start='2023-01',end='2023-02')
         with open_history(self.s,first):pass

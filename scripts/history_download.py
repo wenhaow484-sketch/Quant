@@ -1,20 +1,20 @@
 """多年清单及持久用量统计；默认dry-run，--write按明确任务范围执行。"""
-import argparse
 import json
 from pathlib import Path
 
 import _bootstrap
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.history_plan import make_history_plan,save_history_plan,validate_history_plan
 from quant_core.history_runner import open_history,run_history,history_catalog,validate_pool,resume_history
 from quant_core.bulk_month import load_month_plan
 from quant_core.cross_storage import core_reference
-from quant_core.market_month import file_reference,read_json_reference
+from quant_core.infra.artifacts import file_reference, read_json_reference
 from quant_core.collection_budget import add_collection_arguments
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--config')
+    parser=ExplicitArgumentParser(description=__doc__);parser.add_argument('--config')
     sub=parser.add_subparsers(dest='command',required=True)
     plan=sub.add_parser('plan');plan.add_argument('--seeds',required=True);plan.add_argument('--start',default='2021-01');plan.add_argument('--end',default='2026-10')
     plan.add_argument('--global-budget',type=int,default=7000,help='历史格式的规划参考数，不限制累计调用')

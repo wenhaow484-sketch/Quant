@@ -1,11 +1,11 @@
 """Explicit offline import and read-only evidence queries."""
-import argparse
 from datetime import date
 import json
 from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.csmar_financial import check, default_manifest, import_files, read, source_inputs
 from quant_core.csmar_query import query_asof
@@ -14,7 +14,7 @@ from quant_core.csmar_verify import acceptance
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument('--config',type=Path)
     ops = parser.add_subparsers(dest='op',required=True)
     for name in ('inspect','import'):

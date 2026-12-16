@@ -4,7 +4,7 @@ from pathlib import Path
 import duckdb
 
 from .config import within_root
-from .market_month import immutable_report,file_reference,read_json_reference
+from .infra.artifacts import immutable_report, file_reference, read_json_reference
 from .research_storage import write_monthly_snapshot,attach_monthly_views
 from .labels_v2 import POLICY
 

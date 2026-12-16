@@ -6,10 +6,11 @@ import subprocess
 import sys
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.early_history import checkpoint_months, make_plan, run_stage, status
 from quant_core.history_plan import save_history_plan
-from quant_core.market_month import file_reference
+from quant_core.infra.artifacts import file_reference
 from quant_core.locking import exclusive_file_lock
 
 
@@ -28,7 +29,7 @@ def wait_for_worker(pid):
 
 
 def run(settings,plan,requested):
-    from selection_pilots import verify_alias
+    from quant_core.identity_alias import verify_alias
     from quant_core.early_history_acceptance import publish_acceptance
     from quant_core.early_history_live import publish_live
     from quant_core.early_history_quota import QUOTA
@@ -59,7 +60,7 @@ if __name__ == '__main__':
     parser.add_argument('--worker-pid',type=int,help='PID of an existing historical collection worker')
     parser.add_argument('--after-worker-pid',type=int,help='take over after the identified legacy runner exits')
     parser.add_argument('--stage', choices=('canaries','2018','2015','2012','joins','all'), default='all')
-    args = parser.parse_args()
+    args = parse_command(parser, read_only=('plan', 'status', 'verify', 'acceptance'))
     settings = load_settings()
     plan = make_plan(settings)
     if args.action == 'plan':
@@ -75,7 +76,7 @@ if __name__ == '__main__':
     elif args.action == 'labels':
         from quant_core.early_open import certify_labels, labels_complete
         from quant_core.early_history_live import publish_live
-        from quant_core.published_experiments import PublicationReader
+        from quant_core.infra.publication import PublicationReader
         ref = certify_labels(settings,plan)
         print(json.dumps({'labels':ref,'live':publish_live(settings,plan,labels=ref)},ensure_ascii=False))
         labels = PublicationReader(settings).json(ref)
@@ -115,7 +116,7 @@ if __name__ == '__main__':
                 wait_for_worker(args.after_worker_pid)
             # A long-running predecessor can outlive a code release. The next
             # writer always imports the installed version in a fresh process.
-            cmd = [sys.executable,'-X','utf8','-u','-B',str(Path(__file__).resolve()),'run','--stage',args.stage]
+            cmd = [sys.executable,'-X','utf8','-u','-B',str(Path(__file__).resolve()),'run','--stage',args.stage,'--write']
             raise SystemExit(subprocess.run(cmd).returncode)
         with exclusive_file_lock(scheduler_lock):
             raise SystemExit(0 if run(settings,plan,args.stage) else 2)

@@ -11,10 +11,12 @@ import pandas as pd
 
 from .financial_fields import KEYS, PROJECTION
 from .config import PROJECT_ROOT
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .locking import exclusive_file_lock
-from .market_month import file_reference
-from .lake import json_new, request_key, sha256
+from .infra.artifacts import file_reference
+from .infra.artifacts import json_new
+from .lake import request_key
+from .infra.hashing import sha256
 from .reference_build import load_reference_plan
 from .reference_quality import read_raw
 from .replay_inputs import FrozenReader

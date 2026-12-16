@@ -1,10 +1,10 @@
 """独立财务探索发布。显式子命令分别冻结抽样、核验公告、构建历史或读取已发布结果。"""
-import argparse
 import json
 from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import PROJECT_ROOT, load_settings, within_root
 from quant_core.financial_exploration import collect_metadata, freeze_frame
 from quant_core.financial_filing_subjects import read
@@ -12,7 +12,7 @@ from quant_core.replay_inputs import FrozenReader
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=ExplicitArgumentParser(description=__doc__)
     parser.add_argument('command',choices=('metadata','freeze','audit','pages','build','assess','field','status'))
     parser.add_argument('--metadata')
     parser.add_argument('--frame')

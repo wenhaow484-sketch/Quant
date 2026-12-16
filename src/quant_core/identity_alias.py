@@ -6,8 +6,9 @@ from .bulk_capacity import PRICE_METHODS,PLAIN_FIELDS
 from .bulk_month import load_month_plan,read_reference,task_quality
 from .bulk_universe_review import review_status_matrices
 from .config import within_root
-from .lake import sha256,parquet_new
-from .market_month import read_json_reference,file_reference,immutable_report
+from .infra.hashing import sha256
+from .infra.parquet import parquet_new
+from .infra.artifacts import read_json_reference, file_reference, immutable_report
 
 OLD='300114.SZ'
 ALIAS='302132.SZ'
@@ -170,7 +171,7 @@ def derive_market_pool(settings,bootstrap,pool,source,review_reference,state_ref
     if (resolution['period']!=bootstrap['period'] or resolution['campaign']!=bootstrap['campaign'] or
         resolution['original_source']!=source):raise ValueError('身份修复不对应当前原始冻结池')
     derived=canonical_pool(pool,resolution,resolution_reference)
-    from .bulk_month import fingerprint
+    from .infra.hashing import fingerprint
     digest=fingerprint({'source':source,'resolution':resolution_reference})
     folder=within_root(settings.reports,'market_pool/'+bootstrap['campaign'])
     path=folder/(digest+'_identity_universe.parquet')
@@ -203,3 +204,35 @@ def derive_market_pool(settings,bootstrap,pool,source,review_reference,state_ref
     new_review=immutable_report(settings,'market_universe_review',review)
     reuse=[r for r in resolution['price_probes'] if r['params']['symbol']==[OLD]]
     return derived,new_source,file_reference(settings,new_review),reuse
+
+
+def verify_alias(settings, bootstrap_ref, allow_http):
+    from dataclasses import replace
+
+    from .bulk_month import MonthProvider
+    from .infra.locking import exclusive_file_lock
+    from .lake import Lake
+    from .market_month import DiscoverySession, make_market_price_plan
+    from .market_period import month_bounds
+
+    bootstrap=read_json_reference(settings,bootstrap_ref)
+    discovery=DiscoverySession(settings,bootstrap,max_new_calls=0,authorize_new_requests=False).run()
+    plan,_=make_market_price_plan(settings,bootstrap,discovery,settings.warehouse/bootstrap_ref['path'])
+    parent=file_reference(settings,immutable_report(settings,'market_month_prices',plan))
+    start,end=month_bounds(plan['period'])
+    refs=[]
+    scoped=replace(settings,catalog=settings.state/'selection_identity_probes.duckdb')
+    with exclusive_file_lock(scoped.catalog.with_suffix('.lock')), Lake(scoped) as lake, MonthProvider(settings,plan,allow_http=allow_http) as provider:
+        for code in (OLD,ALIAS):
+            for method,fields in [('get_stock_daily',[]),('get_stock_daily_post',plan['post_fields'])]:
+                params=dict(symbol=[code],start_date=start,end_date=end,st=True,indicator='',fields=fields)
+                provider.approve(dict(method=method,params=params))
+                record=lake.cached(method,params)
+                if not record:
+                    raw=provider.fetch(method,params)
+                    record=lake.save_raw(method,params,raw,provider.meta,provider.sensitive_values)
+                refs.append(dict(kind='lake',record=record,method=method,params=params))
+    official=dict(path='reports/official_identity_evidence_460375370f6fb5f6148a8ae2c2eab607478dd81ba9d1bc433244073fd590371f.json',
+                  sha256='ba11dd267f259280e72e1d18acf337f096d72450e683073c0e65f7ef1d30b575')
+    resolution=make_resolution(settings,parent,official,refs)
+    return file_reference(settings,immutable_report(settings,'selection_pilot_alias',resolution))

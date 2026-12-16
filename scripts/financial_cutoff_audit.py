@@ -4,10 +4,11 @@ import argparse
 from pathlib import Path
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 
 from quant_core import financial_cutoff_audit as audit
 from quant_core.config import PROJECT_ROOT, load_settings
-from quant_core.lake import sha256
+from quant_core.infra.hashing import sha256
 from quant_core.replay_inputs import FrozenReader
 
 
@@ -38,7 +39,7 @@ def main():
     parser.add_argument('action', choices=('collect', 'replay'))
     parser.add_argument('--run', required=True, help='八位日期，可带一个短后缀')
     parser.add_argument('--ipo-run', help='离线复用已手读的招股附录，默认使用本批次')
-    args = parser.parse_args()
+    args = parse_command(parser)
     settings = load_settings()
     if args.action == 'collect':
         if args.ipo_run:

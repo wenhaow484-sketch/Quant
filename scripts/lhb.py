@@ -1,6 +1,5 @@
 """沪深龙虎榜的回补、只读查询与验收。写入须显式指定 --write。"""
 
-import argparse
 from contextlib import ExitStack
 from datetime import date
 import json
@@ -8,8 +7,9 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
-from quant_core.lake import utc_now
+from quant_core.infra.artifacts import utc_now
 from quant_core.lhb_collect import (
     Collector,
     END,
@@ -22,11 +22,11 @@ from quant_core.lhb_collect import (
     run_pilot,
     session,
 )
-from quant_core.market_factor_store import update_pointer
+from quant_core.infra.publication import update_pointer
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument(
         "command",
         choices=(
@@ -43,8 +43,8 @@ def main(argv=None):
             "verify",
         ),
     )
-    parser.add_argument("--start", default=START, type=lambda s: date.fromisoformat(s).isoformat())
-    parser.add_argument("--end", default=END, type=lambda s: date.fromisoformat(s).isoformat())
+    parser.add_argument("--start", type=lambda s: date.fromisoformat(s).isoformat())
+    parser.add_argument("--end", type=lambda s: date.fromisoformat(s).isoformat())
     parser.add_argument("--day")
     parser.add_argument("--symbol")
     parser.add_argument("--config")
@@ -52,6 +52,9 @@ def main(argv=None):
     parser.add_argument("--refresh", action="store_true", help="重新取该区间，保留旧版")
     parser.add_argument("--no-wait", action="store_true", help="限额时保留断点并返回")
     args = parser.parse_args(argv)
+    if args.command != "query":
+        args.start = args.start or START
+        args.end = args.end or END
     settings = load_settings(args.config)
     if (
         args.command != "verify"

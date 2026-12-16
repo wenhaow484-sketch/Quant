@@ -5,10 +5,10 @@ import duckdb
 import pandas as pd
 
 from .config import within_root
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .cross_storage import query_cross_month
 from .market_cache import calendar_days
-from .market_month import read_json_reference,immutable_report,file_reference
+from .infra.artifacts import read_json_reference, immutable_report, file_reference
 from .market_period import month_bounds
 from .open_returns import POLICY,IDENTITY_POLICY,FEATURES,build_open_labels,checked_horizons,window_requirements
 from .return_identity import load_identity_evidence

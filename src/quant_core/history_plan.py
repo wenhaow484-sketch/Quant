@@ -4,12 +4,12 @@ import math
 import pandas as pd
 import duckdb
 
-from .bulk_month import fingerprint
-from .market_month import read_json_reference,immutable_report
+from .infra.hashing import fingerprint
+from .infra.artifacts import read_json_reference, immutable_report
 from .market_cache import calendar_days
 from .market_period import month_period
 from .config import within_root
-from .lake import sha256
+from .infra.hashing import sha256
 
 POLICY='shsz-history-scheduler-v1'
 PILOTS={

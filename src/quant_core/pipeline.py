@@ -6,7 +6,8 @@ from pathlib import Path
 import uuid
 
 from .config import PROJECT_ROOT
-from .lake import Lake, CONTRACT_VERSION, json_new, merge_revisions, request_key, utc_now
+from .lake import Lake, CONTRACT_VERSION, merge_revisions, request_key
+from .infra.artifacts import json_new, utc_now
 from .normalize import SCHEMAS, normalize, build_universe
 from .provider import PandaDataProvider
 from .quality import validate_core

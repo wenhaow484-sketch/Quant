@@ -1,4 +1,5 @@
 """在隔离库运行合成测试，显式启用的真实仓库验收使用调用者的配置。"""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -28,7 +29,7 @@ class ProjectLoader(unittest.TestLoader):
         return tests
 
 
-def run():
+def run(patterns=None):
     root = _bootstrap.PROJECT_ROOT
     sys.path.insert(0, str(root))
     scratch = root / '.tmp'
@@ -48,16 +49,22 @@ def run():
             os.chdir(work)
             with patch.dict(os.environ, {'QUANT_CONFIG': str(config), 'QUANT_WORKBENCH_DIR': str(workbench)}):
                 os.environ.pop('QUANT_DATA_ROOT', None)
-                from quant_core import market_formula_store
-                with patch.object(market_formula_store, '_draft_file',
-                                  lambda: workbench / 'market_formula_draft.json'):
-                    synthetic = runner.run(loader.discover(str(root / 'tests')))
+                suite = unittest.TestSuite()
+                for pattern in patterns or ["test*.py"]:
+                    previous_live_count = loader.real.countTestCases()
+                    tests = loader.discover(str(root / 'tests'), pattern=pattern)
+                    if not tests.countTestCases() and loader.real.countTestCases() == previous_live_count:
+                        raise ValueError(f"测试文件未匹配 {pattern}")
+                    suite.addTests(tests)
+                synthetic = runner.run(suite) if suite.countTestCases() else None
             live = runner.run(loader.real) if loader.real.countTestCases() else None
         finally:
             os.chdir(original_directory)
             tempfile.tempdir = previous_tempdir
-    return synthetic.wasSuccessful() and (live is None or live.wasSuccessful())
+    return (synthetic is None or synthetic.wasSuccessful()) and (live is None or live.wasSuccessful())
 
 
 if __name__ == '__main__':
-    raise SystemExit(0 if run() else 1)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pattern", action="append", help="仅运行匹配的测试文件，保留临时库隔离")
+    raise SystemExit(0 if run(parser.parse_args().pattern) else 1)

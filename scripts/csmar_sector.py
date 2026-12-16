@@ -8,6 +8,7 @@ import sys
 import duckdb
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from quant_core.infra.cli import parse_command
 from quant_core.config import PROJECT_ROOT, load_settings
 from quant_core.csmar_financial import archive_file, read
 from quant_core.csmar_library_store import verify_wide
@@ -15,7 +16,7 @@ from quant_core.csmar_indicator_library import local_stamp, rows
 from quant_core.csmar_indicator_pit import Unavailable
 from quant_core.csmar_sector_release import build, open_panel, open_release
 from quant_core.csmar_sector_statements import COLUMNS, PROTOCOL, SectorHistory, scope_for, visible_main
-from quant_core.lake import sha256
+from quant_core.infra.hashing import sha256
 from quant_core.locking import exclusive_file_lock
 from quant_core.replay_inputs import FrozenReader
 
@@ -93,7 +94,7 @@ def main():
             cmd.add_argument('--group',choices=['full','template','stage','year','month','april'],default='full')
             cmd.add_argument('--segment')
             cmd.add_argument('--metric',choices=[*COLUMNS,'any','all'],default='all')
-    a=parser.parse_args()
+    a=parse_command(parser, read_only=('check', 'coverage', 'panel', 'field', 'features'), action='command')
     settings=load_settings()
     try:
         if a.command=='archive-filings':

@@ -15,12 +15,12 @@ from typing import Any
 import pandas as pd
 
 from .config import PROJECT_ROOT, Settings, load_settings
-from .data_api import read_pinned_parquet
-from .lake import parquet_new
+from .infra.parquet import read_pinned_parquet
+from .infra.parquet import parquet_new
 from .locking import exclusive_file_lock
-from .market_factor_store import update_pointer, write_object
-from .market_month import file_reference
-from .published_experiments import PublicationReader
+from .infra.publication import update_pointer, write_object
+from .infra.artifacts import file_reference
+from .infra.publication import PublicationReader
 
 KIND = "financial_canonical_v10"
 
@@ -42,28 +42,87 @@ def latest_release(settings: Settings | None = None) -> dict[str, Any] | None:
     return doc | {"release": ref}
 
 
-def load_month(
-    settings: Settings | None,
-    month: str,
-    *,
-    price_volume_only: bool = False,
-) -> pd.DataFrame:
-    """直接读取单层物化后的月度财务特征 Parquet（O(1) 单文件读取）。"""
-    resolved = load_settings() if settings is None else settings
-    rel = latest_release(resolved)
-    if rel is None:
-        raise FileNotFoundError("financial_canonical_v10 尚未物化，请运行 scripts/materialize_financial_v10.py --write")
-    if month not in rel["months"]:
-        raise KeyError(f"financial_canonical_v10 中不包含月份 {month}")
-    entry = rel["months"][month]
-    path = PublicationReader(resolved).file(entry["data"])
+def upstream(settings: Settings):
+    """Read one immutable upstream index. Reject a withdrawn or inconsistent publication."""
+    pin = json.loads((PROJECT_ROOT / "config/target_recovery_release_v1.json").read_bytes())
+    if pin.get("published") is not True:
+        raise ValueError("财务补缺版本未发布")
+    reader = PublicationReader(settings)
+    manifest = reader.json(pin["panel"])
+    if "quality" in pin and reader.json(pin["quality"])["dependencies"]["panel"] != pin["panel"]:
+        raise ValueError("财务核验与上游发布不一致")
+    months = reader.json(manifest["outputs"]["months"])
+    return pin["panel"], months
+
+
+def validate_upstream(canonical, release, months):
+    if canonical is None:
+        return
+    if (
+        canonical.get("kind") != KIND
+        or not canonical.get("months")
+        or any(
+            not isinstance(item, dict) or item.get("month") != key or item.get("verified_exact") is not True
+            for key, item in canonical["months"].items()
+        )
+    ):
+        raise ValueError("财务物化月份缺少逐值等价核验")
+    if canonical.get("upstream_release") != release or any(
+        key not in months or item.get("upstream_target_recovery") != months[key]
+        for key, item in canonical["months"].items()
+    ):
+        raise ValueError("财务物化发布与上游月份不一致")
+
+
+def checked_release(settings: Settings):
+    result = latest_release(settings)
+    if result:
+        validate_upstream(result, *upstream(settings))
+    return result
+
+
+def read_entry(settings, month, release, *, price_volume_only=False):
+    entry = release["months"][month]
+    path = PublicationReader(settings).file(entry["data"])
     frame = read_pinned_parquet(path)
-    if price_volume_only and "price_volume_valid" in frame.columns:
+    if len(frame) != entry["rows"] or list(frame.columns) != entry["columns"] or entry["month"] != month:
+        raise ValueError("财务物化记录与实际分区不一致")
+    if price_volume_only:
         frame = frame.loc[frame["price_volume_valid"].eq(True)].reset_index(drop=True)
-    frame.attrs["dataset"] = KIND
-    frame.attrs["month"] = month
-    frame.attrs["source_sha256"] = entry["data"]["sha256"]
+    frame.attrs.update(
+        dataset=KIND,
+        month=month,
+        source_sha256=entry["data"]["sha256"],
+        release_sha256=release["release"]["sha256"],
+        upstream_sha256=release["upstream_release"]["sha256"],
+    )
     return frame
+
+
+def load_month(settings: Settings | None, month: str, *, price_volume_only: bool = False) -> pd.DataFrame:
+    resolved = load_settings() if settings is None else settings
+    rel = checked_release(resolved)
+    if rel is None:
+        raise FileNotFoundError("financial_canonical_v10 尚未物化")
+    return read_entry(resolved, month, rel, price_volume_only=price_volume_only)
+
+
+def verify_month(frame, stored, month):
+    """Check every value including NULL, row order, signal month and complete identity keys."""
+    keys = ["security_id", "trade_date"]
+    if (
+        frame.empty
+        or frame[keys].isna().any().any()
+        or frame.duplicated(keys).any()
+        or not pd.to_datetime(frame.trade_date).dt.strftime("%Y-%m").eq(month).all()
+    ):
+        raise ValueError("财务面板键或月份不符")
+    try:
+        pd.testing.assert_frame_equal(
+            frame.reset_index(drop=True), stored, check_exact=True, check_dtype=False
+        )
+    except AssertionError as error:
+        raise ValueError("财务物化逐值校验失败") from error
 
 
 def materialize(
@@ -76,43 +135,58 @@ def materialize(
 
     resolved = load_settings() if settings is None else settings
     reader = PublicationReader(resolved)
-    pin_path = PROJECT_ROOT / "config" / "target_recovery_release_v1.json"
-    pin = json.loads(pin_path.read_bytes())
-    panel_manifest = reader.json(pin["panel"])
-    available_months = sorted(reader.json(panel_manifest["outputs"]["months"]))
-    selected = list(available_months) if months is None else sorted(months)
-    missing = set(selected) - set(available_months)
-    if missing:
-        raise ValueError(f"请求物化的月份超出 target_recovery_v1 范围: {sorted(missing)}")
+    panel, month_index = upstream(resolved)
+    available_months = sorted(month_index)
+    selected = available_months if months is None else sorted(set(months))
+    if not selected or set(selected) - set(available_months):
+        raise ValueError("物化月份为空或超出 target_recovery_v1 范围")
 
     with exclusive_file_lock(resolved.state / (KIND + ".lock"), timeout=30.0):
         existing = latest_release(resolved)
-        month_records: dict[str, Any] = dict(existing["months"]) if existing else {}
-        reused = 0
-        written = 0
+        month_records: dict[str, Any] = {}
+        if existing and existing["upstream_release"] == panel:
+            month_records = {
+                k: v
+                for k, v in existing["months"].items()
+                if k in month_index
+                and v["upstream_target_recovery"] == month_index[k]
+                and v.get("month") == k
+                and v.get("verified_exact") is True
+            }
+        reused = written = 0
         for month in selected:
-            upstream_ref = reader.json(panel_manifest["outputs"]["months"])[month]
-            if month in month_records and month_records[month].get("upstream_target_recovery") == upstream_ref:
+            upstream_ref = month_index[month]
+            if month in month_records:
+                reader.file(month_records[month]["data"])
                 reused += 1
                 continue
             frame = target_recovery_panel.load_month(resolved, month, price_volume_only=False)
-            out_path = resolved.mart / KIND / month / (upstream_ref["sha256"][:16] + ".parquet")
+            # A new parent must never inherit an old partial release or alias its data path.
+            out_path = resolved.mart / KIND / month / panel["sha256"] / (upstream_ref["sha256"] + ".parquet")
             if not out_path.is_file():
                 parquet_new(frame, out_path)
             data_ref = file_reference(resolved, out_path)
+            verify_month(frame, read_pinned_parquet(reader.file(data_ref)), month)
             month_records[month] = {
                 "month": month,
-                "rows": int(len(frame)),
+                "rows": len(frame),
                 "columns": list(frame.columns),
                 "data": data_ref,
                 "upstream_target_recovery": upstream_ref,
+                "verified_exact": True,
             }
             written += 1
 
+        if (panel, month_index) != upstream(resolved):
+            raise ValueError("物化期间上游财务版本已变更")
+        if existing and not written and existing["months"] == month_records:
+            return existing | {
+                "statistics": existing["statistics"] | {"written_this_run": 0, "reused_this_run": reused}
+            }
         release_doc = {
             "kind": KIND,
             "generated_at": datetime.now(timezone.utc).isoformat(),
-            "upstream_release": pin["panel"],
+            "upstream_release": panel,
             "months": dict(sorted(month_records.items())),
             "statistics": {
                 "months": len(month_records),

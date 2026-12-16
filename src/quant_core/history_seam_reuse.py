@@ -1,12 +1,12 @@
 """Adopt completed independent price checks in the matching historical job graph."""
 import json
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
 from .early_history_live import load_live
 from .history_runner import history_catalog, open_history
 from .market_factor_sources import certified_seam, seam_index_path
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 
 def checked_receipts(settings, plan):

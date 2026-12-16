@@ -1,11 +1,11 @@
 """检查本机中转配置，或向 TeaJoin 试取已知龙虎榜样本。"""
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.teajoin import LHB_FIELDS, configured_token, lhb_rows, probe
 
 
@@ -13,7 +13,7 @@ def main():
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
         choices=["check", "probe", "query"],

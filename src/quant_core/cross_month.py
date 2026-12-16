@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .market_period import month_period,market_days
 from .research_dataset import KEY,_calendar,is_shsz_ashare
 from .return_identity import identity_tables,identity_dates

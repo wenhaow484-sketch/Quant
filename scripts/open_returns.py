@@ -1,19 +1,19 @@
 """后复权open增量Core及统一收益标签；仅缓存/离线构建，绝不采集。"""
-import argparse
 import json
 from pathlib import Path
 
 import _bootstrap
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.market_cache import combined_calendar
-from quant_core.market_month import file_reference,read_json_reference,immutable_report
+from quant_core.infra.artifacts import file_reference, read_json_reference, immutable_report
 from quant_core.open_returns import return_config
 from quant_core.post_open_core import build_open_core,publish_open_core,open_bridge,query_open_core
 from quant_core.open_returns_storage import build_open_mart,publish_open_mart,query_open_mart,history_companion_plan
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--config')
+    parser=ExplicitArgumentParser(description=__doc__);parser.add_argument('--config')
     commands=parser.add_subparsers(dest='command',required=True)
     for name in ('extend','bridge','build','plan'):
         sub=commands.add_parser(name);sub.add_argument('--selection',required=True);sub.add_argument('--write',action='store_true')

@@ -8,15 +8,17 @@ import uuid
 import duckdb
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT, within_root
 from .financial_collection import HistoricalScope
 from .financial_factors import FACTORS, MAX_REPORT_AGE
 from .financial_mart import join_signals, read_mart
 from .financial_warehouse import read_core
-from .lake import json_new, parquet_new, sha256
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .replay_inputs import FrozenReader
 
 PAIR = ('net_profit_to_assets_ttm', 'operating_cash_to_assets_ttm')

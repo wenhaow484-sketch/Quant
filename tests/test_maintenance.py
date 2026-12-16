@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import os
 import subprocess
 import tempfile
 import unittest
@@ -38,7 +39,7 @@ class BackupTests(unittest.TestCase):
         repo = self.root / "repo"
         repo.mkdir()
         def git(*args):
-            subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", *args], env=dict(os.environ), cwd=repo, check=True, capture_output=True)
         git("init", "--quiet")
         git("-c", "user.name=Synthetic test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "synthetic")
         git("bundle", "create", str(self.backup / "history.bundle"), "--all")

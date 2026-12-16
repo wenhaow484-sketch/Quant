@@ -8,7 +8,9 @@ import uuid
 import pandas as pd
 
 from .config import within_root
-from .lake import Lake, json_new, request_key, sha256, utc_now
+from .lake import Lake, request_key
+from .infra.artifacts import json_new, utc_now
+from .infra.hashing import sha256
 from .provider import PandaDataProvider, ProviderError, _compact_date
 
 

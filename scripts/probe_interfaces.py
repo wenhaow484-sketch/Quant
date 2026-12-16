@@ -1,17 +1,17 @@
 """默认打印固定计划；--write按项目长期授权采集，仍绑定官方域名。"""
-import argparse
 import json
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.interface_probe import probe_plan, run_probe
 from quant_core.request_control import add_transport_arguments
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument('--config')
     parser.add_argument('--write', action='store_true')
     add_transport_arguments(parser)

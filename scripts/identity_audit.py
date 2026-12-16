@@ -6,12 +6,13 @@ import socket
 from unittest.mock import patch
 
 import _bootstrap  # noqa: F401
-from ml_baseline import peak_working_set
+from quant_core.infra.cli import parse_command
+from quant_core.infra.resources import peak_working_set
 from quant_core.config import load_settings
 from quant_core.history_runner import history_catalog
 from quant_core.identity_audit import scan_history
-from quant_core.lake import sha256
-from quant_core.market_month import file_reference, read_json_reference
+from quant_core.infra.hashing import sha256
+from quant_core.infra.artifacts import file_reference, read_json_reference
 
 
 def main():
@@ -25,7 +26,7 @@ def main():
     parser.add_argument('--existing-audit', type=Path)
     parser.add_argument('--existing-audit-sha')
     parser.add_argument('--config')
-    args = parser.parse_args()
+    args = parse_command(parser)
     settings = load_settings(args.config)
     ref = file_reference(settings, args.acceptance)
     if ref['sha256'] != args.acceptance_sha:

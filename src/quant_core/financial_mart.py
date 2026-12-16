@@ -7,7 +7,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import within_root
 from .financial_factors import (
     FACTORS,
@@ -22,9 +22,11 @@ from .financial_factors import (
 from .financial_fields import NATIVE
 from .financial_warehouse import RULE, read_core
 from .financial_field_facts import EDITION, field_event_stream, field_states
-from .lake import json_new, parquet_new, sha256, utc_now
+from .infra.artifacts import json_new, utc_now
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .replay_inputs import FrozenReader
 
 

@@ -34,7 +34,7 @@ def month_inputs(settings, plan):
             tasks.update({t['task_id']: t for t in store.tasks()})
             for parent, child in con.execute('SELECT parent,child FROM month_edges ORDER BY ordinal').fetchall():
                 edges.setdefault(parent, []).append(child)
-            reader = object.__new__(Lake)
+            reader = Lake(settings)
             records = {r[0]: reader._record(r) for r in con.execute('SELECT * FROM raw_batches').fetchall()}
             checks = {k: json.loads(v) for k, v in con.execute('SELECT check_id,detail_json FROM month_checks').fetchall()}
             used = store.used()
@@ -68,8 +68,7 @@ def month_inputs(settings, plan):
     for identifier in roots:
         visit(identifier)
     inputs, profiles = [], []
-    reader = object.__new__(Lake)
-    reader.settings = settings
+    reader = Lake(settings)
     for task in leaves:
         if not task['raw_batch_id']:
             continue

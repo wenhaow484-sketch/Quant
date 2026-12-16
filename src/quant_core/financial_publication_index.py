@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-from .lake import json_new
+from .infra.artifacts import json_new
 
 LOOKUP = 'https://www.cninfo.com.cn/new/information/topSearch/query'
 DIRECTORY = 'https://www.cninfo.com.cn/new/hisAnnouncement/query'

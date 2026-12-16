@@ -1,6 +1,5 @@
 """历史三表独立版本入口；显式 --write 才采集或发布。"""
 
-import argparse
 from datetime import date
 import json
 from pathlib import Path
@@ -8,6 +7,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import PROJECT_ROOT, load_settings, within_root
 from quant_core.financial_collection import (
     HistoricalScope,
@@ -24,13 +24,13 @@ from quant_core.financial_factors import FACTORS
 from quant_core.financial_fields import NATIVE
 from quant_core.financial_mart import build_mart, query, read_mart
 from quant_core.financial_warehouse import build_core, read_core
-from quant_core.lake import json_new
-from quant_core.market_month import file_reference
+from quant_core.infra.artifacts import json_new
+from quant_core.infra.artifacts import file_reference
 from quant_core.reference_data import collect
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument(
         'command',
         choices=[

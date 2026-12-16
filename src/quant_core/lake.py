@@ -1,9 +1,9 @@
 """不可变 Parquet 与小型 DuckDB catalog；只有显式快照路径可被查询。"""
-from contextlib import contextmanager
-from datetime import datetime, timezone
+from contextlib import contextmanager, ExitStack
+from .infra.database import catalog_connection
+from .infra.locking import publication_lock
 import hashlib
 import json
-import os
 from pathlib import Path
 import uuid
 
@@ -46,66 +46,9 @@ PARAMS = {
 }
 
 
-def utc_now():
-    return datetime.now(timezone.utc).isoformat()
-
-
-def sha256(path):
-    h = hashlib.sha256()
-    with Path(path).open("rb") as f:
-        for data in iter(lambda:f.read(1024*1024),b""):
-            h.update(data)
-    return h.hexdigest()
-
-
-def json_new(path, value, *, before_publish=None):
-    path = Path(path)
-    if path.exists():
-        raise FileExistsError("拒绝覆盖 JSON")
-    partial = path.with_name(".partial-" + uuid.uuid4().hex + ".json")
-    try:
-        with partial.open("x", encoding="utf-8") as f:
-            json.dump(value,f,ensure_ascii=False,indent=2,allow_nan=False)
-            f.flush()
-            os.fsync(f.fileno())
-        # 与Parquet相同：同目录完整写入后排他发布，中断不留下可见的半份清单。
-        if before_publish is not None:
-            before_publish()
-        if os.name == "nt":
-            os.rename(partial,path)
-        else:
-            os.link(partial,path)
-    finally:
-        partial.unlink(missing_ok=True)
-
-
-def quote(value):
-    return "'" + str(value).replace("'","''") + "'"
-
-
-def parquet_new(frame, path):
-    path = Path(path)
-    if path.exists():
-        raise FileExistsError("拒绝覆盖 Parquet")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(".partial-" + uuid.uuid4().hex + ".parquet")
-    try:
-        with duckdb.connect() as con:
-            con.register("input_frame",frame)
-            con.execute("COPY input_frame TO " + quote(partial) + " (FORMAT PARQUET, COMPRESSION ZSTD)")
-        # Windows rename 在目标已存在时失败；其他平台用排他硬链接发布。
-        if os.name == "nt":
-            os.rename(partial,path)
-        else:
-            os.link(partial,path)
-            partial.unlink()
-    finally:
-        partial.unlink(missing_ok=True)
-    with duckdb.connect() as con:
-        rows = con.execute("SELECT count(*) FROM read_parquet(?)",[str(path)]).fetchone()[0]
-    if rows != len(frame):
-        raise ValueError("Parquet 读回行数不一致")
-    return {"rows":rows,"sha256":sha256(path)}
+from .infra.hashing import sha256 as sha256
+from .infra.artifacts import utc_now as utc_now, json_new as json_new
+from .infra.parquet import parquet_new as parquet_new, quote as quote
 
 
 def request_key(method, params):
@@ -147,33 +90,55 @@ def merge_revisions(name, frames):
 
 
 class Lake:
-    def __init__(self, settings):
+    def __init__(self, settings, *, reader=None):
         self.settings = settings
-        for p in (settings.raw,settings.core,settings.mart,settings.state,settings.reports):
-            p.mkdir(parents=True,exist_ok=True)
-        self.con = duckdb.connect(str(settings.catalog))
-        self.con.execute("CREATE TABLE IF NOT EXISTS raw_batches(batch_id VARCHAR PRIMARY KEY,request_key VARCHAR,method VARCHAR,fetched_at VARCHAR,manifest_path VARCHAR,manifest_sha256 VARCHAR)")
-        self.con.execute("CREATE TABLE IF NOT EXISTS snapshots(snapshot_id VARCHAR PRIMARY KEY,fingerprint VARCHAR,created_at VARCHAR,manifest_path VARCHAR,manifest_sha256 VARCHAR,quality_json VARCHAR)")
-        self.con.execute("CREATE TABLE IF NOT EXISTS current_snapshot(tag VARCHAR PRIMARY KEY,snapshot_id VARCHAR)")
-        self.con.execute("CREATE SCHEMA IF NOT EXISTS candidate")
-        self.con.execute("CREATE SCHEMA IF NOT EXISTS research")
+        self._con = reader
+        self._stack = ExitStack()
+
+    @staticmethod
+    def _initialize(db):
+        db.execute("CREATE TABLE IF NOT EXISTS raw_batches(batch_id VARCHAR PRIMARY KEY,request_key VARCHAR,method VARCHAR,fetched_at VARCHAR,manifest_path VARCHAR,manifest_sha256 VARCHAR)")
+        db.execute("CREATE TABLE IF NOT EXISTS snapshots(snapshot_id VARCHAR PRIMARY KEY,fingerprint VARCHAR,created_at VARCHAR,manifest_path VARCHAR,manifest_sha256 VARCHAR,quality_json VARCHAR)")
+        db.execute("CREATE TABLE IF NOT EXISTS current_snapshot(tag VARCHAR PRIMARY KEY,snapshot_id VARCHAR)")
+        db.execute("CREATE SCHEMA IF NOT EXISTS candidate")
+        db.execute("CREATE SCHEMA IF NOT EXISTS research")
+
+    @contextmanager
+    def _catalog(self, *, write=False):
+        if self._con is not None:
+            yield self._con
+            return
+        if write:
+            for p in (self.settings.raw, self.settings.core, self.settings.mart,
+                      self.settings.state, self.settings.reports, self.settings.catalog.parent):
+                p.mkdir(parents=True, exist_ok=True)
+        with catalog_connection(self.settings.catalog, read_only=not write) as db:
+            if write:
+                self._initialize(db)
+            yield db
+
+    @property
+    def con(self):
+        """Old multi-statement runners borrow one session. Close it before provider calls."""
+        if self._con is None:
+            self._con = self._stack.enter_context(self._catalog(write=True))
+        return self._con
 
     def close(self):
-        self.con.close()
+        self._stack.close()
+        self._con = None
 
     def __enter__(self): return self
     def __exit__(self,*_): self.close()
 
     @contextmanager
     def writer(self):
-        lock = self.settings.state / "writer.lock"
-        with lock.open("x",encoding="utf-8") as f:
-            f.write(json.dumps({"pid":os.getpid(),"started_at":utc_now()}))
-        try:
+        # This is a task lock. The DuckDB lock lives only around the catalog operation.
+        for p in (self.settings.raw,self.settings.core,self.settings.mart,self.settings.state,self.settings.reports):
+            p.mkdir(parents=True, exist_ok=True)
+        path = self.settings.catalog.with_suffix(".job.lock")
+        with publication_lock(path, self.settings.state / "writer.lock"):
             yield
-        finally:
-            # 只删除本次进程创建的临时锁，不清理任何历史或 Raw 文件。
-            lock.unlink()
 
     def relative(self,path):
         return Path(path).resolve().relative_to(self.settings.warehouse.resolve()).as_posix()
@@ -192,11 +157,17 @@ class Lake:
 
     def cached(self,method,params):
         key=request_key(method,params)
-        row=self.con.execute("SELECT * FROM raw_batches WHERE request_key=? ORDER BY fetched_at DESC,batch_id DESC LIMIT 1",[key]).fetchone()
+        if self._con is None and not self.settings.catalog.is_file():
+            return None
+        with self._catalog() as db:
+            row=db.execute("SELECT * FROM raw_batches WHERE request_key=? ORDER BY fetched_at DESC,batch_id DESC LIMIT 1",[key]).fetchone()
         return self._record(row) if row else None
 
     def latest_batches(self):
-        rows=self.con.execute("SELECT * FROM raw_batches QUALIFY row_number() OVER(PARTITION BY request_key ORDER BY fetched_at DESC,batch_id DESC)=1 ORDER BY fetched_at,batch_id").fetchall()
+        if self._con is None and not self.settings.catalog.is_file():
+            return []
+        with self._catalog() as db:
+            rows=db.execute("SELECT * FROM raw_batches QUALIFY row_number() OVER(PARTITION BY request_key ORDER BY fetched_at DESC,batch_id DESC)=1 ORDER BY fetched_at,batch_id").fetchall()
         return [self._record(row) for row in rows]
 
     def load_meta(self,record):
@@ -237,11 +208,15 @@ class Lake:
         json_new(manifest,meta)
         row=(batch_id,key,method,fetched,self.relative(manifest),sha256(manifest))
         # 完整文件与哈希都成功后才登记；半成品不会成为可恢复的已完成请求。
-        self.con.execute("INSERT INTO raw_batches VALUES (?,?,?,?,?,?)",row)
+        with self._catalog(write=True) as db:
+            db.execute("INSERT INTO raw_batches VALUES (?,?,?,?,?,?)",row)
         return self._record(row)
 
     def current(self):
-        row=self.con.execute("SELECT s.snapshot_id,s.fingerprint,s.manifest_path,s.manifest_sha256 FROM snapshots s JOIN current_snapshot c USING(snapshot_id) WHERE c.tag='candidate'").fetchone()
+        if self._con is None and not self.settings.catalog.is_file():
+            return None
+        with self._catalog() as db:
+            row=db.execute("SELECT s.snapshot_id,s.fingerprint,s.manifest_path,s.manifest_sha256 FROM snapshots s JOIN current_snapshot c USING(snapshot_id) WHERE c.tag='candidate'").fetchone()
         return dict(zip(("snapshot_id","fingerprint","manifest_path","manifest_sha256"),row)) if row else None
 
     def publish(self,tables,quality,fingerprint,input_batches=None):
@@ -275,15 +250,16 @@ class Lake:
         self.verify_snapshot(manifest)
         location=directory/"manifest.json"
         json_new(location,manifest)
-        self.con.execute("BEGIN")
-        try:
-            self.con.execute("INSERT INTO snapshots VALUES (?,?,?,?,?,?)",[sid,fingerprint,manifest["created_at"],self.relative(location),sha256(location),json.dumps(quality,ensure_ascii=False)])
-            self._views(self.con,manifest)
-            self.con.execute("INSERT OR REPLACE INTO current_snapshot VALUES ('candidate',?)",[sid])
-            self.con.execute("COMMIT")
-        except Exception:
-            self.con.execute("ROLLBACK")
-            raise
+        with self._catalog(write=True) as db:
+            db.execute("BEGIN")
+            try:
+                db.execute("INSERT INTO snapshots VALUES (?,?,?,?,?,?)",[sid,fingerprint,manifest["created_at"],self.relative(location),sha256(location),json.dumps(quality,ensure_ascii=False)])
+                self._views(db,manifest)
+                db.execute("INSERT OR REPLACE INTO current_snapshot VALUES ('candidate',?)",[sid])
+                db.execute("COMMIT")
+            except Exception:
+                db.execute("ROLLBACK")
+                raise
         return manifest,True
 
     def verify_snapshot(self,manifest):
@@ -314,8 +290,7 @@ def query(settings,sql,snapshot_id=None):
             row=catalog.execute("SELECT s.manifest_path,s.manifest_sha256 FROM snapshots s JOIN current_snapshot c USING(snapshot_id) WHERE c.tag='candidate'").fetchone()
         if row is None: raise ValueError("没有所选快照")
         # 在内存中建立同名视图，避免只读查询修改 catalog。
-        lake=object.__new__(Lake)
-        lake.settings=settings
+        lake = Lake(settings)
         path=lake.path(row[0])
         if sha256(path)!=row[1]: raise ValueError("Core manifest 哈希不一致")
         manifest=json.loads(path.read_text(encoding="utf-8"))

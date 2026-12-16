@@ -7,12 +7,14 @@ import uuid
 import duckdb
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .financial_warehouse import BALANCE_FIELDS, evidence_index, reconcile, read_core
 from .financial_filing_audit import verify_selection
-from .lake import json_new, parquet_new, sha256, utc_now
+from .infra.artifacts import json_new, utc_now
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .replay_inputs import FrozenReader
 
 

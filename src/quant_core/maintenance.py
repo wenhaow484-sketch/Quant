@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import os
 import subprocess
 import uuid
 
@@ -43,7 +44,7 @@ def _quoted(value):
 
 
 def _git(arguments, cwd):
-    process = subprocess.run(["git", *arguments], cwd=cwd, capture_output=True, check=False)
+    process = subprocess.run(["git", *arguments], env=dict(os.environ), cwd=cwd, capture_output=True, check=False)
     if process.returncode:
         raise BackupVerificationError("git_bundle_verification_failed")
     return process
@@ -86,7 +87,8 @@ def verify_backup(manifest_path, scratch_root):
     restored_db = restore / "restored.duckdb"
     shutil.copy2(protected_db, restored_db)
     counts = {}
-    with duckdb.connect(str(restored_db)) as connection:
+    from .infra.database import catalog_connection
+    with catalog_connection(restored_db, read_only=False) as connection:
         for schema, name, sql in manifest["views"]:
             # 原 SQL 仅来自备份的视图定义；禁止多语句及其他数据库对象语句。
             statements = connection.extract_statements(sql)

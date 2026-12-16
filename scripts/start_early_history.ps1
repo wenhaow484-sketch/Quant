@@ -33,9 +33,9 @@ if ($BindingId -ne [guid]::Empty) {
     $env:QUANT_DATA_ROOT = $request.data_root
     $exitCode = 1
     try {
-        $arguments = '-X utf8 -u -B scripts/early_history.py run --stage all'
-        if ($MarketFactors) { $arguments = '-X utf8 -u -B scripts/market_factor_history.py task-follow' }
-        if ($MonthlyAcceptance) { $arguments = '-X utf8 -u -B scripts/history_monthly_acceptance.py follow' }
+        $arguments = '-X utf8 -u -B scripts/early_history.py run --stage all --write'
+        if ($MarketFactors) { $arguments = '-X utf8 -u -B scripts/market_factor_history.py task-follow --write' }
+        if ($MonthlyAcceptance) { $arguments = '-X utf8 -u -B scripts/history_monthly_acceptance.py follow --write' }
         $process = Start-Process -FilePath $request.python -ArgumentList $arguments `
             -WorkingDirectory $project -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput (Join-Path $run 'stdout.log') -RedirectStandardError (Join-Path $run 'stderr.log')

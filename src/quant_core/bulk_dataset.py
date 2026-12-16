@@ -30,8 +30,7 @@ def completed_inputs(settings):
         tasks = store.tasks()
         if not tasks or any(t['status'] != 'COMPLETED' for t in tasks):
             raise ValueError('批量任务未全部通过，拒绝发布新快照')
-        reader = object.__new__(Lake)
-        reader.settings, reader.con = settings, con
+        reader = Lake(settings, reader=con)
         records = []
         for task in tasks:
             row = con.execute('SELECT * FROM raw_batches WHERE batch_id=?', [task['raw_batch_id']]).fetchone()

@@ -3,12 +3,13 @@ import argparse
 import json
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.config import PROJECT_ROOT, load_settings
 from quant_core.early_financial_inputs import Recovery, process_months
 from quant_core.early_financial_release import publish_available
 from quant_core.early_financial_live import consume_available, follow_history_worker
 from quant_core.financial_filing_subjects import read
-from quant_core.market_month import file_reference
+from quant_core.infra.artifacts import file_reference
 from quant_core.replay_inputs import FrozenReader
 
 
@@ -22,7 +23,7 @@ if __name__=='__main__':
     group.add_argument('--follow-worker',type=int,metavar='PID',help='Consume releases from one running legacy history worker until exit')
     parser.add_argument('--checkpoint',help='Warehouse-relative immutable early_history_progress JSON')
     parser.add_argument('--sha256',help='Expected SHA-256 of the checkpoint')
-    args=parser.parse_args()
+    args=parse_command(parser)
     if bool(args.checkpoint)!=bool(args.sha256) or ((args.stage or args.publish or args.available) and not args.checkpoint):
         parser.error('阶段与自选月份使用 --checkpoint 和 --sha256 指定已验收版本')
     settings=load_settings()

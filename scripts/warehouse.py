@@ -1,8 +1,8 @@
 """新仓库 CLI：默认只显示计划，--write 才访问API及写入新目录。"""
-import argparse
 import json
 import sys
 import _bootstrap
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.pipeline import run_sample, sample_plan, validate_plan
 from quant_core.lake import query
@@ -10,7 +10,7 @@ from quant_core.request_control import add_transport_arguments
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=ExplicitArgumentParser(description=__doc__)
     parser.add_argument("--config")
     sub=parser.add_subparsers(dest="command",required=True)
     sample=sub.add_parser("sample")

@@ -7,8 +7,10 @@ import pandas as pd
 
 from .config import within_root
 from .identity_events import CODE, official_evidence
-from .lake import json_new, parquet_new, sha256
-from .market_month import file_reference, read_json_reference
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
+from .infra.artifacts import file_reference, read_json_reference
 from .ml_mart import HORIZONS, POLICY, read_partition, verified_inputs
 
 

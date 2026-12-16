@@ -7,7 +7,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
 from .financial_acceptance import audit_calculations, independent_ratio
 from .financial_factors import available_time, Missing
@@ -15,9 +15,10 @@ from .financial_field_facts import compile_journal, field_states, field_event_st
 from .financial_filing_subjects import read
 from .financial_page_checks import page_sample
 from .financial_warehouse import read_core
-from .lake import json_new, sha256
+from .infra.artifacts import json_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .replay_inputs import FrozenReader
 
 

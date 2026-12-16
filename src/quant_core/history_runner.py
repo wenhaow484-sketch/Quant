@@ -1,11 +1,13 @@
 """任务图外壳：现有月执行器/桥接/Mart，串行、哈希绑定、失败暂停。"""
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack, closing
+from .infra.database import catalog_connection
 import json
 
 import duckdb
 import pandas as pd
 
-from .bulk_month import load_month_plan,fingerprint
+from .bulk_month import load_month_plan
+from .infra.hashing import fingerprint
 from .bulk_month_dataset import build_month_candidate
 from .bulk_month_storage import publish_month_candidate
 from .collection_budget import CollectionBudget,calls_remaining
@@ -13,11 +15,11 @@ from .config import within_root
 from .cross_storage import core_reference,build_selected_mart,publish_cross_month
 from .history_bridge import make_union_bridge,UnionBridgeSession
 from .history_plan import validate_history_plan,validate_core_evidence,month_dependencies
-from .lake import utc_now
+from .infra.artifacts import utc_now
 from .locking import exclusive_file_lock
 from .market_cache import choose_month_caches,combined_calendar
-from .market_month import (make_market_plan,save_market_plan,run_market_month,read_json_reference,
-                           immutable_report,file_reference)
+from .market_month import make_market_plan, save_market_plan, run_market_month
+from .infra.artifacts import read_json_reference, immutable_report, file_reference
 from .provider import ProviderError
 
 
@@ -105,11 +107,29 @@ class HistoryStore:
         return affected
 
 
+class HistorySession:
+    """Keep the history job lease, but release the DB before waiting on remote I/O."""
+
+    def __init__(self, path):
+        self.path = path
+        self.stack = ExitStack()
+        self.connection = None
+
+    def execute(self, sql, *params):
+        if self.connection is None:
+            self.connection = self.stack.enter_context(catalog_connection(self.path,read_only=False))
+        return self.connection.execute(sql,*params)
+
+    def close(self):
+        self.stack.close()
+        self.connection = None
+
+
 @contextmanager
 def open_history(settings,plan):
     validate_history_plan(settings,plan)
     path=history_catalog(settings,plan);path.parent.mkdir(parents=True,exist_ok=True)
-    with exclusive_file_lock(path.with_suffix('.lock')),duckdb.connect(str(path)) as con:
+    with exclusive_file_lock(path.with_suffix('.lock')), closing(HistorySession(path)) as con:
         store=HistoryStore(settings,plan,con)
         CollectionBudget(con,history_id=plan['history_id'],catalog=path.relative_to(settings.warehouse).as_posix(),total=plan['global_budget'],max_new_calls=0)
         yield store
@@ -190,7 +210,7 @@ def execute_mart(settings,store,job):
 
 def run_history(settings,plan,*,selected_jobs=None,max_new_calls=None,authorize_new_requests=True,allow_http=True,provider_factory=None,on_job=None,post_open=False,prior_bridge_results=()):
     with open_history(settings,plan) as store:
-        store.recover();guard=CollectionBudget(store.con,history_id=plan['history_id'],
+        store.recover();guard=CollectionBudget(store.con,before_transport=store.con.close,history_id=plan['history_id'],
             catalog=history_catalog(settings,plan).relative_to(settings.warehouse).as_posix(),total=plan['global_budget'],max_new_calls=max_new_calls)
         allowed=set(selected_jobs or [j['job_id'] for j in plan['tasks']])
         if allowed-{j['job_id'] for j in plan['tasks']}:raise ValueError('授权任务不在冻结清单')

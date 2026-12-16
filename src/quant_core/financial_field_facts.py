@@ -9,7 +9,7 @@ import uuid
 import duckdb
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
 from .financial_factors import FinancialState, available_time, proof_lookup
 from .financial_fields import NATIVE, STATEMENTS
@@ -17,9 +17,11 @@ from .financial_filing_subjects import previous_release, read, subject_location
 from .financial_filing_precision import UNITS, amount_relation, printed_precision
 from .financial_notice_scope import resolve_notices
 from .financial_warehouse import BALANCE_FIELDS, read_core
-from .lake import json_new, parquet_new, sha256, utc_now
+from .infra.artifacts import json_new, utc_now
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .replay_inputs import FrozenReader
 
 EDITION = 'official-field-history-v3'

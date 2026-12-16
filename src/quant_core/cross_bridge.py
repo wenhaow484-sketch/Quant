@@ -4,7 +4,8 @@ from contextlib import ExitStack
 import pandas as pd
 
 from .bulk_capacity_runner import CapacitySession,StopCapacity
-from .bulk_month import month_settings,fingerprint
+from .bulk_month import month_settings
+from .infra.hashing import fingerprint
 from .bulk_month_runner import month_lock
 from .bulk_quality import validate_response
 from .bulk_tasks import TaskStore,task_spec,PILOT_SYMBOLS
@@ -12,7 +13,7 @@ from .cross_adjustment import compare_adjusted_bridge
 from .interface_probe import PandaDataProbeProvider
 from .lake import Lake,request_key
 from .market_cache import calendar_days
-from .market_month import read_json_reference,immutable_report,file_reference
+from .infra.artifacts import read_json_reference, immutable_report, file_reference
 from .provider import ProviderError
 
 

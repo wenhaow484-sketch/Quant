@@ -8,8 +8,8 @@ import pandas as pd
 from .bulk_capacity import PLAIN_FIELDS, PRICE_METHODS
 from .bulk_month import read_reference
 from .config import within_root
-from .lake import sha256
-from .market_month import read_json_reference
+from .infra.hashing import sha256
+from .infra.artifacts import read_json_reference
 from .post_open_core import consistent_same_bar_adjustment
 
 POLICY = 'security-identity-intervals-v1'

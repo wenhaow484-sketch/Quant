@@ -1,16 +1,16 @@
 """显式Core版本与日历构建研究候选Mart，默认内存验收；不采集或训练。"""
-import argparse
 import json
 from pathlib import Path
 
 import _bootstrap
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.cross_storage import build_selected_mart,publish_cross_month,query_cross_month
 from quant_core.market_cache import calendar_days
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--config')
+    parser=ExplicitArgumentParser(description=__doc__);parser.add_argument('--config')
     sub=parser.add_subparsers(dest='command',required=True)
     build=sub.add_parser('build');build.add_argument('--selection',required=True);build.add_argument('--write',action='store_true')
     query=sub.add_parser('query');query.add_argument('--period',required=True);query.add_argument('--publication-id',required=True);query.add_argument('--sql',required=True)

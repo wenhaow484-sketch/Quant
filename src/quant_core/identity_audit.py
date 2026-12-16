@@ -9,8 +9,11 @@ import pandas as pd
 
 from .config import within_root
 from .identity_alias import OLD, ALIAS, EFFECTIVE, SECURITY_ID, read_resolution
-from .lake import json_new, parquet_new, sha256
-from .market_month import file_reference, read_json_reference, read_lifecycle_facts
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
+from .infra.artifacts import file_reference, read_json_reference
+from .market_month import read_lifecycle_facts
 from .ml_mart import POLICY as MART_POLICY, read_partition, verified_inputs
 
 

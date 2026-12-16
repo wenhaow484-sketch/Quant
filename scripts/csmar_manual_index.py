@@ -5,7 +5,8 @@ import json
 import re
 from pathlib import Path
 
-from pypdf import PdfReader
+import _bootstrap  # noqa: F401
+from quant_core.infra.cli import parse_command
 
 # Read only explicit schema rows in the layout. A blank unit remains unknown.
 ROW = re.compile(r'^\s*\d+\s+([A-Za-z][A-Za-z0-9_]*)\s+.+?\s+([NCDTI])\s+(\d+)(?:\s+(\d+))?(?:\s+(.+?))?\s*$')
@@ -13,6 +14,7 @@ UNITS = {'元','千元','万元','亿元','股','元/股','元／股','%','天',
 
 
 def build(docs):
+    from pypdf import PdfReader
     out = {}
     for path in sorted(Path(docs).glob('*.pdf')):
         with path.open('rb') as source:
@@ -34,7 +36,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--docs',required=True,type=Path)
     parser.add_argument('--output',required=True,type=Path)
-    args=parser.parse_args()
+    args = parse_command(parser)
     result=build(args.docs)
     with args.output.open('x',encoding='utf-8') as out:
         json.dump(result,out,ensure_ascii=False,sort_keys=True)

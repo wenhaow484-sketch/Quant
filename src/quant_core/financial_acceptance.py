@@ -13,9 +13,10 @@ from .financial_factors import FACTORS, FinancialState, Missing, disclosed_state
 from .financial_fields import NATIVE
 from .financial_mart import read_mart
 from .financial_warehouse import read_core
-from .lake import json_new, sha256
+from .infra.artifacts import json_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 
 
 def independent_ratio(factor, period, sources, amounts):
@@ -280,7 +281,7 @@ def verify_financial(settings, mart_path):
         report['independent_pdf_engine']=page_sample(settings,documents,events,checks,independent_ratio)
     root = settings.reports / 'financial_acceptance_v1' / mart_path.parent.name
     root.mkdir(parents=True, exist_ok=True)
-    from .bulk_month import fingerprint
+    from .infra.hashing import fingerprint
     version=fingerprint([report['implementation_sha256'],report['independent_pdf_engine'].get('implementation'),
                          report['independent_pdf_engine'].get('engine')]) if expanded else report['implementation_sha256']
     dest = root / (version + '.json')

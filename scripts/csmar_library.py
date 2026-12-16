@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
+from quant_core.infra.cli import parse_command
 from quant_core.config import load_settings
 from quant_core.csmar_financial import read
 from quant_core.csmar_indicator_acceptance import accept
@@ -12,7 +13,7 @@ from quant_core.csmar_indicator_library import IndicatorLibrary
 from quant_core.csmar_library_store import import_wide, verify_wide
 from quant_core.csmar_library_release import RELEASE, publish
 from quant_core.csmar_sector_statements import SectorCatalogReader
-from quant_core.market_month import file_reference
+from quant_core.infra.artifacts import file_reference
 
 
 def main():
@@ -56,7 +57,7 @@ def main():
             cmd.add_argument('--purpose',required=True,choices=['supplier_supported_historical_exploration'])
         if action=='coverage':
             cmd.add_argument('--id')
-    args=parser.parse_args()
+    args=parse_command(parser, read_only=('term', 'check', 'search', 'table', 'history', 'features', 'coverage'), action='command')
     settings=load_settings()
     if args.command=='import':
         path,reused=import_wide(settings,args.input,args.docs,args.base,

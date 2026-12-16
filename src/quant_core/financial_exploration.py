@@ -8,14 +8,16 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
 from .financial_collection import HistoricalScope
 from .financial_filing_subjects import read
 from .financial_warehouse import read_core
-from .lake import json_new, parquet_new, sha256
+from .infra.artifacts import json_new
+from .infra.parquet import parquet_new
+from .infra.hashing import sha256
 from .locking import exclusive_file_lock
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .reference_data import collect
 from .reference_quality import read_raw
 from .replay_inputs import FrozenReader

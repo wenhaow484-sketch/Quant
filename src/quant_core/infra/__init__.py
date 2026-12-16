@@ -1,14 +1,13 @@
-"""核心基础设施区（配置、路径边界、按库锁、HTTP 守卫、配额控制、Schema 与总注册表）。"""
+"""Domain-independent storage and execution primitives."""
 
-from .. import catalog_registry, config, http_guard, lake, locking, provider, request_control, schemas
+from . import config, locking
+from importlib import import_module
 
-__all__ = [
-    "catalog_registry",
-    "config",
-    "http_guard",
-    "lake",
-    "locking",
-    "provider",
-    "request_control",
-    "schemas",
-]
+
+def __getattr__(name):
+    if name == "http_guard":
+        return import_module(__name__ + ".http_guard")
+    raise AttributeError(name)
+
+
+__all__ = ["config", "http_guard", "locking"]

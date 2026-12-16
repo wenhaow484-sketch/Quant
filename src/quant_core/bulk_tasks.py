@@ -114,8 +114,17 @@ def runner_lock(settings):
 
 
 class TaskStore:
+    @property
+    def con(self):
+        return self.lake.con if hasattr(self, "lake") else self._reader
+
+    @con.setter
+    def con(self, value):
+        # Compatibility with existing read-only catalog reports.
+        self._reader = value
+
     def __init__(self, lake, campaign=CAMPAIGN, budget=30):
-        self.lake, self.con, self.campaign = lake, lake.con, campaign
+        self.lake, self.campaign = lake, campaign
         # 冻结预算保留作历史计划记录；实际请求由统一流量/速率及有限重试控制。
         if type(budget) is not int or not 1 <= budget <= 1_000_000:
             raise ValueError('campaign预算必须为正整数且不超过管理计数边界')

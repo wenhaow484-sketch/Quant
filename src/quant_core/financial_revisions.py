@@ -3,7 +3,7 @@
 import duckdb
 
 from .financial_warehouse import read_core
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 
 
 def version_changes(previous_parts, current_parts, previous_cutoff):

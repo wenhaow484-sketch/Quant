@@ -1,9 +1,9 @@
 """Collect and register the provider-verified December 2011 lookback month."""
 
-import argparse
 import json
 
 import _bootstrap
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import PROJECT_ROOT, load_settings
 from quant_core.early_history import checkpoint_months, failed_request
 from quant_core.early_history_quota import run_with_quota
@@ -12,10 +12,10 @@ from quant_core.early_warmup import current_warmup, register_warmup
 from quant_core.history_plan import make_history_plan, save_history_plan
 from quant_core.history_runner import resume_history, run_history
 from quant_core.locking import exclusive_file_lock
-from quant_core.market_month import file_reference
+from quant_core.infra.artifacts import file_reference
 from quant_core.market_seams import market_batch
-from quant_core.published_experiments import PublicationReader
-from selection_pilots import verify_alias
+from quant_core.infra.publication import PublicationReader
+from quant_core.identity_alias import verify_alias
 
 
 PERIOD = '2011-12'
@@ -40,7 +40,7 @@ def collect_month(settings, plan):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument('--write',action='store_true',help='collect and register the warmup month')
     parser.add_argument('--baseline-sha',help='pin a pre-warmup market release for comparisons')
     args = parser.parse_args()

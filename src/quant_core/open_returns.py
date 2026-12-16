@@ -4,7 +4,7 @@ import tomllib
 import numpy as np
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import PROJECT_ROOT
 from .cross_month import _checked,has_window_event
 from .research_dataset import KEY,_calendar

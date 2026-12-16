@@ -3,7 +3,7 @@ import json
 
 import pandas as pd
 
-from .market_month import read_json_reference
+from .infra.artifacts import read_json_reference
 
 
 def validate_addendum(settings,plan,reference):

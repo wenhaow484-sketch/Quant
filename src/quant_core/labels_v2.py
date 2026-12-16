@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .cross_month import FEATURE_COLUMNS
 from .research_dataset import _calendar,KEY
 

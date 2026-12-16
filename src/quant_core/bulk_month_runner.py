@@ -225,7 +225,7 @@ class MonthSession(CapacitySession):
             summary = self.store.summary() | {'new_business_calls': self.store.used()-self.started,
                 'stopped_reason': stopped, 'plan_fingerprint': self.plan['fingerprint'],
                 'cache_batches_reused': [r['record']['batch_id'] for r in self.plan['reuse']],
-                'edges': [list(r) for r in con.execute('SELECT parent,child,ordinal FROM month_edges ORDER BY parent,ordinal').fetchall()],
+                'edges': [list(r) for r in lake.con.execute('SELECT parent,child,ordinal FROM month_edges ORDER BY parent,ordinal').fetchall()],
                 'events': self.events, 'research_ready': False, 'completed_at': utc_now()}
         prefix='market_month_run_' if is_market_plan(self.plan) else 'june_month_run_'
         path = self.settings.reports / (prefix + uuid.uuid4().hex + '.json')

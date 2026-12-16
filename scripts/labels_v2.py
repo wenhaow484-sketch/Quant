@@ -1,20 +1,20 @@
 """历史V2复现与查询入口；新预测标签使用open_returns.py，此处不再扩展训练目标。"""
-import argparse
 import json
 from pathlib import Path
 
 import _bootstrap
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.cross_storage import read_core_reference,query_cross_month
 from quant_core.labels_v2 import build_labels_v2
 from quant_core.labels_v2_storage import publish_labels_v2,query_labels_v2
 from quant_core.market_cache import combined_calendar
-from quant_core.market_month import read_json_reference,file_reference
-from quant_core.bulk_month import fingerprint
+from quant_core.infra.artifacts import read_json_reference, file_reference
+from quant_core.infra.hashing import fingerprint
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--config')
+    parser=ExplicitArgumentParser(description=__doc__);parser.add_argument('--config')
     sub=parser.add_subparsers(dest='command',required=True)
     build=sub.add_parser('build');build.add_argument('--selection',required=True);build.add_argument('--base-publication',required=True);build.add_argument('--period',required=True)
     build.add_argument('--max-exit-delay',type=int,default=20);build.add_argument('--write',action='store_true')
