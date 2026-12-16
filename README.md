@@ -1,3 +1,19 @@
+## A-Share AI-Assisted Quantitative Research System
+
+A personal quantitative research system for China A-shares, built end to end in Python.
+
+**What it does**
+- Historical market and financial data engineering with point-in-time correctness: delisted securities are retained to avoid survivorship bias, and every factor respects when information was actually available
+- Factor research with disciplined admission gates: 47 daily price-volume hypotheses tested, 20 passed dual IC / RankIC thresholds after deduplication, 8 remained valid in two later out-of-sample windows
+- Reproducible stock-selection experiments comparing XGBoost, Ridge and a hash baseline on the same candidate pool, with continuous accounts that record holdings, rejected orders and transaction costs
+- A local Streamlit workbench for data-quality checks, factor inspection and backtest review
+
+**Stack:** Python 3.12, DuckDB, Parquet, XGBoost, Streamlit
+
+**Research standards:** no look-ahead bias, ST stocks and trading suspensions handled explicitly, T+1 and daily price limits modeled in backtests, all results reproducible from frozen inputs.
+
+*Research use only — not investment advice.*
+
 # A 股 AI 辅助量化研究系统
 
 以历史时点的沪深普通 A 股为研究范围，保留相关退市证券。仓库包含行情与财务数据工程、因子研究、可复现选股实验、日线撮合账户和本地 Streamlit 工作台。
