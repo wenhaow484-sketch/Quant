@@ -5,24 +5,28 @@ import json
 
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .closing_update import plan as closing_plan
-from .ifind_auction_job import CHINA, Client, ServiceError
-from .lake import utc_now
+from . import opening_auction as auction
+from .ifind_auction_job import BATCH, Budget, CHINA, Client, ServiceError
+from .infra.artifacts import utc_now
 from .locking import exclusive_file_lock
-from .market_factor_store import update_pointer, write_object
+from .infra.publication import update_pointer, write_object
 from .minute_source import build_plan, day_reference
 from .opening_auction import KIND, SCHEMA, observation, read_auction, register_partitions, releases, stage_partition
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 
 FIRST = "2026-12-01"
 HF, SNAP = "high_frequency", "snap_shot"
+BASIC = "basic_data_service"
 SUCCESS = {"traded", "no_trade"}
 TERMINAL = SUCCESS | {"suspended_missing_auction", "identity_unverified"}
 
 
 def request_body(channel, day, codes):
+    if channel == BASIC:
+        return auction.request_body(day, codes)
     common = dict(codes=",".join(codes), indicators="volume,amount")
     if channel == HF:
         stamp = day + " 09:30:00"
@@ -85,7 +89,31 @@ def packet(settings, reader, client, channel, day, codes, attempt, today):
     return values, ref, raw
 
 
-def collect_day(settings, client, day, source, today, previous=None):
+def dedicated_packet(settings, reader, client, day, codes):
+    from .ths_index_job import budgeted_request
+    from .ths_index_members import daily_basic_reserve
+    from .ths_index_provider import ThsIndexProvider
+
+    body = auction.request_body(day, codes)
+    pointer = auction.raw_pointer(settings, day, body)
+    with exclusive_file_lock(settings.state / (KIND + ".lock"), timeout=5):
+        if pointer.exists():
+            ref = json.loads(pointer.read_bytes())
+        else:
+            budget = Budget(settings, reader, client)
+            budget.sync(datetime.now(CHINA))
+            ref = budgeted_request(settings, ThsIndexProvider(client), "basic", len(codes) * len(auction.FIELDS),
+                                   lambda: budget.fetch(day, codes), queued_reserve=daily_basic_reserve(settings))
+        raw = reader.json(ref)
+    if raw["endpoint"] != BASIC or raw["query"] != body:
+        raise ValueError("auction_dedicated_request_mismatch")
+    for block in raw["result"].get("tables", []):
+        if block.get("time") and [t[:10] for t in block["time"]] != [day]:
+            raise ValueError("auction_dedicated_day_mismatch")
+    return auction.unpack(raw["result"], codes), ref, raw
+
+
+def collect_day(settings, client, day, source, today, previous=None, *, dedicated=False):
     reader = PublicationReader(settings)
     universe = day_reference(settings, day, source)
     roster = {r.stock_code: r for r in universe.itertuples(index=False)}
@@ -104,20 +132,35 @@ def collect_day(settings, client, day, source, today, previous=None):
         refs = {r["sha256"]: r for r in manifest["raw"]}
     attempt = "recheck" if previous else "initial"
     pending = sorted(c for c in roster if c not in rows or rows[c]["status"] not in TERMINAL)
-    for channel, size in ((HF, 160), (SNAP, 60)):
+    channels = [(HF, 160), (SNAP, 60)]
+    if dedicated:
+        channels.append((BASIC, BATCH))
+    failures, prior_receipts = {}, {}
+    for channel, size in channels:
         for i in range(0, len(pending), size):
             group = pending[i:i + size]
             try:
-                values, ref, raw = packet(settings, reader, client, channel, day, group, attempt, today)
+                if channel == BASIC:
+                    values, ref, raw = dedicated_packet(settings, reader, client, day, group)
+                else:
+                    values, ref, raw = packet(settings, reader, client, channel, day, group, attempt, today)
             except ServiceError as error:
                 write_object(settings, settings.reports / KIND / "after_close" / "attempts" / day,
                              dict(channel=channel, query=request_body(channel, day, group),
                                   category=error.category, code=error.code, occurred_at=utc_now()))
-                if channel == HF and error.category == "monthly_quota":
+                failures[channel] = error.category
+                if channel in (HF, SNAP) and (channel == HF or dedicated) and error.category == "monthly_quota":
+                    break
+                if channel == BASIC and all(c in rows for c in pending):
                     break
                 raise
+            except (ValueError, RuntimeError) as error:
+                if channel != BASIC or not all(c in rows for c in pending):
+                    raise
+                failures[channel] = "quota_reserve" if str(error).startswith("quota_reserve:") else type(error).__name__
+                break
             refs[ref["sha256"]] = ref
-            cells[channel] += raw["response"]["dataVol"]
+            cells[channel] += raw["cells"] if channel == BASIC else raw["response"]["dataVol"]
             for code in group:
                 member = roster[code]
                 price, vol, cash, basis, status = observation(member, values.get(code))
@@ -125,7 +168,17 @@ def collect_day(settings, client, day, source, today, previous=None):
                     status = "suspended_missing_auction"
                 if member.identity_warning:
                     status = "identity_unverified"
-                if channel == SNAP and status not in SUCCESS and code in rows:
+                if (channel == BASIC and rows.get(code, {}).get("status") == "daily_price_conflict"
+                        and rows[code].get("source_channel") in (HF, SNAP)):
+                    # A rounded amount can differ. A contradictory share count stays unresolved.
+                    digest = rows[code]["raw_sha256"]
+                    if digest not in prior_receipts:
+                        original = reader.json(refs[digest])
+                        prior_receipts[digest] = decode(original["endpoint"], day,
+                            original["query"]["codes"].split(","), original["response"])
+                    if vol != prior_receipts[digest][code][0]:
+                        continue
+                if channel != HF and status not in SUCCESS and code in rows:
                     # Both originals are in the manifest. Retain the primary failure reason.
                     continue
                 ok = status in SUCCESS
@@ -141,15 +194,17 @@ def collect_day(settings, client, day, source, today, previous=None):
     if not any(r["status"] in SUCCESS for r in rows.values()) and any(not r.is_suspended for r in roster.values()):
         raise ValueError("no_usable_auction_for_session")
     receipts = sorted(refs.values(), key=lambda r: r["sha256"])
-    version = fingerprint(dict(contract="ifind_after_close_v1", day=day, daily=source,
-                               raw=receipts, attempt=attempt, parent=previous_version))
+    if set(rows) != set(roster):
+        raise ValueError("auction_channels_incomplete")
+    version = fingerprint(dict(contract="ifind_after_close_v2", day=day, daily=source,
+                               raw=receipts, attempt=attempt, parent=previous_version, failures=failures))
     frame = pd.DataFrame([rows[c] for c in sorted(rows)], dtype=object)
     frame["version"] = version
     frame["auction_volume_shares"] = pd.array(frame.auction_volume_shares, dtype="Int64")
     schema = dict(SCHEMA, source_channel="VARCHAR", amount_basis="VARCHAR")
     ref, report = stage_partition(settings, day, source, receipts, version, frame, schema, set(roster),
                                   after_close_attempt=attempt, checked_on=today, open_gaps=len(pending),
-                                  batch_cells=dict(cells))
+                                  batch_cells=dict(cells), channel_failures=failures)
     register_partitions(settings, [(ref, report, previous_version)])
     return dict(day=day, coverage=report["coverage"], batch_cells=dict(cells), gaps=len(pending), manifest=ref)
 
@@ -169,17 +224,20 @@ def run(settings, *, now=None):
             entry = registered.get(day)
             if entry and entry["flagged"]:
                 m = reader.json(entry["ref"])
-                if m.get("open_gaps") and m.get("after_close_attempt") == "initial" and m["checked_on"] < today:
+                if m.get("open_gaps") and (m.get("after_close_attempt") == "initial" or m["checked_on"] < today):
                     retries.append(day)
         client = Client()
         client.http.trust_env = False
         try:
-            published = []
+            published, failures = [], {}
             for day in sorted(new, reverse=True) + retries:
                 previous = registered.get(day)
-                src = (reader.json(previous["ref"])["daily_source"] if previous else
-                       build_plan(settings, day, day)["days"][day])
-                published.append(collect_day(settings, client, day, src, today, previous))
+                try:
+                    src = (reader.json(previous["ref"])["daily_source"] if previous else
+                           build_plan(settings, day, day)["days"][day])
+                    published.append(collect_day(settings, client, day, src, today, previous, dedicated=True))
+                except (OSError, KeyError, RuntimeError, ValueError, ServiceError) as exc:
+                    failures[day] = getattr(exc, "category", type(exc).__name__)
         finally:
             client.http.close()
-    return dict(closed_through=task["through"], published=published, waiting_for_daily=waiting)
+    return dict(closed_through=task["through"], published=published, waiting_for_daily=waiting, failures=failures)

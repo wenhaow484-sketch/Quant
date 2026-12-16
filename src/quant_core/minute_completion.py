@@ -9,14 +9,15 @@ import subprocess
 import sys
 from tempfile import NamedTemporaryFile
 
-from .bulk_month import fingerprint
-from .lake import json_new, utc_now
-from .market_factor_store import update_pointer, write_object
-from .market_month import file_reference
+from .infra.hashing import fingerprint
+from .infra.artifacts import json_new, utc_now
+from .infra.publication import update_pointer, write_object
+from .infra.artifacts import file_reference
 from .minute_catalog import partitions
 from .minute_quality import QUALITY_SHA, SUSPENDED, verify_partition
+from .minute_release_policy import valid_checkpoint
 from .minute_source import METHODS
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 
 def render_report(result):
@@ -175,7 +176,7 @@ def finalize(settings, folder, plan_ref, plan, *, notifier=windows_toast):
             if (
                 checkpoint["plan"] != plan_ref
                 or checkpoint["publication"] != ref
-                or checkpoint.get("quality_sha256") != QUALITY_SHA
+                or not valid_checkpoint(checkpoint, record)
                 or record["inputs"]["source"] != plan["sources"][plan["days"][day]]
             ):
                 raise ValueError("minute_completion_checkpoint_mismatch")

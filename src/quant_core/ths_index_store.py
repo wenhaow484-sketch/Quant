@@ -14,7 +14,9 @@ import duckdb
 import pandas as pd
 
 from .config import within_root
-from .lake import sha256, utc_now
+from .datasets.index_source import index_rows, paths_for, select_refs
+from .infra.hashing import sha256
+from .infra.artifacts import utc_now
 from .locking import connect_duckdb_with_retry, exclusive_catalog_lock
 
 KIND = "ths_indices_v1"
@@ -131,7 +133,7 @@ def _refs(settings, domain=None, start=None, end=None):
             args.append(val)
     with connect_catalog(settings) as db:
         result = db.execute("select * from (" + _ACTIVE + ") where " + " and ".join(clauses)
-                            + " order by fetched_at desc, receipt_id desc", args)
+                            + " order by fetched_at desc, receipt_id desc, domain, request_key", args)
         headers = [col[0] for col in result.description]
         return [dict(zip(headers, row)) for row in result.fetchall()]
 
@@ -157,15 +159,15 @@ def _row_dicts(cursor):
     return [dict(zip(keys, row)) for row in cursor.fetchall()]
 
 
-def published_directory(settings, day=None):
-    refs = _refs(settings, "directory", end=day)
+def published_directory(settings, day=None, *, pins=None):
+    refs = select_refs(settings,pins=pins,domain="directory",end=day)
     if not refs:
         return []
     latest = max(refs, key=lambda r: (r["last_date"], r["fetched_at"]))
     with duckdb.connect() as db:
         return _row_dicts(db.execute(
             "select *, ? as directory_receipt_id from read_parquet(?) order by priority, index_code",
-            [latest["receipt_id"], *_paths(settings, [latest])]))
+            [latest["receipt_id"], *paths_for(settings, [latest])]))
 
 
 def directory_history(settings):
@@ -177,57 +179,13 @@ def directory_history(settings):
                                      [_paths(settings, refs)]))
 
 
-def rows_for(settings, domain, day, index_code=None):
-    refs = _refs(settings, domain, day, day)
-    if not refs:
-        return []
-    args = [_paths(settings, refs), day]
-    condition = ""
-    if index_code:
-        condition = " and index_code=?"
-        args.append(index_code)
-    with duckdb.connect() as db:
-        return _row_dicts(db.execute("select * from read_parquet(?,union_by_name=true) where trade_date=?" +
-                                    condition, args))
+def rows_for(settings, domain, day, index_code=None, *, pins=None):
+    query = "select * from daily" + (" where index_code=?" if index_code else "")
+    return index_rows(settings,domain,day,day,query,[index_code] if index_code else [],pins=pins)
 
 
-def _quote_query(settings, start, end, sql, args=()):
-    refs = _refs(settings, "quotes", start, end)
-    if not refs:
-        return []
-    # A narrower repair batch may overlap a published annual batch. Prefer the latest receipt.
-    paths = _paths(settings, refs)
-    versions = pd.DataFrame({"part_path": paths, "fetched_at": [r["fetched_at"] for r in refs],
-                             "receipt_id": [r["receipt_id"] for r in refs]})
-    amounts = _refs(settings, "quote_amounts", start, end)
-    with duckdb.connect() as db:
-        db.register("versions", versions)
-        cte = """with hq as (
-            select q.* exclude(filename), v.receipt_id from read_parquet(?,filename=true) q
-            join versions v on replace(q.filename,chr(92),'/')=replace(v.part_path,chr(92),'/')
-            where trade_date between ? and ?
-            qualify row_number() over(partition by trade_date,index_code order by fetched_at desc, filename desc)=1)
-            """
-        params = [paths, start, end]
-        if amounts:
-            cte += """, extra as (
-                select index_code,trade_date,amount,receipt_id from read_parquet(?)
-                where trade_date between ? and ? and status='verified' and amount>=0
-                qualify row_number() over(partition by trade_date,index_code order by observed_at desc, receipt_id desc)=1
-            ), quotes as (
-                select hq.* exclude(amount,all_fields),hq.amount as hq_amount,coalesce(hq.amount,extra.amount) as amount,
-                    case when hq.amount is not null then 'history_data' when extra.amount is not null
-                         then 'ths_trans_amt_index' end as amount_source,
-                    case when hq.amount is not null then hq.receipt_id else extra.receipt_id end as amount_receipt_id,
-                    (hq.all_fields or (extra.amount is not null and pre_close is not null and open is not null
-                      and high is not null and low is not null and close is not null and volume is not null)) as all_fields
-                from hq left join extra using (index_code,trade_date)) """
-            params.extend([_paths(settings, amounts), start, end])
-        else:
-            cte += """, quotes as (select *, amount as hq_amount,
-                       case when amount is not null then 'history_data' end as amount_source,
-                       case when amount is not null then receipt_id end as amount_receipt_id from hq) """
-        return _row_dicts(db.execute(cte + sql, [*params, *args]))
+def _quote_query(settings, start, end, sql, args=(), *, pins=None):
+    return index_rows(settings,"quotes",start,end,sql,args,pins=pins)
 
 
 def quote_pairs(settings, start, end, complete_only=False):
@@ -254,15 +212,17 @@ def quote_coverage(settings):
         from quotes group by index_code order by index_code""")
 
 
-def read_quotes(settings, day, index_code=None):
+def read_quotes(settings, day, index_code=None, *, pins=None):
     from .ths_index_job import lookback_sessions
-    if not _refs(settings, "quotes", day, day):
-        return []
-    _, tenth, year_anchor = lookback_sessions(settings, day)
+    if pins is None:
+        _, tenth, year_anchor = lookback_sessions(settings, day)
+    else:
+        from .ths_index_job import lookback_from_dates
+        _, tenth, year_anchor = lookback_from_dates(day, pins["calendar"])
     wanted = [d for d in (day, tenth, year_anchor) if d]
     rows = _quote_query(settings, min(wanted), day, "select * from quotes where trade_date in "
                         "(select unnest(?))" + (" and index_code=?" if index_code else ""),
-                        [wanted, index_code] if index_code else [wanted])
+                        [wanted, index_code] if index_code else [wanted],pins=pins)
     by_key = {(r["index_code"], r["trade_date"]): r for r in rows}
     result = []
     for r in rows:

@@ -3,28 +3,30 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import datetime
 import json
 import os
 from pathlib import Path
-import re
 from tempfile import NamedTemporaryFile
 import time
 
 import duckdb
 import pandas as pd
 
-from .bulk_month import fingerprint
-from .lake import quote, sha256
+from .infra.hashing import fingerprint
+from .infra.parquet import quote
+from .infra.hashing import sha256
+from .datasets.lhb import query as query
 from .lhb_collect import END, START, folder, universe
 from .lhb_quality import SCHEMAS, quality_day
 from .lhb_recheck import merge_supplements
 from .lhb_source import DETAIL, FIELDS, KIND, LIST, read_frame
-from .locking import connect_duckdb_with_retry, exclusive_catalog_lock, exclusive_file_lock
-from .market_factor_store import update_pointer, write_object
-from .market_month import file_reference
+from .locking import exclusive_file_lock
+from .infra.database import catalog_connection
+from .infra.publication import update_pointer, write_object
+from .infra.artifacts import file_reference
 from .minute_evidence import billing_today
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 from .request_control import FUND_MODULE
 
 RULE = "lhb-events-seats-v1"
@@ -34,22 +36,45 @@ def db_path(settings):
     return settings.state / (KIND + ".duckdb")
 
 
-@contextmanager
 def catalog(settings, *, readonly=True):
-    path = db_path(settings)
-    if readonly:
-        db = connect_duckdb_with_retry(path, read_only=True, timeout=5.0, interval=0.1)
-        try:
-            yield db
-        finally:
-            db.close()
-        return
-    with exclusive_catalog_lock(path):
-        db = connect_duckdb_with_retry(path, read_only=False, timeout=5.0, interval=0.1)
-        try:
-            yield db
-        finally:
-            db.close()
+    return catalog_connection(db_path(settings), read_only=readonly, timeout=5.0)
+
+
+@contextmanager
+def portable_catalog(settings, *, tables=tuple(SCHEMAS), first=None, last=None):
+    """Use relative references for readback even if the original machine's views cannot bind."""
+    from .infra.database import memory_database
+    reader = PublicationReader(settings)
+    with catalog(settings) as source:
+        frame = source.execute(
+            "SELECT * FROM lhb_months WHERE month BETWEEN ? AND ? ORDER BY month",
+            [(first or "0001-01")[:7], (last or "9999-12")[:7]]).df()
+    docs = []
+    for row in frame.to_dict("records"):
+        doc = reader.json(dict(path=row["manifest_path"],sha256=row["manifest_sha256"]))
+        if doc["month"] != row["month"] or doc["version"] != row["version"]:
+            raise ValueError("lhb_wrong_selected_version")
+        for name in tables:
+            ref = doc["files"][name]
+            path = Path(row[name])
+            # Old catalogs store absolute paths. Require the full warehouse-relative suffix.
+            if ((path.is_absolute() and not path.as_posix().endswith("/"+ref["path"])) or
+                    (not path.is_absolute() and path.as_posix()!=ref["path"])):
+                raise ValueError("lhb_selected_file_differs")
+            reader.file(ref)
+        docs.append(doc)
+    with memory_database() as db:
+        db.register("lhb_months",frame)
+        for name in tables:
+            if name not in SCHEMAS:
+                raise ValueError("unknown_lhb_table")
+            if not docs:
+                cols = ",".join(f'"{key}" {typ}' for key,typ in SCHEMAS[name].items())
+                db.execute(f"CREATE TABLE {name} ({cols})")
+                continue
+            paths=[str(reader.file(doc["files"][name])) for doc in docs]
+            db.read_parquet(paths,hive_partitioning=False,union_by_name=True).create_view(name)
+        yield db
 
 
 def persist_table(db, schema, rows, target):
@@ -79,30 +104,46 @@ def persist_table(db, schema, rows, target):
 
 
 def register(settings, month, ref, doc):
+    register_many(settings, [(month, ref, doc)])
+
+
+def register_many(settings, publications):
+    """Restore current bindings in one transaction. Preserve superseded decisions on update."""
     reader = PublicationReader(settings)
+    replacements = {}
+    for month, ref, doc in publications:
+        if month in replacements or month != doc["month"] or reader.json(ref) != doc:
+            raise ValueError("lhb_month_manifest_conflict")
+        files = [doc["files"][name] for name in SCHEMAS]
+        for file in files:
+            reader.file(file)
+        replacements[month] = [month, doc["version"], ref["path"], ref["sha256"], *[f["path"] for f in files]]
+    if not replacements:
+        raise ValueError("lhb_empty_restore")
     with catalog(settings, readonly=False) as db:
         db.begin()
         db.execute("""create table if not exists lhb_months(month varchar primary key,version varchar,
           manifest_path varchar,manifest_sha256 varchar,lhb_events varchar,lhb_seats varchar,lhb_coverage varchar)""")
         db.execute("create table if not exists lhb_month_history as select * from lhb_months where false")
-        old = db.execute("select version from lhb_months where month=?", [month]).fetchall()
-        if old and old[0][0] != doc["version"]:
-            db.execute("insert into lhb_month_history select * from lhb_months where month=?", [month])
-        values = [month, doc["version"], ref["path"], ref["sha256"]]
-        values += [str(reader.file(doc["files"][name])) for name in SCHEMAS]
-        db.execute("insert or replace into lhb_months values (?,?,?,?,?,?,?)", values)
+        for month, values in replacements.items():
+            db.execute("""insert into lhb_month_history select * from lhb_months
+                          where month=? and version<>?""", [month, values[1]])
+            db.execute("insert or replace into lhb_months values (?,?,?,?,?,?,?)", values)
+        rows = db.execute("SELECT month,version,manifest_path,manifest_sha256 FROM lhb_months ORDER BY month").fetchall()
+        manifests = {}
+        for month, version, path, digest in rows:
+            manifest = reader.json(dict(path=path,sha256=digest))
+            if manifest["month"] != month or manifest["version"] != version:
+                raise ValueError("lhb_wrong_selected_version")
+            manifests[month] = manifest
         for name in SCHEMAS:
-            paths = db.execute(f"select {name} from lhb_months order by month").fetchall()
-            source = ",".join(quote(r[0]) for r in paths)
+            source = ",".join(quote(reader.file(m["files"][name])) for m in manifests.values())
             db.execute(
                 f"create or replace view {name} as select * from read_parquet([{source}], hive_partitioning=false,union_by_name=true)"
             )
-            n = db.execute(
-                f"""select count(*) from {name} where trade_date>=cast(? as date)
-                and trade_date<cast(? as date)+interval 1 month""",
-                [month + "-01"] * 2,
-            ).fetchall()[0][0]
-            if n != doc["counts"][name]:
+            actual = dict(db.execute(f"select strftime(trade_date,'%Y-%m'), count(*) from {name} group by 1").fetchall())
+            expected = {m: doc["counts"][name] for m,doc in manifests.items() if doc["counts"][name]}
+            if actual != expected:
                 raise ValueError("lhb_catalog_readback_mismatch")
         db.commit()
 
@@ -228,7 +269,7 @@ def _rows(db, sql, args=()):
     return [dict(zip(columns, r)) for r in result.fetchall()]
 
 
-def status(settings, *, billing=True):
+def status(settings, *, billing=True, include_coverage=False):
     run = folder(settings) / "run.json"
     info = dict(
         run=json.loads(run.read_bytes()) if run.exists() else None,
@@ -244,7 +285,7 @@ def status(settings, *, billing=True):
         last=None,
     )
     if db_path(settings).exists():
-        with catalog(settings) as db:
+        with portable_catalog(settings,tables=("lhb_coverage",)) as db:
             info.update(
                 _rows(
                     db,
@@ -260,6 +301,27 @@ def status(settings, *, billing=True):
                 info["placeholders"] = db.execute(
                     "select coalesce(sum(placeholder_rows),0) from lhb_coverage"
                 ).fetchall()[0][0]
+            if include_coverage:
+                days = [
+                    r[0]
+                    for r in db.execute(
+                        "select distinct trade_date::varchar from lhb_coverage order by 1 desc"
+                    ).fetchall()
+                ]
+                issue_rows = (
+                    db.execute("""select trade_date,method,state,target_rows,unmatched_rows,ambiguous_rows,flagged_rows
+                    from lhb_coverage where state<>'received' or unmatched_rows+ambiguous_rows+flagged_rows>0
+                    order by 1 desc,2""")
+                    .df()
+                    .to_dict("records")
+                )
+                refs = {
+                    month: dict(path=path, sha256=checksum)
+                    for month, path, checksum in db.execute(
+                        "select month, manifest_path, manifest_sha256 from lhb_months order by month"
+                    ).fetchall()
+                }
+                info.update(days=days, issues=issue_rows, refs=refs)
     if billing:
         usage = billing_today(settings)
         info["billing"] = usage["modules"].get(FUND_MODULE, {})
@@ -270,79 +332,13 @@ def status(settings, *, billing=True):
     return info
 
 
-def query(settings, *, day=None, symbol=None, first=START, last=END):
-    if day:
-        first = last = date.fromisoformat(day).isoformat()
-    if not first or not last or date.fromisoformat(first) > date.fromisoformat(last):
-        raise ValueError("invalid_lhb_query_range")
-    clauses, args = ["trade_date between ? and ? "], [first, last]
-    if symbol:
-        symbol = symbol.strip().upper()
-        if not re.fullmatch(r"[0-9]{6}(?:\.(?:SH|SZ))?", symbol):
-            raise ValueError("invalid_lhb_query_code")
-        clauses.append("stock_code=?" if len(symbol) > 6 else "left(stock_code,6)=?")
-        args.append(symbol)
-    elif not day:
-        raise ValueError("select_lhb_day_or_security")
-    where = " where " + " and ".join(clauses)
-    # Render explicit UTC strings in clients, including installations without Python pytz.
-    fields = """* replace (strftime(received_at at time zone 'UTC','%Y-%m-%dT%H:%M:%S.%fZ') as received_at,
-        strftime(available_at at time zone 'UTC','%Y-%m-%dT%H:%M:%S.%fZ') as available_at)"""
-    with catalog(settings) as db:
-        db.begin()
-        result = dict(
-            events=_rows(
-                db,
-                "select "
-                + fields
-                + " from lhb_events"
-                + where
-                + " order by trade_date desc,stock_code,type,source_row",
-                args,
-            ),
-            seats=_rows(
-                db,
-                "select "
-                + fields
-                + " from lhb_seats"
-                + where
-                + " order by trade_date desc,stock_code,type,side,rank,source_row",
-                args,
-            ),
-            coverage=_rows(
-                db,
-                "select * from lhb_coverage where trade_date between ? and ? order by trade_date desc,method",
-                [first, last],
-            )
-            if day
-            else [],
-        )
-        result["versions"] = _rows(
-            db,
-            "select month,version,manifest_sha256 from lhb_months where month between ? and ? order by month",
-            [first[:7], last[:7]],
-        )
-        db.commit()
-        return result
-
-
 def verify(settings, first=START, last=END):
     from .lhb_collect import plan
 
     frozen = plan(settings, first, last)
-    reader = PublicationReader(settings)
-    with catalog(settings) as db:
+    with portable_catalog(settings, first=first, last=last) as db:
         db.begin()
         parts = _rows(db, "select * from lhb_months order by month")
-        for part in parts:
-            if not first[:7] <= part["month"] <= last[:7]:
-                continue
-            doc = reader.json(dict(path=part["manifest_path"], sha256=part["manifest_sha256"]))
-            if doc["version"] != part["version"]:
-                raise ValueError("lhb_wrong_selected_version")
-            for name, ref in doc["files"].items():
-                if reader.file(ref).resolve() != Path(part[name]).resolve():
-                    raise ValueError("lhb_selected_file_differs")
         args = [first, last]
         cov = _rows(db, "select * from lhb_coverage where trade_date between ? and ?", args)
         daykeys = {(str(r["trade_date"]), r["method"]) for r in cov}

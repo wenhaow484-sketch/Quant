@@ -1,9 +1,9 @@
 """同花顺指数目录、盘后发布与独立历史回补。只读命令不调用供应商。"""
-import argparse
 import json
 import sys
 
 import _bootstrap
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core import ths_index_job as job, ths_index_store as store
 from quant_core.config import load_settings
 
@@ -13,7 +13,7 @@ def show(value):
 
 
 def parser():
-    p = argparse.ArgumentParser(description=__doc__)
+    p = ExplicitArgumentParser(description=__doc__)
     p.add_argument("--config")
     sub = p.add_subparsers(dest="command", required=True)
     for name in ("discover", "directory-anchors", "plan", "coverage", "sync", "update", "status", "validate"):

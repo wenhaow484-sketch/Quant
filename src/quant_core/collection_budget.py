@@ -4,7 +4,7 @@ from contextvars import ContextVar
 import json
 
 from .provider import ProviderError
-from .lake import utc_now
+from .infra.artifacts import utc_now
 
 _ACTIVE=ContextVar('quant_collection_budget',default=None)
 
@@ -67,8 +67,15 @@ def preflight(con,campaign):
     if guard:guard.check()
 
 
+def release_for_transport():
+    active = _ACTIVE.get()
+    if active is not None and active[0].before_transport:
+        active[0].before_transport()
+
+
 class CollectionBudget:
-    def __init__(self,con,*,history_id,catalog,total,max_new_calls):
+    def __init__(self,con,*,history_id,catalog,total,max_new_calls,before_transport=None):
+        self.before_transport = before_transport
         if type(total) is not int or total<1:raise ValueError('非法历史预算记录')
         checked_call_limit(max_new_calls)
         self.con,self.history_id,self.catalog,self.total=con,history_id,catalog,total

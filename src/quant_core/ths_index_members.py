@@ -8,10 +8,10 @@ from datetime import date, datetime, time, timedelta, timezone
 from itertools import groupby
 from time import sleep
 
-import duckdb
 
 from . import ths_index_store as store
 from .ifind_auction_job import ServiceError
+from .ths_history_budget import HistoryProvider
 from .locking import exclusive_file_lock
 from .research_dataset import is_shsz_ashare
 
@@ -137,28 +137,18 @@ def parse_breadth(payload, expected, observed_at, receipt_id, *, requested_day=N
     return rows
 
 
-def read_members(settings, day, index_code, kind="index"):
-    return store.rows_for(settings, _domain(kind), _iso(day), index_code)
+def read_members(settings, day, index_code, kind="index", *, pins=None):
+    return store.rows_for(settings, _domain(kind), _iso(day), index_code,pins=pins)
 
 
-def _breadth_query(settings, start, end, select, args=()):
-    refs = store._refs(settings, "breadth", start, end)
-    if not refs:
-        return []
-    paths = store._paths(settings, refs)
-    # Include accepted repairs made with a shorter date window. An absent vendor value
-    # on a later retry cannot erase a previously complete, independently stored count.
-    with duckdb.connect() as db:
-        query = """with daily as (select * from read_parquet(?,union_by_name=true)
-            where trade_date between ? and ? qualify row_number() over
-            (partition by trade_date,index_code order by (status='verified') desc,
-            observed_at desc,receipt_id desc)=1) """
-        return store._row_dicts(db.execute(query + select, [paths, start, end, *args]))
+def _breadth_query(settings, start, end, select, args=(), *, pins=None):
+    from .datasets.index_source import index_rows
+    return index_rows(settings,"breadth",start,end,select,args,pins=pins)
 
 
-def read_breadth(settings, day, index_code=None):
+def read_breadth(settings, day, index_code=None, *, pins=None):
     query = "select * from daily" + (" where index_code=?" if index_code else "") + " order by index_code"
-    return _breadth_query(settings, _iso(day), _iso(day), query, [index_code] if index_code else [])
+    return _breadth_query(settings, _iso(day), _iso(day), query, [index_code] if index_code else [],pins=pins)
 
 
 def _catalog(settings, priority):
@@ -301,6 +291,10 @@ def _call(settings, provider, upper, endpoint, params, queued):
     from .ths_index_job import budgeted_request
 
     def fetch():
+        # Bounded history stops on a rate limit. Retries must not bypass the
+        # shared ledger, the wall clock or this run's business-request cap.
+        if isinstance(provider, HistoryProvider):
+            return provider.client.request(endpoint, params)
         for delay in (1, 2):
             try:
                 return provider.client.request(endpoint, params)
@@ -445,6 +439,8 @@ def run_members(settings, provider, start, end, *, kind="index", max_calls=None,
 
 
 def _breadth_tasks(pending, crosscheck, sessions):
+    from .ths_index_job import _spans
+
     # The independent basic-data function takes the date per indicator. Retry only
     # the exact missing index-days and retain the previous report in the receipt.
     for day, evidence in sorted(crosscheck.items(), reverse=True):
@@ -452,17 +448,20 @@ def _breadth_tasks(pending, crosscheck, sessions):
         for offset in range(0, len(codes), 64):
             chunk = codes[offset:offset + 64]
             yield chunk, [day], {(c, day) for c in chunk}, {c: evidence[c] for c in chunk}
-    codes = sorted(pending)
-    for offset in range(0, len(codes), 64):
-        chunk = codes[offset:offset + 64]
-        expected = {(c, d) for c in chunk for d in pending[c]}
-        active = {d for _, d in expected}
-        first, last = min(active), max(active)
-        yield chunk, [d for d in sessions if first <= d <= last], expected, {}
+    # date_sequence bills the full codes x trading sessions rectangle.
+    # Split at every covered session and only combine identical missing spans.
+    by_span = {}
+    for code, wanted in sorted(pending.items()):
+        for span in _spans(sessions, wanted):
+            by_span.setdefault(tuple(span), []).append(code)
+    for span, codes in sorted(by_span.items(), reverse=True):
+        for offset in range(0, len(codes), 64):
+            chunk = codes[offset:offset + 64]
+            yield chunk, list(span), {(c, d) for c in chunk for d in span}, {}
 
 
 def _collect_breadth_month(settings, provider, session_days, catalog, summary, max_calls, max_cells,
-                           queued_reserve, retry_gaps):
+                           queued_reserve, retry_gaps, *, recheck_only=False):
     # The daily job only contends with the same month's collection.
     key_month = session_days[0][:7]
     with exclusive_file_lock(settings.state / store.KIND / "locks" / f"breadth_{key_month}.lock", timeout=180):
@@ -476,6 +475,16 @@ def _collect_breadth_month(settings, provider, session_days, catalog, summary, m
                     continue
                 recorded = known.get((code, day))
                 if recorded and recorded["status"] == "verified":
+                    continue
+                if recheck_only:
+                    # One independent endpoint per source gap. Never charge an
+                    # unrequested, contradictory, or previously rechecked cell.
+                    if recorded and recorded["status"] == "source_gap":
+                        crosscheck.setdefault(day, {})[code] = recorded["receipt_id"]
+                    elif recorded:
+                        summary["gaps"] += 1
+                    else:
+                        summary["unrequested"] = summary.get("unrequested", 0) + 1
                     continue
                 if not recorded:
                     pending.setdefault(code, set()).add(day)
@@ -523,8 +532,10 @@ def _collect_breadth_month(settings, provider, session_days, catalog, summary, m
 
 
 def run_breadth(settings, provider, start, end, *, max_calls=None, max_cells=None, queued_reserve=0,
-                codes=None, retry_gaps=False):
+                codes=None, retry_gaps=False, recheck_only=False):
     _checked_limits(max_calls, max_cells, queued_reserve)
+    if recheck_only and retry_gaps:
+        raise ValueError("incompatible_breadth_retry_modes")
     days = _range(settings, start, end)
     catalog = {r["index_code"]: r for r in _pick(_catalog(settings, False), codes)}
     if not catalog:
@@ -543,15 +554,18 @@ def run_breadth(settings, provider, start, end, *, max_calls=None, max_cells=Non
             if older is None:
                 eligible = _older_eligible(settings, list(catalog.values()), "breadth")
                 older = {c: r for c, r in catalog.items() if c in eligible}
-                summary["phase_blocked"] = sorted(catalog.keys() - eligible)
+                summary["phase_blocked"] = sorted(c for c in catalog.keys() - eligible
+                                                  if any(d < "2020-01-01" and _active(catalog[c], d) for d in days))
             active = older
         if active:
             stopped = _collect_breadth_month(settings, provider, sorted(group), active, summary,
-                                             max_calls, max_cells, reserve, retry_gaps)
+                                             max_calls, max_cells, reserve, retry_gaps, recheck_only=recheck_only)
             if stopped:
                 return stopped
     if summary.get("phase_blocked"):
         summary["status"] = "modern_coverage_required"
+    elif summary.get("unrequested"):
+        summary["status"] = "published_with_gaps"
     elif summary["gaps"]:
         summary["status"] = "source_gaps"
     return summary

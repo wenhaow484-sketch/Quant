@@ -1,18 +1,18 @@
 """Collect and inspect the published iFinD daily opening-auction table."""
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.ifind_auction_job import END, START, job_path, run
 from quant_core.opening_auction import provisional_count, read_auction, releases
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("run", "status", "query", "after-close", "publish-history", "publish-review",
                                            "collect-free-review", "publish-free-review", "collect-gap-review",
                                            "publish-gap-review", "collect-screen-review", "publish-screen-review",
@@ -39,6 +39,8 @@ def main():
         except ServiceError as exc:
             parser.exit(1, f"iFinD {exc.category} ({exc.code})\n")
         print(json.dumps(result, ensure_ascii=False, default=str), flush=True)
+        if result.get("failures"):
+            parser.exit(2, "部分竞价日期采集失败，请查看逐日原因。\n")
         if result["waiting_for_daily"]:
             parser.exit(2, "等待名单中的盘后日线；发布后重新运行即可接续。\n")
         return

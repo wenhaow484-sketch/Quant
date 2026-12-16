@@ -9,7 +9,7 @@ import pandas as pd
 
 from .financial_collection import normalized, report_task
 from .forward_finance_inputs import DISCLOSURES, FIELDS, KEYS, cap_frame
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .reference_data import collect
 from .reference_quality import read_raw
 from .style_cap_sources import request

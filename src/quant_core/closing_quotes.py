@@ -14,7 +14,7 @@ from .forward_inputs import get_pool, observations, price_requests, state_reques
 from .interface_probe import PandaDataProbeProvider
 from .lake import Lake, request_key
 from .prediction_archive import actual_now, aware
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 from .reference_quality import check_keys
 from .research_dataset import KEY, is_shsz_ashare
 

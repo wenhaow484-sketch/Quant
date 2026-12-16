@@ -29,7 +29,7 @@ def _pending(settings, days, codes, retry_gaps):
     pending = {(r["index_code"], r["trade_date"]): r["volume"] for r in rows}
     candidates = len(pending)
     if pending and not retry_gaps:
-        paths = store._paths(settings, store._refs(settings, KIND, first, last))
+        paths = store.paths_for(settings, store._refs(settings, KIND, first, last))
         if paths:
             with duckdb.connect() as db:
                 previous = db.execute("select index_code,trade_date from read_parquet(?) "
@@ -106,8 +106,9 @@ def _collect(settings, provider, codes, days, pending, reserve):
     return len(rows), sum(r["status"] == "verified" for r in rows), payload.get("dataVol")
 
 
-def run(settings, provider, start, end, *, max_cells=10000, queued_reserve=0, codes=(), retry_gaps=False):
-    if max_cells < 1 or queued_reserve < 0:
+def run(settings, provider, start, end, *, max_cells=10000, queued_reserve=0, codes=(), retry_gaps=False,
+        max_calls=None):
+    if max_cells < 1 or queued_reserve < 0 or (max_calls is not None and max_calls < 1):
         raise ValueError("invalid iFinD amount budget")
     if job._iso(start) < job.MIN_DATE or job._iso(end) > job.latest_closed_day(settings) or start > end:
         raise ValueError("index amount range must be closed sessions from 2013")
@@ -125,6 +126,8 @@ def run(settings, provider, start, end, *, max_cells=10000, queued_reserve=0, co
             for span, batch in _batches(days, pending):
                 remaining = max_cells - summary["requested"]
                 for take_days, take_codes in _within_budget(span, batch, remaining):
+                    if max_calls is not None and summary["calls"] >= max_calls:
+                        return summary | {"status": "batch_limit", "next_month": month}
                     try:
                         count, good, billed = _collect(settings, provider, take_codes, take_days, pending, reserve)
                     except ValueError as exc:

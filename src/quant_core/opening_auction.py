@@ -12,13 +12,14 @@ from tempfile import TemporaryDirectory
 import duckdb
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .config import within_root
-from .lake import quote, sha256
+from .infra.parquet import quote
+from .infra.hashing import sha256
 from .locking import connect_duckdb_with_retry, exclusive_catalog_lock
-from .market_factor_store import write_object
-from .market_month import file_reference
-from .published_experiments import PublicationReader
+from .infra.publication import write_object
+from .infra.artifacts import file_reference
+from .infra.publication import PublicationReader
 
 
 KIND = "stock_opening_auction_v1"
@@ -229,13 +230,14 @@ def refresh_auction_views(settings, db):
     db.execute("create or replace view opening_auction_daily as " + public)
 
 
-def releases(settings):
+def releases(settings, start=None, end=None):
     if not (settings.state / (KIND + ".duckdb")).is_file():
         return {}
     with catalog(settings) as db:
         rows = db.execute("""select trade_date::varchar, version, manifest_path, manifest_sha256,
                                     expected, traded, no_trade, flagged
-                             from auction_partitions order by trade_date desc""").fetchall()
+                             from auction_partitions where trade_date between ? and ?
+                             order by trade_date desc""",[start or "0001-01-01",end or "9999-12-31"]).fetchall()
         current = screen_publication(db)
     screen = {"screen_ref":{"path":current["path"],"sha256":current["sha256"]}} if current else {}
     return {d: dict(version=v, ref=dict(path=p, sha256=h), expected=n, traded=t, no_trade=z, flagged=f,**screen)

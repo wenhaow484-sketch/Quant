@@ -13,7 +13,7 @@ import duckdb
 
 from .minute_catalog import partitions
 from .minute_source import DAILY_POST, KIND, METHODS, batches, day_reference, parameters
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 from .request_control import BILLING_TIMEZONE, MARKET_MODULES, METERED_REQUESTS, RequestController, quota_module
 
 
@@ -234,7 +234,7 @@ def billing_today(settings, day=None):
 def reconcile_legacy_billing(settings, day, reported_g, reported_calls):
     """Attach existing business transfers to their product using byte-matched receipts. Safe to repeat."""
     from datetime import date
-    from .market_factor_store import write_object
+    from .infra.publication import write_object
     if date.fromisoformat(day).isoformat() != day or not 0 <= reported_g <= 5 or reported_calls < 0:
         raise ValueError("invalid_dashboard_observation")
     control = RequestController(settings)
@@ -388,7 +388,7 @@ def verify_published(settings, start, end):
 
 def historical_samples(settings, folder, plan):
     from .locking import exclusive_file_lock
-    from .market_factor_store import update_pointer, write_object
+    from .infra.publication import update_pointer, write_object
     from .minute_job import Backfill
     from .minute_quality import QUALITY_SHA, load_comparison, measure, read_bars, receipt_files
 

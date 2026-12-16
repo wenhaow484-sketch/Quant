@@ -7,10 +7,10 @@ import json
 import duckdb
 
 from .config import within_root
-from .lake import quote
+from .infra.parquet import quote
 from .locking import connect_duckdb_with_retry, exclusive_catalog_lock
 from .minute_source import KIND
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 TABLES = ("plain", "post", "coverage")
 DERIVED = "post_derived"
@@ -28,7 +28,6 @@ def connect(settings, *, read_only):
 def index_day(settings, ref, result, *, expected_ref=None):
     day = result["trade_date"]
     month = day[:7]
-    suffix = month.replace("-", "")
     with exclusive_catalog_lock(location(settings)), connect(settings, read_only=False) as db:
         db.execute("begin transaction")
         db.execute(
@@ -44,7 +43,10 @@ def index_day(settings, ref, result, *, expected_ref=None):
                 raise ValueError("minute_catalog_version_reference_conflict")
             db.commit()
             return
-        if expected_ref and (not prior or prior[0][1:] != (expected_ref["path"], expected_ref["sha256"])):
+        # None means the caller verified that no partition existed when planning.
+        observed = prior[0][1:] if prior else None
+        expected = (expected_ref["path"], expected_ref["sha256"]) if expected_ref is not None else None
+        if observed != expected:
             raise ValueError("minute_source_revised_during_review")
         known_month = db.execute(
             "select exists(select 1 from minute_partitions where strftime(trade_date,'%Y-%m')=?)", [month]
@@ -64,28 +66,38 @@ def index_day(settings, ref, result, *, expected_ref=None):
         if parent:
             from .minute_review import record_parent
             record_parent(settings, db, day, ref, parent)
-        months = []
-        if not known_month or parent:
-            months = [
-                row[0]
-                for row in db.execute(
-                    "select distinct strftime(trade_date,'%Y%m') as ym from minute_partitions order by ym"
-                ).fetchall()
-            ]
-        for name in TABLES:
-            paths = db.execute(
-                f"select {name} from minute_partitions where strftime(trade_date,'%Y-%m')=? order by trade_date",
-                [month],
-            ).fetchall()
-            selected = ",".join(quote(within_root(settings.warehouse, p[0]).as_posix()) for p in paths)
-            db.execute(
-                f"create or replace view minute_{name}_{suffix} as select * from read_parquet([{selected}],hive_partitioning=false,union_by_name=true)"
-            )
-            if months:
-                # The global view references month views by name. A new day only changes its own month.
-                union = " union all by name ".join(f"select * from minute_{name}_{ym}" for ym in months)
-                db.execute(f"create or replace view minute_{name} as {union}")
+        refresh_month_views(settings, db, month, refresh_global=not known_month or bool(parent))
         db.commit()
+
+
+def refresh_month_views(settings, db, month, *, refresh_global=False):
+    """Refresh one month inside the caller's catalog transaction, including during index repair."""
+    from datetime import date
+
+    if date.fromisoformat(month + "-01").isoformat()[:7] != month:
+        raise ValueError("invalid_minute_month")
+    suffix = month.replace("-", "")
+    months = []
+    if refresh_global:
+        months = [
+            row[0]
+            for row in db.execute(
+                "select distinct strftime(trade_date,'%Y%m') as ym from minute_partitions order by ym"
+            ).fetchall()
+        ]
+    for name in TABLES:
+        paths = db.execute(
+            f"select {name} from minute_partitions where strftime(trade_date,'%Y-%m')=? order by trade_date",
+            [month],
+        ).fetchall()
+        selected = ",".join(quote(within_root(settings.warehouse, p[0]).as_posix()) for p in paths)
+        db.execute(
+            f"create or replace view minute_{name}_{suffix} as select * from read_parquet([{selected}],hive_partitioning=false,union_by_name=true)"
+        )
+        if months:
+            # The global view references month views by name. A new day only changes its own month.
+            union = " union all by name ".join(f"select * from minute_{name}_{ym}" for ym in months)
+            db.execute(f"create or replace view minute_{name} as {union}")
 
 
 def partitions(settings, start, end):

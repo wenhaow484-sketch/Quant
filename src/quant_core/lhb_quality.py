@@ -8,7 +8,7 @@ import math
 
 import pandas as pd
 
-from .bulk_month import fingerprint
+from .infra.hashing import fingerprint
 from .lhb_source import DETAIL, LIST
 from .research_dataset import is_shsz_ashare
 

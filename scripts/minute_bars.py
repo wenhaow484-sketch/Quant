@@ -1,20 +1,20 @@
-"""沪深 A 股普通与后复权 1 分钟。plan/status/query 只读，run --write 续补冻结区间。"""
+"""沪深 A 股普通与后复权 1 分钟。plan/status/preflight/query 只读，run --write 续补冻结区间。"""
 
-import argparse
 import json
 import sys
 
 import _bootstrap
+from quant_core.infra.cli import ExplicitArgumentParser
 from quant_core.config import load_settings
 from quant_core.data_api import read_minute
-from quant_core.minute_job import END, START, describe, job_folder, run, status
+from quant_core.minute_job import END, START, describe, job_folder, preflight, run, status
 from quant_core.provider import ProviderError
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ExplicitArgumentParser(description=__doc__)
     parser.add_argument(
-        "command", choices=("plan", "run", "status", "query", "capacity", "history-check", "verify", "reconcile-billing", "settle-timeouts", "derive-post")
+        "command", choices=("plan", "run", "preflight", "status", "query", "capacity", "history-check", "verify", "reconcile-billing", "settle-timeouts", "derive-post")
     )
     parser.add_argument("--from", dest="start")
     parser.add_argument("--through")
@@ -61,6 +61,8 @@ def main():
             from quant_core.minute_settlement import settle_minute_timeouts
             result = settle_minute_timeouts(settings, job_folder(settings, args.start, args.through, args.batch_size),
                                            args.billing_day, write=args.write)
+        elif args.command == "preflight":
+            result = preflight(settings, args.start, args.through, args.batch_size, retry_failed=args.retry_failed)
         elif args.command == "run":
             runner = run
             if args.require_complete:
@@ -85,7 +87,7 @@ def main():
             result = reconcile_legacy_billing(settings, args.billing_day, args.reported_g, args.reported_calls)
         elif args.command == "verify":
             from quant_core.minute_evidence import verify_published
-            from quant_core.market_factor_store import write_object
+            from quant_core.infra.publication import write_object
             from quant_core.minute_source import KIND
 
             result = verify_published(settings, args.start, args.through)
@@ -103,8 +105,8 @@ def main():
             result = frame.astype(object).where(frame.notna(), None).to_dict("records")
         elif args.command in ("capacity", "history-check"):
             from quant_core.minute_evidence import historical_samples, measurements
-            from quant_core.market_factor_store import update_pointer, write_object
-            from quant_core.published_experiments import PublicationReader
+            from quant_core.infra.publication import update_pointer, write_object
+            from quant_core.infra.publication import PublicationReader
 
             folder = job_folder(settings, args.start, args.through, args.batch_size)
             plan = PublicationReader(settings).json(json.loads((folder / "plan.json").read_bytes()))
@@ -126,15 +128,15 @@ def main():
         if args.command == "status" and args.inventory:
             from quant_core.minute_evidence import historical_comparison, inventory
             from quant_core.minute_catalog import partitions
-            from quant_core.published_experiments import PublicationReader
+            from quant_core.infra.publication import PublicationReader
 
             folder = job_folder(settings, args.start, args.through, args.batch_size)
             plan = PublicationReader(settings).json(json.loads((folder / "plan.json").read_bytes()))
             result["inventory"] = inventory(settings, plan, partitions(settings, args.start, args.through))
             result["history_checks"] = historical_comparison(settings, folder)
         if args.command == "status" and args.write:
-            from quant_core.lake import utc_now
-            from quant_core.market_factor_store import update_pointer, write_object
+            from quant_core.infra.artifacts import utc_now
+            from quant_core.infra.publication import update_pointer, write_object
 
             folder = job_folder(settings, args.start, args.through, args.batch_size)
             result["as_of"] = utc_now()
@@ -142,6 +144,10 @@ def main():
             update_pointer(folder / "progress.json", ref)
             result["progress_reference"] = ref
         print(json.dumps(result, ensure_ascii=True, default=str, allow_nan=False))
+        if args.command in ("run", "preflight") and result.get("phase") in {
+            "needs_review", "prior_publication_preserved", "waiting_for_service", "waiting_for_close", "waiting_quota",
+        }:
+            return 2
         return 2 if args.require_complete and not result["complete"] else 0
     except ProviderError as exc:
         print(json.dumps({"status": "interrupted", "category": exc.category}))

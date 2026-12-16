@@ -7,7 +7,7 @@ import duckdb
 import pandas as pd
 
 from .lab_studies import exists
-from .lake import utc_now
+from .infra.artifacts import utc_now
 from .research_dataset import is_shsz_ashare
 from .stock_pools import allowed, FULL
 from . import closing_selection, closing_update

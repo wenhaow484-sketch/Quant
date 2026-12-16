@@ -4,6 +4,7 @@ import json
 import sys
 
 import _bootstrap
+from quant_core.infra.cli import parse_command
 from quant_core.closing_update import _session_groups, latest, plan, run
 from quant_core.config import load_settings
 from quant_core.stock_names import annotate, names_for_display, publish_names
@@ -45,7 +46,7 @@ def main():
     parser.add_argument('--retry-day', help='明确复核一个已发布交易日')
     parser.add_argument('--recheck-from', help='从指定交易日起以当前规则复核，以新版本发布')
     parser.add_argument('--pool',choices=['both',MAIN,FULL],default='both',help='盘后排名范围，默认两份')
-    args = parser.parse_args()
+    args = parse_command(parser, read_only=('plan', 'status'), action='command')
     settings = load_settings()
     if args.command == 'predict':
         from quant_core.closing_selection import publish_pools
@@ -73,16 +74,13 @@ def main():
     result = dict(as_of=release['as_of'], sessions=len(release['dates']), latest_day=release['summary'][-1],
                   pending=[s['trade_date'] for s in release['summary'] if s['retry_pending']])
     if args.command == 'status':
-        import duckdb
+        from quant_core.data_api import read_closing_day
         from quant_core.closing_selection import latest as latest_selection
-        from quant_core.published_experiments import PublicationReader
         pools = [MAIN,FULL] if args.pool=='both' else [args.pool]
         result['selections'] = {k:selection_status(settings,latest_selection(settings,k),args.through) for k in pools}
         result['selection'] = result['selections'][pools[0]]
         names = names_for_display(settings)
-        path = PublicationReader(settings).file(release['days'][release['as_of']]['data'])
-        with duckdb.connect() as db:
-            codes = [row[0] for row in db.execute('SELECT stock_code FROM read_parquet(?)', [str(path)]).fetchall()]
+        codes = read_closing_day(settings, release['as_of'])['stock_code'].tolist()
         result['display_names'] = dict(date=release['as_of'],matched=sum(bool(names.get(c)) for c in codes),
                                        total=len(codes),historical_matched=sum(map(bool,names.values())),historical_total=len(names))
     show(result)

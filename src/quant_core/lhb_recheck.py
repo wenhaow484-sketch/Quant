@@ -6,8 +6,8 @@ import pandas as pd
 
 from .lhb_collect import folder, universe, verified_pilot
 from .lhb_source import BATCH_SIZE, DETAIL, FIELDS, LIST, read_frame
-from .market_factor_store import write_object
-from .published_experiments import PublicationReader
+from .infra.publication import write_object
+from .infra.publication import PublicationReader
 
 KEYS = {
     LIST: ["symbol", "date", "type", "reason", "start_date", "end_date"],
@@ -91,7 +91,7 @@ def candidates(db, day, pool):
 
 
 def recheck(settings, frozen, collector):
-    from .lhb_catalog import catalog, publish_month
+    from .lhb_catalog import portable_catalog as catalog, publish_month
 
     reader = PublicationReader(settings)
     pilot = verified_pilot(settings)

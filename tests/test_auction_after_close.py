@@ -20,6 +20,31 @@ def block(code, stamp, volume, cash):
 
 
 class AuctionAfterCloseTest(unittest.TestCase):
+    def test_third_source_only_for_unresolved_and_preserves_conflicting_share_count(self):
+        codes = [ACTIVE, SECOND, LATE]
+        roster = pd.DataFrame(dict(stock_code=codes, security_id=codes, is_suspended=False,
+                                   identity_warning=False, volume_shares=10000, amount_cny=100000, open=10))
+        client = Mock()
+        client.request.side_effect = [
+            dict(errorcode=0, dataVol=4, tables=[block(ACTIVE,"09:30",100,1000), block(SECOND,"09:30",99,1200)]),
+            dict(errorcode=0, dataVol=0, tables=[])]
+        with TemporaryDirectory(dir=".") as tmp:
+            root = Path(tmp).resolve()
+            s = SimpleNamespace(warehouse=root, state=root/"state", core=root/"core", raw=root/"raw",
+                                reports=root/"reports", data_root=root.parent)
+            s.state.mkdir()
+            raw = dict(received_at="2026-12-01T12:30:00Z", cells=4)
+            ref = ac.write_object(s, s.raw, raw)
+            with patch.object(ac,"day_reference",return_value=roster), patch.object(ac, "dedicated_packet",
+                    return_value=({SECOND:(100,1000), LATE:(100,1000)},ref,raw)) as fallback:
+                result = ac.collect_day(s, client, DAY, {}, DAY, dedicated=True)
+                self.assertEqual(set(fallback.call_args.args[-1]), {SECOND, LATE})
+                self.assertEqual(result["gaps"], 1)
+                values = {r["stock_code"]:r for r in read_auction(s,result["manifest"],None,10)}
+                self.assertEqual(values[SECOND]["status"], "daily_price_conflict")
+                self.assertEqual(values[LATE]["source_channel"], ac.BASIC)
+                self.assertEqual(values[ACTIVE]["source_channel"], ac.HF)
+
     def test_snapshot_latest_and_timestamp_guard(self):
         b = dict(thscode=ACTIVE, time=[DAY+" 09:29:56", DAY+" 09:29:01"],
                  table=dict(volume=[110,90],amount=[1100,900]))

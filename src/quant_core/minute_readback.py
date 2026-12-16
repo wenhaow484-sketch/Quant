@@ -6,7 +6,7 @@ import duckdb
 from .minute_catalog import partitions
 from .minute_preferred import PREFERRED
 from .minute_source import METHODS
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 
 def verify_files(db, reader, manifest):

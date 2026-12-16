@@ -6,15 +6,17 @@ import json
 import os
 import shutil
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
-from .bulk_month import fingerprint
-from .lake import json_new, sha256, utc_now
-from .locking import exclusive_file_lock
-from .market_factor_store import update_pointer, write_object
+from .infra.hashing import fingerprint
+from .infra.artifacts import json_new, utc_now
+from .infra.hashing import sha256
+from .locking import LockHeldError, exclusive_file_lock
+from .infra.publication import update_pointer, write_object
 from .minute_catalog import index_day, partitions
-from .minute_quality import QUALITY_SHA, SUSPENDED, publish_day, verify_partition
+from .minute_quality import SUSPENDED, publish_day, verify_partition
+from .minute_release_policy import compatible_quality, replacement_issue, valid_checkpoint
 from .minute_source import (
     DAILY_POST,
     KIND,
@@ -30,7 +32,7 @@ from .minute_source import (
     save_response,
 )
 from .provider import ProviderError
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 from .request_control import BILLING_TIMEZONE, MARKET_MODULES, MODULE_METER_VERSION, RequestController, quota_module
 
 START, END = "2013-01-01", "2026-11-27"
@@ -58,15 +60,18 @@ def job_folder(settings, start, end, size):
     return settings.reports / KIND / "jobs" / f"{start}_{end}_b{size}"
 
 
+def _read_plan(settings, folder, start, end, size):
+    ref = json.loads((folder / "plan.json").read_bytes())
+    plan = PublicationReader(settings).json(ref)
+    if (plan["from"], plan["through"], plan["batch_size"], plan["methods"]) != (start, end, size, METHODS):
+        raise ValueError("minute_frozen_plan_mismatch")
+    return ref, plan
+
+
 def frozen_plan(settings, folder, start, end, size):
     pointer = folder / "plan.json"
-    reader = PublicationReader(settings)
     if pointer.exists():
-        ref = json.loads(pointer.read_bytes())
-        p = reader.json(ref)
-        if (p["from"], p["through"], p["batch_size"], p["methods"]) != (start, end, size, METHODS):
-            raise ValueError("minute_frozen_plan_mismatch")
-        return ref, p
+        return _read_plan(settings, folder, start, end, size)
     p = build_plan(settings, start, end, size)
     sources = {}
     dates = {}
@@ -83,11 +88,7 @@ def frozen_plan(settings, folder, start, end, size):
 def describe(settings, start, end, size):
     folder = job_folder(settings, start, end, size)
     ref = folder / "plan.json"
-    p = (
-        PublicationReader(settings).json(json.loads(ref.read_bytes()))
-        if ref.exists()
-        else build_plan(settings, start, end, size)
-    )
+    p = _read_plan(settings, folder, start, end, size)[1] if ref.exists() else build_plan(settings, start, end, size)
     return dict(
         requested=[start, end],
         sessions=len(p["days"]),
@@ -120,8 +121,11 @@ def wait_until(until, *, control=None, category=None, module=None):
 def runner_versions():
     modules = (
         "minute_job",
+        "minute_supervisor",
+        "minute_acceptance",
         "minute_source",
         "minute_quality",
+        "minute_release_policy",
         "minute_catalog",
         "minute_completion",
         "minute_evidence",
@@ -174,6 +178,16 @@ class Backfill:
         self.auth_renewed = False
         self.rate_waits = 0
         self.resets_without_success = 0
+        self.last_reset_day = None
+        self.quota_path = folder / "quota_wait.json"
+        self.held_quota = admission_until is not None and self.quota_path.is_file()
+        if self.held_quota:
+            saved = json.loads(self.quota_path.read_bytes())
+            self.held_quota = saved.get("phase") == "waiting_quota" and saved.get("quota_meter") == MODULE_METER_VERSION
+            if self.held_quota:
+                self.rate_waits = saved["rate_waits"]
+                self.resets_without_success = saved["resets_without_success"]
+                self.last_reset_day = saved["last_reset_day"]
         self.attempt_folder = folder / "attempts"
 
     def close(self):
@@ -192,6 +206,8 @@ class Backfill:
                 with exclusive_file_lock(lock):
                     return
             except RuntimeError:
+                if self.admission_until is not None:
+                    raise ProviderError("closing_job_active") from None
                 if not self.wait or time.monotonic() - start > 12 * 3600:
                     raise ProviderError("closing_job_active") from None
                 if not announced:
@@ -206,25 +222,47 @@ class Backfill:
             # Frequency, hotspot and service throttles do not establish daily volume exhaustion.
             backoff = min(1800, self.control.policy_for(module).cooldown_seconds * 2**min(self.rate_waits-1, 5))
             until = max(until, self.control.clock() + backoff + 1)
-        if category == "client_daily_limit":
-            self.resets_without_success += 1
+        if category in {"client_daily_limit", "supplier_daily_limit"}:
+            day = datetime.fromtimestamp(self.control.clock(), BILLING_TIMEZONE).date().isoformat()
+            if self.last_reset_day != day:
+                self.resets_without_success += 1
+                self.last_reset_day = day
             if self.resets_without_success > 3:
                 raise ProviderError("repeated_quota_resets_without_progress")
             self.close()
-        state(
-            self.folder,
-            "waiting_quota",
+        details = dict(
             day=self.day,
             category=category,
             quota_meter=MODULE_METER_VERSION,
             quota_module=module,
             resume_at=datetime.fromtimestamp(until, timezone.utc).isoformat(),
+            rate_waits=self.rate_waits,
+            resets_without_success=self.resets_without_success,
+            last_reset_day=self.last_reset_day,
         )
+        if self.admission_until is not None:
+            update_pointer(self.quota_path, dict(phase="waiting_quota", **details))
+            self.held_quota = True
+        state(self.folder, "waiting_quota", **details)
         if not self.wait:
             raise ProviderError(category)
-        if self.admission_until is not None and until >= self.admission_until:
-            raise HistoryQuotaWait(self.admission_until, category, module)
+        if self.admission_until is not None and (until >= self.admission_until or until - self.control.clock() > 30):
+            # A long sleep belongs to the supervisor, never the shared minute writer.
+            raise HistoryQuotaWait(until, category, module)
         wait_until(until, control=self.control, category=category, module=module)
+
+    def check_priority(self):
+        if self.admission_until is None:
+            return
+        if self.control.clock() >= self.admission_until:
+            raise ProviderError("history_billing_day_ended")
+        lock = self.settings.state / "after_close.lock"
+        if lock.is_file():
+            try:
+                with exclusive_file_lock(lock):
+                    pass
+            except LockHeldError:
+                raise ProviderError("closing_job_active") from None
 
     def request(self, method, params):
         refs, missing = self._request_group(method, params)
@@ -234,10 +272,22 @@ class Backfill:
         return refs, missing
 
     def _request_group(self, method, params):
+        self.check_priority()
         found = cached_raw(self.settings, method, params)
         if found:
             return [found], set()
         key = fingerprint([method, params])
+        if method == METHODS["post"]:
+            from .minute_post_repair import REQUEST_KEY, repair
+
+            # The independently received batch is deliberately outside the original raw tree.
+            # Recheck its exact frozen parent, coverage, response and hashes before reuse.
+            if key == REQUEST_KEY:
+                supplement = repair(self.settings, write=False)
+                if supplement.get("receipt"):
+                    if supplement["phase"] != "candidate_verified" or supplement.get("unresolved"):
+                        raise ValueError("unresolved_post_repair_requires_review")
+                    return [supplement["receipt"]], set()
         tracker = self.attempt_folder / (key + ".json")
         failures = json.loads(tracker.read_bytes()) if tracker.exists() else []
         limit = 3
@@ -248,6 +298,7 @@ class Backfill:
                 limit = len(failures) + 1
         while len(failures) < limit:
             try:
+                self.check_priority()
                 if method == DAILY_POST:
                     self.yield_to_closing()
                 if self.provider is None:
@@ -265,6 +316,10 @@ class Backfill:
                 self.unanswered_transfers = 0
                 self.rate_waits = 0
                 self.resets_without_success = 0
+                self.last_reset_day = None
+                if self.held_quota:
+                    update_pointer(self.quota_path, dict(phase="cleared", at=utc_now()))
+                    self.held_quota = False
                 self.auth_renewed = False
                 return [ref], set()
             except ProviderError as exc:
@@ -317,42 +372,9 @@ def run(settings, start=START, end=END, size=512, *, wait=False, max_days=None, 
     options = dict(wait=wait, max_days=max_days, retry_failed=retry_failed)
     if (start, end) != (START, END):
         return _run_pass(settings, start, end, size, preserve_partial=preserve_partial, **options)
-    from .after_close_priority import history_admission
+    from .minute_supervisor import supervise
 
-    folder = job_folder(settings, start, end, size)
-    folder.mkdir(parents=True, exist_ok=True)
-    previous = None
-    # Wait outside the shared minute writer lock so the evening job can publish.
-    with exclusive_file_lock(folder / "supervisor.lock", timeout=0.5):
-        checkpoint = folder / "run.json"
-        if checkpoint.is_file() and not retry_failed:
-            saved = json.loads(checkpoint.read_bytes())
-            if (saved.get("phase") == "interrupted" and saved.get("category") in REVIEW and
-                    saved.get("config_mtime_ns") == settings.config_path.stat().st_mtime_ns):
-                return dict(phase="needs_review", category=saved["category"], day=saved.get("day"))
-        while True:
-            now = datetime.now(BILLING_TIMEZONE)
-            check = history_admission(settings, now)
-            if not check["ready"]:
-                if check != previous:
-                    state(folder, "waiting_for_close", **check)
-                if not wait:
-                    return dict(phase="waiting_for_close", **check)
-                previous = check
-                time.sleep(60)
-                continue
-            previous = None
-            until = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-            try:
-                result = _run_pass(settings, start, end, size, admission_until=until, **options)
-                if result["phase"] != "repair_pending":
-                    return result
-            except HistoryQuotaWait as exc:
-                wait_until(exc.until, control=RequestController(settings), category=exc.quota_category,
-                           module=exc.module)
-            except ProviderError as exc:
-                if not wait or exc.category != "history_billing_day_ended":
-                    raise
+    return supervise(settings, start, end, size, preserve_partial=preserve_partial, **options)
 
 
 def finish_history(settings, folder, plan_ref, plan, *, automatic):
@@ -389,6 +411,83 @@ def finish_history(settings, folder, plan_ref, plan, *, automatic):
     return result
 
 
+def _repair_scope(settings, folder, plan_ref, plan, automatic):
+    pointer = folder / "automatic_repair.json"
+    if not automatic or not pointer.is_file():
+        return None, set()
+    ref = json.loads(pointer.read_bytes())
+    repair = PublicationReader(settings).json(ref)
+    if repair["plan"] != plan_ref or not set(repair["days"]) <= set(plan["days"]):
+        raise ValueError("minute_automatic_repair_plan_mismatch")
+    return ref, set(repair["days"])
+
+
+def resume_days(reader, folder, plan_ref, plan, existing, *, retry_failed=False, repair_ref=None, repair_days=()):
+    """Check every current partition before allocating transport, including explicit retry days."""
+    finished = set()
+    for day, current in sorted(existing.items(), reverse=True):
+        record = reader.json(current["ref"])
+        if (day not in plan["days"] or record.get("trade_date") != day
+                or record["inputs"]["source"] != plan["sources"][plan["days"][day]]):
+            return finished, [], (day, "minute_checkpoint_source_mismatch")
+        if record["version"] != current["version"]:
+            return finished, [], (day, "minute_catalog_version_mismatch")
+        checkpoint = folder / "days" / (day + ".json")
+        if checkpoint.is_file():
+            saved = json.loads(checkpoint.read_bytes())
+            if saved["plan"] != plan_ref or saved["publication"] != current["ref"]:
+                return finished, [], (day, "minute_checkpoint_publication_mismatch")
+            if not valid_checkpoint(saved, record):
+                return finished, [], (day, "minute_checkpoint_quality_mismatch")
+            retry = retry_failed and (
+                saved.get("daily_comparison_failed")
+                or any(v["coverage"].get("request_failed") for v in current["statistics"].values())
+            )
+            if not retry and not (day in repair_days and saved.get("automatic_repair") != repair_ref):
+                finished.add(day)
+                continue
+        # Another plan may already have published the day. Never fetch against a foreign
+        # roster, unknown producer or manual revision merely because our checkpoint is absent.
+        if not compatible_quality(record):
+            return finished, [], (day, "minute_implementation_requires_review")
+        if record["inputs"].get("opening_review"):
+            return finished, [], (day, "minute_opening_review_requires_revalidation")
+    for checkpoint in (folder / "days").glob("*.json"):
+        if checkpoint.stem not in existing:
+            return finished, [], (checkpoint.stem, "minute_checkpoint_missing_index")
+    return finished, sorted(set(plan["days"]) - finished, reverse=True), None
+
+
+def preflight(settings, start=START, end=END, size=512, *, retry_failed=False):
+    """Inspect the next pass over an existing plan without creating files or a provider."""
+    folder = job_folder(settings, start, end, size)
+    if not (folder / "plan.json").is_file():
+        return dict(phase="needs_review", category="minute_frozen_plan_missing")
+    plan_ref, plan = _read_plan(settings, folder, start, end, size)
+    automatic = (start, end) == (START, END) and not retry_failed
+    repair_ref, repair_days = _repair_scope(settings, folder, plan_ref, plan, automatic)
+    current = {p["day"]: p for p in partitions(settings, start, end)}
+    finished, dates, issue = resume_days(
+        PublicationReader(settings), folder, plan_ref, plan, current,
+        retry_failed=retry_failed, repair_ref=repair_ref, repair_days=repair_days,
+    )
+    if (current != {p["day"]: p for p in partitions(settings, start, end)}
+            or _read_plan(settings, folder, start, end, size)[0] != plan_ref
+            or _repair_scope(settings, folder, plan_ref, plan, automatic)[0] != repair_ref):
+        return dict(phase="needs_review", category="minute_plan_changed_during_check")
+    summary = dict(sessions=len(plan["days"]), indexed=len(current), plan_sha256=plan_ref["sha256"])
+    if issue:
+        return dict(**summary, phase="needs_review", day=issue[0], category=issue[1])
+    return dict(**summary, phase="checked", skipped=len(finished), pending=len(dates),
+                next_day=dates[0] if dates else None, retrying_indexed=len(set(dates).intersection(current)))
+
+
+def _pause_for_review(folder, day, category):
+    result = dict(phase="needs_review", day=day, category=category)
+    state(folder, **result)
+    return result
+
+
 def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed, admission_until=None,
               preserve_partial=False):
     folder = job_folder(settings, start, end, size)
@@ -409,36 +508,15 @@ def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed, admis
                 resume_recorded_wait(folder, last, RequestController(settings))
         plan_ref, plan = frozen_plan(settings, folder, start, end, size)
         automatic = (start, end) == (START, END) and wait and max_days is None and not retry_failed
-        repair_ref = None
-        repair_days = set()
-        if automatic and (folder / "automatic_repair.json").is_file():
-            repair_ref = json.loads((folder / "automatic_repair.json").read_bytes())
-            repair = PublicationReader(settings).json(repair_ref)
-            if repair["plan"] != plan_ref or not set(repair["days"]) <= set(plan["days"]):
-                raise ValueError("minute_automatic_repair_plan_mismatch")
-            repair_days = set(repair["days"])
+        repair_ref, repair_days = _repair_scope(settings, folder, plan_ref, plan, automatic)
         existing = {p["day"]: p for p in partitions(settings, start, end)}
-        finished = set()
-        for checkpoint in (folder / "days").glob("*.json"):
-            saved = json.loads(checkpoint.read_bytes())
-            current = existing.get(checkpoint.stem)
-            if (
-                current
-                and saved["plan"] == plan_ref
-                and saved["publication"] == current["ref"]
-                and saved.get("quality_sha256") == QUALITY_SHA
-                and not (checkpoint.stem in repair_days and saved.get("automatic_repair") != repair_ref)
-                and not (
-                    retry_failed
-                    and (
-                        saved.get("daily_comparison_failed")
-                        or any(v["coverage"].get("request_failed") for v in current["statistics"].values())
-                    )
-                )
-            ):
-                PublicationReader(settings).json(current["ref"])
-                finished.add(checkpoint.stem)
-        dates = sorted(set(plan["days"]) - finished, reverse=True)
+        reader = PublicationReader(settings)
+        finished, dates, review = resume_days(
+            reader, folder, plan_ref, plan, existing,
+            retry_failed=retry_failed, repair_ref=repair_ref, repair_days=repair_days,
+        )
+        if review:
+            return _pause_for_review(folder, *review)
         if not dates:
             if (start, end) == (START, END):
                 return finish_history(settings, folder, plan_ref, plan, automatic=automatic)
@@ -458,6 +536,7 @@ def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed, admis
         try:
             for day in dates:
                 worker.day = day
+                worker.check_priority()
                 source = plan["sources"][plan["days"][day]]
                 if shutil.disk_usage(settings.warehouse).free < 2_000_000_000:
                     raise OSError("insufficient_minute_disk_headroom")
@@ -483,8 +562,7 @@ def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed, admis
                         and not any(saved["inputs"]["failed"].values())
                         and saved["inputs"]["daily_post"] == comparisons
                     ):
-                        if saved["inputs"].get("quality_sha256") == QUALITY_SHA:
-                            ref, result = existing[day]["ref"], verify_partition(settings, saved)
+                        ref, result = existing[day]["ref"], verify_partition(settings, saved)
                 if ref is None:
                     f = day_reference(settings, day, source)
                     groups = batches(f, size)
@@ -497,8 +575,13 @@ def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed, admis
                             records[adj].extend(refs)
                             failed[adj].update(missing)
                     state(folder, "validating", day=day)
+                    worker.check_priority()
                     ref, result = publish_day(settings, day, source, f, records, comparisons, failed)
                 previous_ref = existing.get(day, {}).get('ref')
+                if previous_ref and previous_ref != ref:
+                    issue = replacement_issue(reader, reader.json(previous_ref), result)
+                    if issue:
+                        return _pause_for_review(folder, day, issue)
                 if preserve_partial and previous_ref and previous_ref != ref:
                     from .minute_acceptance import inspect_publication
 
@@ -506,9 +589,7 @@ def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed, admis
                     checked = inspect_publication(settings, day, roster, {'ref': ref, 'version': result['version']})
                     if not checked['complete']:
                         return dict(phase='prior_publication_preserved', day=day)
-                    index_day(settings, ref, result, expected_ref=previous_ref)
-                else:
-                    index_day(settings, ref, result)
+                index_day(settings, ref, result, expected_ref=previous_ref)
                 existing[day] = dict(ref=ref, statistics=result["statistics"])
                 next_day = successor.get(day)
                 pair = None
@@ -527,7 +608,7 @@ def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed, admis
                     dict(
                         plan=plan_ref,
                         publication=ref,
-                        quality_sha256=QUALITY_SHA,
+                        quality_sha256=result["inputs"]["quality_sha256"],
                         next_session_check=pair,
                         daily_comparison_failed=sorted(comparison_failed),
                         automatic_repair=repair_ref if day in repair_days else prior.get("automatic_repair"),
@@ -562,7 +643,9 @@ def _run_pass(settings, start, end, size, *, wait, max_days, retry_failed, admis
             state(folder, phase, processed=len(finished), remaining=len(plan["days"]) - len(finished))
             return dict(phase=phase, processed=len(finished), remaining=len(plan["days"]) - len(finished))
         except Exception as exc:
-            if not (isinstance(exc, ProviderError) and exc.category in QUOTA | {"history_quota_wait", "history_billing_day_ended"}):
+            if not (isinstance(exc, ProviderError) and exc.category in QUOTA | {
+                "history_quota_wait", "history_billing_day_ended", "closing_job_active",
+            }):
                 state(
                     folder,
                     "interrupted",
@@ -597,11 +680,22 @@ def status(settings, start=START, end=END, size=512):
             raw_rows_in_indexed_days=sum(r["raw_rows"] for r in rows),
             coverage=reasons,
         )
+    plan = _read_plan(settings, folder, start, end, size)[1] if (folder / "plan.json").is_file() else None
+    registered = {p["day"] for p in selected}
+    if plan:
+        result["next_unindexed_day"] = max(set(plan["days"]) - registered, default=None)
+        result["unexpected_indexed_days"] = sorted(registered - set(plan["days"]))
+        result["remaining_days"] = len(set(plan["days"]) - registered)
+    if (folder / "transfer_admission.json").is_file():
+        result["transfer_admission"] = json.loads((folder / "transfer_admission.json").read_bytes())
     if (folder / "run.json").exists():
         result["worker"] = json.loads((folder / "run.json").read_bytes())
+        # A close gate names the current session, which can be outside the frozen history.
+        # Never index plan["days"] by that date; show the partial history day separately.
         day = result["worker"].get("day")
-        if day and day not in {p["day"] for p in selected}:
-            plan = PublicationReader(settings).json(json.loads((folder / "plan.json").read_bytes()))
+        if result["worker"].get("phase") == "waiting_for_close":
+            day = result.get("next_unindexed_day")
+        if plan and day in plan["days"] and day not in registered:
             source = plan["sources"][plan["days"][day]]
             groups = batches(day_reference(settings, day, source), size)
             acquired = {}

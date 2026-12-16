@@ -24,7 +24,7 @@ class MinuteReaderTests(unittest.TestCase):
         self.a = self.publish(self.first, "old", 69)
         self.b = self.publish(self.last, "second", 2)
 
-    def publish(self, day, version, stocks):
+    def publish(self, day, version, stocks, expected_ref=None):
         path = self.settings.warehouse / (version + ".parquet")
         times = [*pd.date_range(day + " 09:31", periods=120, freq="min"),
                  *pd.date_range(day + " 13:01", periods=120, freq="min")]
@@ -38,7 +38,7 @@ class MinuteReaderTests(unittest.TestCase):
         metadata = path.with_suffix(".json")
         json_new(metadata, manifest)
         ref = file_reference(self.settings, metadata)
-        index_day(self.settings, ref, manifest)
+        index_day(self.settings, ref, manifest, expected_ref=expected_ref)
         return ref
 
     def test_full_preview_and_symbol_use_one_denominator_across_days(self):
@@ -59,13 +59,39 @@ class MinuteReaderTests(unittest.TestCase):
 
     def test_stream_keeps_chronology_and_original_versions_during_republication(self):
         stream = iter_minute_batches(self.settings, **self.window)
-        self.publish(self.first, "replacement", 1)
+        self.publish(self.first, "replacement", 1, expected_ref=self.a)
         blocks = list(stream)
         self.assertEqual([len(f) for f in blocks], [16_384, 176, 480])
         self.assertEqual([f.attrs["release_sha256"] for f in blocks],
                          [self.a["sha256"], self.a["sha256"], self.b["sha256"]])
         self.assertEqual([f.attrs["trade_date"] for f in blocks], [self.first, self.first, self.last])
         self.assertEqual(len(read_minute(self.settings, **self.window)), 720)
+
+    def test_snapshot_survives_new_publication_and_checks_counts_beyond_preview(self):
+        from quant_core import data_api
+        from quant_core.infra.hashing import fingerprint
+        from quant_core.schemas import SCHEMAS
+
+        frozen=data_api.freeze_snapshot(self.settings,domains="minute_bars")
+        self.assertEqual(data_api.verify_snapshot(frozen,self.settings)["files"],4)
+        self.publish(self.first,"replacement",1,expected_ref=self.a)
+        old=read_minute(self.settings,**self.window,snapshot=frozen)
+        self.assertEqual(len(old),17_040)
+        self.assertEqual(len(read_minute(self.settings,**self.window)),720)
+        missing=read_minute(self.settings,**self.window,symbol="600030.SH")
+        self.assertEqual(list(missing),list(SCHEMAS["minute_bars"].column_map))
+        with self.assertRaises(KeyError):
+            data_api.read_auction(self.settings,**self.window,snapshot=frozen)
+        frozen['datasets']['minute_bars']['base'][self.last]['version']="another"
+        frozen['sha256']=fingerprint(frozen['datasets'])
+        with self.assertRaisesRegex(ValueError,"版本"):
+            read_minute(self.settings,**self.window,snapshot=frozen,limit=1)
+
+    def test_writer_cannot_overwrite_an_unexpected_new_or_replaced_day(self):
+        for version, expected in [("late", None), ("stale", self.b)]:
+            with self.assertRaisesRegex(ValueError, "minute_source_revised_during_review"):
+                self.publish(self.first, version, 1, expected_ref=expected)
+            self.assertEqual(len(read_minute(self.settings, **self.window)), 17_040)
 
     def test_exact_missing_and_invalid_queries(self):
         day = dict(day_from=self.last, day_to=self.last)

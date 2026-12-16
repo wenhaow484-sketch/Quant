@@ -44,6 +44,24 @@ class DailyLhbTests(TestCase):
         self.seats[0]["s_value"] = None
         self.assertEqual(lhb_daily.acceptance(self.cover, self.events, self.seats), "ranked_amount_missing")
 
+    def test_severe_disclosure_requires_exact_and_complete_investor_categories(self):
+        for start, code, connect in [(0, "600001.SH", "沪股通"), (1, "000001.SZ", "深股通")]:
+            event = dict(event_id="e", type="GCA1X", stock_code=code)
+            rows = [dict(**event, event_match="matched", row_kind="cumulative", side="cum",
+                         rank=i, agency=label, b_value=12, s_value=0)
+                    for i, label in enumerate(["自然人", "中小投资者", "其他自然人", "机构", connect], start)]
+            def check(group):
+                cover = [self.cover[0], self.cover[1] | {"target_rows":len(group)}]
+                return lhb_daily.acceptance(cover, [event], group)
+            self.assertEqual(check(rows), "accepted")
+            self.assertEqual(check(rows[:-1]), "investor_categories_incomplete")
+            for change in (dict(agency="机构"), dict(b_value=float("nan")), dict(s_value=-1),
+                           dict(rank=start), dict(stock_code="000003.SZ"), dict(side="sell")):
+                self.assertNotEqual(check(rows[:-1] + [rows[-1] | change]), "accepted")
+            self.assertNotEqual(check(rows + [self.seats[0] | {"event_id":"e"}]), "accepted")
+            event["type"] = "ordinary"
+            self.assertEqual(check(rows), "unexpected_investor_categories")
+
     def test_unknown_empty_or_partial_or_duplicate_cannot_be_accepted(self):
         self.assertEqual(lhb_daily.acceptance([], [], []), "missing_interface")
         self.assertEqual(

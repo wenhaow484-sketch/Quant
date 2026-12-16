@@ -9,7 +9,7 @@ from .minute_quality import SUSPENDED
 from .minute_readback import verify_files
 from .minute_source import FIELDS, METHODS, build_plan, day_reference
 from .provider import ProviderError
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 
 def summary_issues(item, expected, adjustment):

@@ -1,10 +1,10 @@
 """Catalog scoped timeout audits and the vendor bars retained with their daily reconciliation status."""
 
 from .config import within_root
-from .lake import quote
+from .infra.parquet import quote
 from .minute_catalog import connect
 from .minute_source import METHODS, parameters
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 
 
 def index_review(settings, report_ref):

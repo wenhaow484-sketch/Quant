@@ -7,15 +7,16 @@ from uuid import uuid4
 import duckdb
 import numpy as np
 import pandas as pd
+from .infra.parquet import read_pinned_parquet
 
 from .closing_finance_sources import get_caps, update_filings
 from .config import PROJECT_ROOT
 from .forward_finance_inputs import DISCLOSURES, FIELDS, finance_root
 from .forward_finance_quality import dated_values
 from .lab_data import save_frame, save_json
-from .market_month import file_reference
+from .infra.artifacts import file_reference
 from .prediction_archive import actual_now
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 from .reference_quality import check_keys
 from .target_recovery_panel import load_month
 
@@ -31,7 +32,7 @@ def _reviews(settings):
 
 
 def _frame(reader, ref, columns=None):
-    return pd.read_parquet(reader.file(ref), columns=columns)
+    return read_pinned_parquet(reader.file(ref), columns=columns)
 
 
 def _load_ledger(reader, paths, cached, end):

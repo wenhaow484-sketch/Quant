@@ -10,7 +10,8 @@ from itertools import groupby
 
 from . import ths_index_store as store
 from .locking import exclusive_file_lock
-from .market_factor_store import update_pointer
+from .infra.publication import update_pointer
+from .ths_history_budget import HistoryProvider, Paused
 
 CHINA = timezone(timedelta(hours=8))
 MODERN_START = "2020-01-01"
@@ -47,6 +48,12 @@ def latest_closed_day(settings, now=None):
 def lookback_sessions(settings, day):
     year = int(_iso(day)[:4])
     calendar = trading_days(settings, f"{year-1}-12-01", day)
+    return lookback_from_dates(day,calendar)
+
+
+def lookback_from_dates(day, calendar):
+    year = int(_iso(day)[:4])
+    calendar = [d for d in calendar if f"{year-1}-12-01"<=d<=day]
     if not calendar or calendar[-1] != day:
         return None, None, None
     prev_year = [d for d in calendar if int(d[:4]) < year]
@@ -59,7 +66,10 @@ def budgeted_request(settings, provider, kind, upper_bound, call, queued_reserve
     if kind not in {"basic", "market"} or upper_bound < 0 or queued_reserve < 0:
         raise ValueError("invalid index budget")
     folder = settings.state / store.KIND
+    history = isinstance(provider, HistoryProvider)
     with exclusive_file_lock(folder / "ifind_request.lock", timeout=180):
+        if history:
+            provider.check(kind, upper_bound)
         current = provider.quota()[kind]
         today = datetime.now(CHINA).date()
         week = (today - timedelta(days=today.weekday())).isoformat()
@@ -69,20 +79,40 @@ def budgeted_request(settings, provider, kind, upper_bound, call, queued_reserve
             ledger = {"week": week}
         remaining = min(int(current["remaining"]), ledger.get(kind, int(current["remaining"])))
         reserve = math.ceil(int(current["limit"]) * 0.2) + queued_reserve
+        if history:
+            provider.windows[kind] = dict(week=week, limit=current["limit"], live=current["remaining"],
+                                          remaining=remaining, reserve=reserve, queued_reserve=queued_reserve,
+                                          upper_bound=upper_bound)
         if remaining - upper_bound < reserve:
             raise ValueError(f"quota_reserve:{kind}:{remaining}:{reserve}:{upper_bound}")
+        if history:
+            # Quota lookup may itself have crossed the deadline or midnight.
+            provider.reserve(kind, upper_bound)
         ledger[kind] = remaining - upper_bound
         update_pointer(path, ledger)  # A crashed request may already have been billed.
+        if history:
+            try:
+                provider.check_time()
+            except Paused:
+                # Suspended during the ledger write. No business request was sent.
+                ledger[kind] = remaining
+                update_pointer(path, ledger)
+                provider.cancel_unsent(kind, upper_bound)
+                raise
         response = call()
         raw = response if isinstance(response, dict) else None
         if isinstance(response, tuple):
             raw = next((item for item in response if isinstance(item, dict) and "dataVol" in item), None)
         if raw is not None and raw.get("dataVol") is not None:
+            if history and type(raw["dataVol"]) is not int:
+                raise ValueError("invalid_ifind_billing")
             spent = int(raw["dataVol"])
             if spent < 0:
                 raise ValueError("invalid_ifind_billing")
             ledger[kind] = remaining - spent
             update_pointer(path, ledger)
+            if history:
+                provider.settle(kind, upper_bound, spent)
         return response
 
 
@@ -222,11 +252,11 @@ def _attempted(settings, dates):
     return grouped
 
 
-def _tasks(settings, universe, dates, retry_missing, *, price_gaps_only=False):
+def _tasks(settings, universe, dates, retry_missing, *, price_gaps_only=False, absent_only=False):
     if price_gaps_only:
         covered = store.verified_price_pairs(settings, dates[0], dates[-1])
     else:
-        covered = store.quote_pairs(settings, dates[0], dates[-1], complete_only=True)
+        covered = store.quote_pairs(settings, dates[0], dates[-1], complete_only=not absent_only)
     seen = {} if retry_missing else _attempted(settings, dates)
     grouped = defaultdict(list)
     for code, row in sorted(universe.items()):
@@ -317,7 +347,10 @@ def sync(settings, provider, start, end, *, wind=False, codes=(), max_requests=N
     session_dates = trading_days(settings, start, end)
     if not session_dates:
         return {"status":"no_exchange_session", "requests":0}
-    warmup = trading_days(settings, f"{int(session_dates[0][:4])-1}-12-01", session_dates[0])
+    history = isinstance(provider, HistoryProvider)
+    # Keep the two historical phases disjoint. In particular, December 2019
+    # must never sneak past the per-index modern gate as a lookback anchor.
+    warmup = [] if history else trading_days(settings, f"{int(session_dates[0][:4])-1}-12-01", session_dates[0])
     anchors = warmup[:-1][-10:]
     prev_year = [d for d in warmup if d[:4] < session_dates[0][:4]]
     if prev_year:
@@ -341,7 +374,8 @@ def sync(settings, provider, start, end, *, wind=False, codes=(), max_requests=N
                 result["historical_gate_eligible"] = sorted(applicable & older.keys())
                 result["historical_gate"] = "every_modern_active_session_has_verified_pre_close_and_ohlc"
             targets = older
-        for span, batch in _tasks(settings, targets, dates, retry_missing, price_gaps_only=price_gaps_only):
+        for span, batch in _tasks(settings, targets, dates, retry_missing, price_gaps_only=price_gaps_only,
+                                  absent_only=history):
             if max_requests is not None and result["requests"] >= max_requests:
                 return result | {"status": "checkpoint"}
             try:
@@ -350,6 +384,9 @@ def sync(settings, provider, start, end, *, wind=False, codes=(), max_requests=N
                 with exclusive_file_lock(settings.state / store.KIND / "quote_batch.lock", timeout=180):
                     key = _receipt_key(batch, span[0], span[-1])
                     if not retry_missing and store.has_partition(settings, "quote_checks", key):
+                        continue
+                    if history and store._quote_query(settings, span[0], span[-1],
+                            "select 1 from quotes where index_code in (select unnest(?)) limit 1", [batch]):
                         continue
                     item = _accept_batch(settings, provider, batch, span, queued_reserve)
             except ValueError as exc:

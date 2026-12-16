@@ -105,6 +105,23 @@ class TestPublishedMembers(unittest.TestCase):
         self.assertEqual(stats["block_members"]["observed"], 0)
         self.assertEqual(stats["block_members"]["latest_observed"], DAY)
 
+    def test_recheck_only_skips_new_keys_and_already_queried_gaps(self):
+        second = breadth_report([None, 1, 0])
+        second["tables"][0].pop("time")
+        with patch.object(members, "_range", return_value=[DAY]), patch.object(
+                members, "_overnight_reserve", return_value=0), patch.object(
+                members, "_call", side_effect=[breadth_report([None, 1, 0]), second]) as call:
+            def run(check=True):
+                return members.run_breadth(self.settings, None, DAY, DAY, recheck_only=check)
+            self.assertEqual(run()["calls"], 0)
+            self.assertEqual(run(False)["calls"], 1)
+            self.assertEqual(run()["calls"], 1)
+            self.assertEqual(run()["calls"], 0)
+            self.assertEqual([c.args[3] for c in call.call_args_list], ["date_sequence", "basic_data_service"])
+            self.assertEqual(members.read_breadth(self.settings, DAY)[0]["status"], "rechecked_source_gap")
+            with self.assertRaises(ValueError):
+                members.run_breadth(self.settings, None, DAY, DAY, retry_gaps=True, recheck_only=True)
+
     def test_breadth_retry_and_idempotent_publication(self):
         correction = breadth_report([17, 1, 1])
         correction["tables"][0].pop("time")

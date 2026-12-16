@@ -8,14 +8,17 @@ import numpy as np
 import pandas as pd
 
 from . import closing_update
+from .datasets.daily import anchor_ids, apply_identity
 from .config import PROJECT_ROOT
 from .forward_campaign import auction_cutoff, close_available
 from .lab_store import digest
-from .lake import sha256, utc_now
+from .infra.hashing import sha256
+from .infra.artifacts import utc_now
 from .locking import exclusive_file_lock
-from .market_factor_store import save_partition, update_pointer, write_object
+from .infra.parquet import save_partition
+from .infra.publication import update_pointer, write_object
 from .market_formula import INTERPRETER_SHA256, compile_formula, evaluate_formula
-from .published_experiments import PublicationReader
+from .infra.publication import PublicationReader
 from .stock_pools import FULL, MAIN, LABELS, pool_ranks
 
 
@@ -222,7 +225,10 @@ def _review(reader, folder, day, previous_day, signal_ref, quotes_ref):
     signal = reader.json(signal_ref)
     if signal['signal_date'] != previous_day or signal['next_session'] not in (None, day):
         raise ValueError('待评价名单与上一交易日不一致')
-    bars = _read(reader, quotes_ref, PRICE_COLUMNS)
+    bars = _read(reader, quotes_ref)
+    if signal.get('sources', {}).get('identity_anchor'):
+        bars = apply_identity(bars, anchor_ids(reader, signal['sources']['identity_anchor']))
+    bars = bars[PRICE_COLUMNS + (['security_id'] if 'security_id' in bars else [])]
     if bars.empty or not bars.trade_date.eq(pd.Timestamp(day)).all():
         raise ValueError('昨日榜单的评价行情日期无效')
     result = mark_previous(signal['top'], bars)
